@@ -11,7 +11,8 @@ use crate::work::Workable;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
-    note = "to read without owning, use `tee`"
+    note = "to read without owning, use `tee`",
+    note = "its signal and thread must be the owner's: on a mismatch, a `help` below names both"
 )]
 pub trait Upstream<'params, DataType, SignalType: Origin, ThreadIdType> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.

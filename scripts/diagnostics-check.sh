@@ -6,8 +6,8 @@
 # (one wrong graph each), and compares the error count and the sorted error codes of each
 # with tests/diagnostics/expected.txt. Any difference fails.
 #
-# The sinks' `BoxAs` impls (src/work/sink.rs, src/poll/sink.rs) are shaped for these errors,
-# but no case here tells their shape or bound order apart: they only change the wording.
+# The sinks' `BoxAs` impls (src/work/sink.rs, src/poll/sink.rs) are shaped for these errors:
+# the shape only changes the wording, and the order of their bounds changes nothing seen here.
 #
 # Only counts and codes are compared. Wording, notes and spans are not checked.
 #

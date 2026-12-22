@@ -100,7 +100,7 @@ fn poll_input_edge() -> Result<(), Error> {
 
 #[test]
 fn poll_local_edge() -> Result<(), Error> {
-    let (mut tx, mut rx) = edge::channel::<usize, Signal>(mock::noop_local_waker(), None);
+    let (mut tx, mut rx) = edge::channel::<Message<usize, Signal>>(mock::noop_local_waker(), None);
     assert_eq!(tx.try_push(Message::Data(1))?, TryPush::Pushed);
     assert_eq!(tx.try_push(Message::Flush("f".into()))?, TryPush::Pushed);
     tx.close()?;

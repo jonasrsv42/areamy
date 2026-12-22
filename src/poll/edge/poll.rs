@@ -2,6 +2,8 @@
 //!
 //! Optionally bounded. A push wakes the consumer; a pop after a refusal wakes the producer's
 //! scheduled waker. Dropping either end closes the edge and wakes the other.
+//!
+//! The edge moves its messages unopened, so it carries any message type.
 
 mod receiver;
 mod sender;
@@ -9,8 +11,6 @@ mod sender;
 pub use receiver::Receiver;
 pub use sender::Sender;
 
-use crate::message::Message;
-use crate::signal::Origin;
 use crate::wake::LocalWaker;
 use alloc::collections::VecDeque;
 use alloc::rc::Rc;
@@ -18,8 +18,8 @@ use core::cell::{Cell, RefCell};
 use core::num::NonZeroUsize;
 
 /// The state both ends share. Only the buffer is a `RefCell`, never borrowed across a wake.
-struct Shared<DataType, SignalType: Origin> {
-    buffer: RefCell<VecDeque<Message<DataType, SignalType>>>,
+struct Shared<MessageType> {
+    buffer: RefCell<VecDeque<MessageType>>,
     /// Maximum messages the buffer holds, signals included; `None` is unbounded.
     bound: Option<NonZeroUsize>,
     closed: Cell<bool>,
@@ -31,8 +31,8 @@ struct Shared<DataType, SignalType: Origin> {
     producer: Cell<Option<LocalWaker>>,
 }
 
-impl<DataType, SignalType: Origin> Shared<DataType, SignalType> {
-    fn is_full(&self, buffer: &VecDeque<Message<DataType, SignalType>>) -> bool {
+impl<MessageType> Shared<MessageType> {
+    fn is_full(&self, buffer: &VecDeque<MessageType>) -> bool {
         self.bound.is_some_and(|bound| buffer.len() >= bound.get())
     }
 
@@ -50,10 +50,10 @@ impl<DataType, SignalType: Origin> Shared<DataType, SignalType> {
 
 /// An edge whose pushes wake `consumer`. `bound` caps the buffer, signals included; `None` is
 /// unbounded.
-pub(crate) fn channel<DataType, SignalType: Origin>(
+pub(crate) fn channel<MessageType>(
     consumer: LocalWaker,
     bound: Option<NonZeroUsize>,
-) -> (Sender<DataType, SignalType>, Receiver<DataType, SignalType>) {
+) -> (Sender<MessageType>, Receiver<MessageType>) {
     let shared = Rc::new(Shared {
         buffer: RefCell::new(VecDeque::new()),
         bound,

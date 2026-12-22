@@ -111,6 +111,20 @@ io.add(outputs);
 More: [`tests/example.rs`](tests/example.rs), and a networking-shaped one (socket,
 `try_join`, reconnect per segment) in [`tests/async_bidi_test.rs`](tests/async_bidi_test.rs).
 
+## Diagnostics
+
+The errors a wrong graph prints are part of the API. `compile_fail` doctests in
+[`src/graph/misuse.rs`](src/graph/misuse.rs) pin which error each gives; how many print is
+checked against [`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt):
+
+```bash
+./scripts/diagnostics-check.sh            # or: cargo test -- --ignored diagnostics
+./scripts/diagnostics-check.sh --bless    # rewrite expected.txt
+```
+
+Only the counts and codes are compared, not the wording. The counts can change with the
+compiler: after a toolchain change, a failure means inspect the output and re-bless.
+
 ## Embedded
 
 Areamy only uses `std` (`thread`, `sync`, …), which ESP-IDF provides. Its default thread stack

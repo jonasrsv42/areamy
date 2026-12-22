@@ -28,7 +28,8 @@ where
 ///
 /// The target's data is named through `T`, so it is matched on its own after the bounds
 /// below have settled the signal: a data mismatch reads `expected usize, found String`, once.
-/// The bounds are order sensitive: the data bound comes first.
+/// Same shape as the work sink's impl. Here it only changes the wording, which
+/// `scripts/diagnostics-check.sh` does not check.
 impl<'params, T, DataType, SignalType>
     BoxAs<
         dyn Sink<Message = Message<<T::Message as graph::Message>::Data, SignalType>>

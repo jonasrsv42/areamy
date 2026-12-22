@@ -171,7 +171,7 @@ impl AsyncParent<'static> for Probe {
 
     fn build(
         self: Box<Self>,
-        mut edge: poll::edge::Sender<usize, Signal>,
+        mut edge: poll::edge::Sender<Message<usize, Signal>>,
         _graph: &mut Graph<'static, IoThread>,
     ) -> Result<(), Error> {
         for value in 0..2 {

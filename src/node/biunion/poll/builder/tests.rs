@@ -71,7 +71,7 @@ impl AsyncParent<'static> for MockParent {
 
     fn build(
         self: Box<Self>,
-        _edge: edge::Sender<usize, Trackable<&'static str>>,
+        _edge: edge::Sender<Message<usize, Trackable<&'static str>>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
         Ok(())
@@ -346,7 +346,7 @@ impl AsyncParent<'static> for PushingParent {
 
     fn build(
         self: Box<Self>,
-        mut edge: edge::Sender<usize, Trackable<&'static str>>,
+        mut edge: edge::Sender<Message<usize, Trackable<&'static str>>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
         for value in 0..3 {

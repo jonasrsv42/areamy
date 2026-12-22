@@ -2,6 +2,7 @@ use crate::edge::policy::{FollowData, FollowsData};
 use crate::graph;
 use crate::graph::{BoxAs, Pushable};
 use crate::message::Message;
+use crate::signal::Origin;
 
 /// A work [`Sink`]: a [graph::Sink] that can also block on [Pushable::push]. Nodes hold their
 /// outputs as [`Sink`]s and real terminal sinks inherit it.
@@ -12,9 +13,11 @@ impl<T: graph::Sink + Pushable> Sink for T {}
 pub type DynSink<'params, DataType, SignalType> =
     Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params>;
 
-impl<'params, MessageType> FollowsData for dyn Sink<Message = MessageType> + Send + Sync + 'params
+impl<'params, DataType, SignalType> FollowsData
+    for dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params
 where
-    MessageType: graph::Message + 'params,
+    DataType: 'params,
+    SignalType: Origin + 'params,
 {
     fn follow_data(this: Box<Self>) -> Box<Self> {
         Box::new(FollowData::new(this))

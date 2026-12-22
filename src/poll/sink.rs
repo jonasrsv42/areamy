@@ -1,6 +1,7 @@
 use crate::edge::policy::{FollowData, FollowsData};
 use crate::graph::{self, BoxAs, Schedule};
 use crate::message::Message;
+use crate::signal::Origin;
 
 /// A poll [`Sink`]: a [graph::Sink] that also [Schedule]s. After a refused `try_push`, it wakes
 /// the scheduled waker once it may take more, or on close, so a poll node waits for that instead
@@ -12,10 +13,11 @@ impl<T: graph::Sink + Schedule> Sink for T {}
 pub type DynSink<'params, DataType, SignalType> =
     Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params>;
 
-impl<'params, MessageType> FollowsData
-    for dyn Sink<Message = MessageType> + Send + core::marker::Sync + 'params
+impl<'params, DataType, SignalType> FollowsData
+    for dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params
 where
-    MessageType: graph::Message + 'params,
+    DataType: 'params,
+    SignalType: Origin + 'params,
 {
     fn follow_data(this: Box<Self>) -> Box<Self> {
         Box::new(FollowData::new(this))

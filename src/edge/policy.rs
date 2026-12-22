@@ -1,10 +1,11 @@
 //! Signal policies: edges that decide which signals pass. [FollowData] is the one a `pushes`
 //! side path pushes through.
 use crate::error::Error;
-use crate::graph;
 use crate::graph::marker::Connection;
 use crate::graph::marker::Multiplicity;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
+use crate::message::Message;
+use crate::signal::Origin;
 use crate::wake;
 
 mod follows;
@@ -33,8 +34,11 @@ impl<SinkType> FollowData<SinkType> {
     }
 
     /// Whether `message` passes, advancing the follow state.
-    fn passes(&mut self, message: &impl graph::Message) -> bool {
-        let is_data = message.is_data();
+    fn passes<DataType, SignalType: Origin>(
+        &mut self,
+        message: &Message<DataType, SignalType>,
+    ) -> bool {
+        let is_data = message.as_data().is_some();
         let passes = is_data || self.last_was_data;
         self.last_was_data = is_data;
         passes
@@ -43,9 +47,10 @@ impl<SinkType> FollowData<SinkType> {
 
 impl<SinkType> Connection for FollowData<SinkType> {}
 
-impl<SinkType> Pushable for FollowData<SinkType>
+impl<SinkType, DataType, SignalType> Pushable for FollowData<SinkType>
 where
-    SinkType: Pushable,
+    SinkType: Pushable<Message = Message<DataType, SignalType>>,
+    SignalType: Origin,
 {
     fn push(&mut self, message: Self::Message) -> Result<(), Error> {
         if self.passes(&message) {
@@ -62,9 +67,10 @@ where
     type Message = SinkType::Message;
 }
 
-impl<SinkType> TryPushable for FollowData<SinkType>
+impl<SinkType, DataType, SignalType> TryPushable for FollowData<SinkType>
 where
-    SinkType: TryPushable,
+    SinkType: TryPushable<Message = Message<DataType, SignalType>>,
+    SignalType: Origin,
 {
     /// Same rule as [FollowData::push], but the inner sink may hand the message back, so the
     /// follow state must not advance for a message that wasn't delivered.

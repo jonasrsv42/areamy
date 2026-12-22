@@ -2,6 +2,7 @@ use super::{NodeState, Shared, SharedState, Types};
 use crate::error::Error;
 use crate::graph::Receivable;
 use crate::graph::marker::Connection;
+use crate::message::Message;
 use crate::node::biunion;
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;
@@ -10,7 +11,7 @@ use crate::poll::Pollable;
 /// A biunion input side: the data and inlet it carries.
 pub trait InputSide<T: Types>: biunion::Side {
     type Data;
-    type Inlet: Receivable<DataType = Self::Data, SignalType = T::Signal>;
+    type Inlet: Receivable<Message = Message<Self::Data, T::Signal>>;
 }
 
 /// How a side drains into the routine.

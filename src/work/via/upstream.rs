@@ -2,6 +2,7 @@ use super::UpstreamSink;
 use crate::error::Error;
 use crate::graph::marker::{Multiplicity, Unary};
 use crate::graph::{Add, Select};
+use crate::signal::Origin;
 use crate::work::Workable;
 use core::marker::PhantomData;
 
@@ -13,7 +14,7 @@ use core::marker::PhantomData;
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
     note = "to read without owning, use `tee`"
 )]
-pub trait Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType> {
+pub trait Upstream<'params, DataType, SignalType: Origin, ThreadIdType, ShapeType> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.
     fn feed(
         self,
@@ -33,6 +34,7 @@ where
     NodeType: Workable<ThreadId = ThreadIdType>
         + Add<UpstreamSink<'params, DataType, SignalType>, Unary>
         + 'params,
+    SignalType: Origin,
 {
     fn feed(
         mut self,
@@ -51,6 +53,7 @@ where
         + Add<UpstreamSink<'params, DataType, SignalType>, MultiplicityType>
         + 'params,
     MultiplicityType: Multiplicity,
+    SignalType: Origin,
 {
     fn feed(
         self,

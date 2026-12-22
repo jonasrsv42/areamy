@@ -24,8 +24,7 @@ pub(crate) struct ScheduleOnly {
 impl Connection for ScheduleOnly {}
 
 impl Outlet for ScheduleOnly {
-    type DataType = usize;
-    type SignalType = Signal;
+    type Message = Message<usize, Signal>;
 }
 
 /// Takes everything.

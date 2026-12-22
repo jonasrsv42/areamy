@@ -32,7 +32,7 @@ pub trait Tees<'params, SignalType> {
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<DataType = DataType, SignalType = SignalType>,
+        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>;
 }
 
@@ -42,7 +42,7 @@ impl<'params, NodeType: Connection, SignalType> Tees<'params, SignalType> for No
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<DataType = DataType, SignalType = SignalType>,
+        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>,
     {
         let buffer = Receiver::new();
@@ -68,15 +68,14 @@ where
     DataType: Send + Sync + 'static,
     SignalType: Origin + Send + Sync + 'static,
 {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
     type ThreadId = DefaultThread;
 
-    fn read(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::read(self)
     }
 
-    fn poll(&mut self) -> Result<Option<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn poll(&mut self) -> Result<Option<Self::Message>, Error> {
         self.buffer.poll()
     }
 }
@@ -89,9 +88,8 @@ mod tests {
 
     struct MockNode {
         output: Message<usize, Trackable<&'static str>>,
-        pushable: Vec<
-            Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
-        >,
+        pushable:
+            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
     }
 
     impl Connection for MockNode {}
@@ -106,13 +104,11 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>
-        for MockNode
-    {
+    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for MockNode {
         fn add(
             &mut self,
             pushable: Box<
-                dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+                dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             >,
         ) -> Result<(), Error> {
             self.pushable.push(pushable);
@@ -121,7 +117,7 @@ mod tests {
     }
 
     impl Outputs for MockNode {
-        type Sink = dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync;
+        type Sink = dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync;
     }
 
     #[test]

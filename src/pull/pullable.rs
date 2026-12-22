@@ -1,4 +1,5 @@
 use crate::error::Error;
+use crate::graph;
 use crate::graph::marker::Connection;
 use crate::message::Message;
 use crate::node::line::pull::Line;
@@ -10,8 +11,8 @@ mod default;
 
 /// [`Pullable`] combines [crate::work::Workable] and [crate::graph::Pushable] in being both a
 /// scheduling and dataflow [Connection]. As with [crate::work::Workable] the [Pullable] connection
-/// has a unique [Pullable::ThreadId] associated with it as well as a [Message<DataType, SignalType>]
-/// that it will yield upon scheduling.
+/// has a unique [Pullable::ThreadId] associated with it as well as a [Pullable::Message],
+/// usually a [Message<DataType, SignalType>], that it will yield upon scheduling.
 ///
 /// A [Pullable] is less flexible but is useful to declare line segments in the graph. It lets
 /// us skip the syncronization parts of [crate::graph::Pushable] connections.
@@ -20,12 +21,10 @@ mod default;
 pub trait Pullable: Send + Connection {
     /// The thread that is allowed to schedule this node.
     type ThreadId: ThreadId;
-    /// The DataType used in [Message<DataType, SignalType>] for this [Pullable]
-    type DataType: Send + Sync;
-    /// The SignalType used in [Message<DataType, SignalType>] for this [Pullable]
-    type SignalType: Origin + Send + Sync;
+    /// The [graph::Message] this [Pullable] yields
+    type Message: graph::Message + Send + Sync;
 
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error>;
+    fn pull(&mut self) -> Result<Self::Message, Error>;
 
     /// [`Pullable::then`] creates a [Pullable] connection. The child takes ownership
     /// of the parent. This connection does not use synchronization or dynamic dispatch
@@ -35,14 +34,16 @@ pub trait Pullable: Send + Connection {
     /// ```ignore
     /// let frontend = root.then(Framer::new()).then(Mel::new());
     /// ```
-    fn then<Out, RoutineType>(
+    fn then<In, Out, SignalType, RoutineType>(
         self,
         routine: RoutineType,
-    ) -> Line<Self::DataType, Out, Self::SignalType, Self::ThreadId, RoutineType, Self>
+    ) -> Line<In, Out, SignalType, Self::ThreadId, RoutineType, Self>
     where
-        Self: Sized,
+        Self: Sized + Pullable<Message = Message<In, SignalType>>,
+        In: Send + Sync,
         Out: Send + Sync,
-        RoutineType: LineRoutine<Self::DataType, Out>,
+        SignalType: Origin + Send + Sync,
+        RoutineType: LineRoutine<In, Out>,
     {
         Line::new(routine, self)
     }

@@ -1,6 +1,6 @@
 use crate::edge::policy::{FollowData, FollowsData};
 use crate::graph::{self, BoxAs, Schedule};
-use crate::signal::Origin;
+use crate::message::Message;
 
 /// A poll [`Sink`]: a [graph::Sink] that also [Schedule]s. After a refused `try_push`, it wakes
 /// the scheduled waker once it may take more, or on close, so a poll node waits for that instead
@@ -9,15 +9,13 @@ pub trait Sink: graph::Sink + Schedule {}
 impl<T: graph::Sink + Schedule> Sink for T {}
 
 /// A boxed poll [`Sink`], as poll nodes hold their outputs.
-pub type DynSink<'params, DataType, SignalType> = Box<
-    dyn Sink<DataType = DataType, SignalType = SignalType> + Send + core::marker::Sync + 'params,
->;
+pub type DynSink<'params, DataType, SignalType> =
+    Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params>;
 
-impl<'params, DataType, SignalType> FollowsData
-    for dyn Sink<DataType = DataType, SignalType = SignalType> + Send + core::marker::Sync + 'params
+impl<'params, MessageType> FollowsData
+    for dyn Sink<Message = MessageType> + Send + core::marker::Sync + 'params
 where
-    DataType: 'params,
-    SignalType: Origin + 'params,
+    MessageType: graph::Message + 'params,
 {
     fn follow_data(this: Box<Self>) -> Box<Self> {
         Box::new(FollowData::new(this))
@@ -25,24 +23,11 @@ where
 }
 
 /// Anything that is a poll [`Sink`] boxes as one.
-impl<'params, T>
-    BoxAs<
-        dyn Sink<DataType = T::DataType, SignalType = T::SignalType>
-            + Send
-            + core::marker::Sync
-            + 'params,
-    > for T
+impl<'params, T> BoxAs<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> for T
 where
     T: Sink + Send + core::marker::Sync + 'params,
 {
-    fn box_as(
-        self,
-    ) -> Box<
-        dyn Sink<DataType = T::DataType, SignalType = T::SignalType>
-            + Send
-            + core::marker::Sync
-            + 'params,
-    > {
+    fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> {
         Box::new(self)
     }
 }
@@ -59,7 +44,7 @@ mod tests {
     use crate::wake::mock::noop_waker;
     use core::sync::atomic::Ordering;
 
-    type PollSink = dyn Sink<DataType = usize, SignalType = Signal> + Send + core::marker::Sync;
+    type PollSink = dyn Sink<Message = Message<usize, Signal>> + Send + core::marker::Sync;
 
     fn following(sink: &ScheduleOnly) -> Box<PollSink> {
         FollowsData::follow_data(Box::new(sink.clone()))

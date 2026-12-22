@@ -38,8 +38,7 @@ fn built(
 fn built_as_parent(
     node: impl AsyncParent<
         'static,
-        OutType = usize,
-        SignalType = Trackable<&'static str>,
+        Message = Message<usize, Trackable<&'static str>>,
         ThreadIdType = TestThread,
     >,
     reservations: Reservations<TestThread>,
@@ -63,8 +62,7 @@ fn poll(
 struct MockParent;
 
 impl AsyncParent<'static> for MockParent {
-    type OutType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
     type ThreadIdType = TestThread;
 
     fn build(
@@ -195,9 +193,8 @@ fn parent_direct_sink() {
 // Options reach the built phases
 // ============================================================
 
-type WorkSink = dyn work::Sink<DataType = usize, SignalType = Trackable<&'static str>>
-    + Send
-    + core::marker::Sync;
+type WorkSink =
+    dyn work::Sink<Message = Message<usize, Trackable<&'static str>>> + Send + core::marker::Sync;
 
 /// After 3 pushes, one Input poll and one Output poll: what reached downstream.
 fn delivered_in_one_round(budget: Budget) -> usize {
@@ -231,8 +228,7 @@ fn delivered_in_one_round(budget: Budget) -> usize {
 struct PushingParent;
 
 impl AsyncParent<'static> for PushingParent {
-    type OutType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
     type ThreadIdType = TestThread;
 
     fn build(

@@ -18,7 +18,7 @@ where
     SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
     LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, DataType = In, SignalType = SignalType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
 {
     /// The [LineRoutine] worker in our node, responsible for transforming input when
     /// scheduled.
@@ -40,7 +40,7 @@ where
     SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
     LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, DataType = In, SignalType = SignalType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
 {
 }
 
@@ -52,17 +52,16 @@ where
     Out: Send + Sync,
     SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, DataType = In, SignalType = SignalType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
 {
     type ThreadId = ThreadIdType;
-    type DataType = Out;
-    type SignalType = SignalType;
+    type Message = Message<Out, SignalType>;
 
     /// [Line::pull] yields the next output provided on [Pullable::pull]. It will
     /// prioritize to yield output from the [Line::worker] buffer or its own
     /// [Line::buffer]. If there's no data it'll try to create by processing
     /// [Line::pullable] input.
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn pull(&mut self) -> Result<Self::Message, Error> {
         // Push anything from our outstanding buffer.
         if let Some(message) = self.next_output()? {
             // Push to any potential connected pushable
@@ -109,7 +108,7 @@ where
     Out: Send + Sync,
     SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, DataType = In, SignalType = SignalType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
 {
     /// Create a new [Line] from a parent [Pullable] and a [LineRoutine] to operate
     /// in this node. Public construction is [Pullable::then].

@@ -7,6 +7,7 @@ use super::traits::ResolveParent;
 use super::types::Types;
 use crate::error::Error;
 use crate::graph::{Downstream, Select};
+use crate::message::Message;
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Edge};
 use crate::poll::input;
@@ -29,8 +30,7 @@ where
         parent: Box<
             dyn AsyncParent<
                     'params,
-                    OutType = T::Left,
-                    SignalType = T::Signal,
+                    Message = Message<T::Left, T::Signal>,
                     ThreadIdType = T::ThreadId,
                 > + 'params,
         >,
@@ -67,8 +67,7 @@ where
         parent: Box<
             dyn AsyncParent<
                     'params,
-                    OutType = T::Right,
-                    SignalType = T::Signal,
+                    Message = Message<T::Right, T::Signal>,
                     ThreadIdType = T::ThreadId,
                 > + 'params,
         >,
@@ -107,8 +106,7 @@ where
         >,
     UpstreamType: AsyncParent<
             'params,
-            OutType = MultiplicityType::Data,
-            SignalType = T::Signal,
+            Message = Message<MultiplicityType::Data, T::Signal>,
             ThreadIdType = T::ThreadId,
         >,
 {

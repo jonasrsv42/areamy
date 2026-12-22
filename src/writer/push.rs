@@ -12,7 +12,7 @@ where
     DataType: Send + Sync,
     SignalType: Send + Sync + Origin,
 {
-    inner: Box<dyn Sink<DataType = DataType, SignalType = SignalType> + Send + Sync + 'params>,
+    inner: Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params>,
 }
 
 impl<'params, DataType, SignalType> Connection for Writer<'params, DataType, SignalType>
@@ -31,7 +31,7 @@ where
     /// [Writes::writer]. Name a side with [crate::At::at_ref].
     pub fn of(
         node: &impl Get<
-            dyn Sink<DataType = DataType, SignalType = SignalType> + Send + Sync + 'params,
+            dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params,
             Unary,
         >,
     ) -> Result<Self, Error> {
@@ -51,7 +51,7 @@ pub trait Writes<'params> {
     where
         DataType: Send + Sync + 'static,
         Self: Get<
-                dyn Sink<DataType = DataType, SignalType = Trackable<&'static str>>
+                dyn Sink<Message = Message<DataType, Trackable<&'static str>>>
                     + Send
                     + Sync
                     + 'params,
@@ -64,7 +64,7 @@ impl<'params, NodeType: Connection> Writes<'params> for NodeType {
     where
         DataType: Send + Sync + 'static,
         Self: Get<
-                dyn Sink<DataType = DataType, SignalType = Trackable<&'static str>>
+                dyn Sink<Message = Message<DataType, Trackable<&'static str>>>
                     + Send
                     + Sync
                     + 'params,
@@ -85,10 +85,7 @@ pub trait Expects<'params, SignalType> {
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Get<
-                dyn Sink<DataType = DataType, SignalType = SignalType> + Send + Sync + 'params,
-                Unary,
-            >;
+        Self: Get<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params, Unary>;
 }
 
 // Bounded on the impl, so `&mut` bindings and guards autoderef to the node.
@@ -97,10 +94,7 @@ impl<'params, NodeType: Connection, SignalType> Expects<'params, SignalType> for
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Get<
-                dyn Sink<DataType = DataType, SignalType = SignalType> + Send + Sync + 'params,
-                Unary,
-            >,
+        Self: Get<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params, Unary>,
     {
     }
 }
@@ -110,8 +104,7 @@ where
     DataType: Send + Sync,
     SignalType: Origin + Send + Sync,
 {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 impl<'params, DataType, SignalType> TryPushable for Writer<'params, DataType, SignalType>
@@ -119,10 +112,7 @@ where
     DataType: Send + Sync,
     SignalType: Origin + Send + Sync,
 {
-    fn try_push(
-        &mut self,
-        object: Message<Self::DataType, Self::SignalType>,
-    ) -> Result<TryPush<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn try_push(&mut self, object: Self::Message) -> Result<TryPush<Self::Message>, Error> {
         self.inner.try_push(object)
     }
 }
@@ -134,7 +124,7 @@ where
 {
     /// Blocks while the input is full, logged as "blocked" / "unblocked" so a writer that can
     /// never be drained (say, on its reader's thread) shows up.
-    fn push(&mut self, object: Message<Self::DataType, Self::SignalType>) -> Result<(), Error> {
+    fn push(&mut self, object: Self::Message) -> Result<(), Error> {
         match self.inner.try_push(object)? {
             TryPush::Pushed => Ok(()),
             // Nothing else to do meanwhile, so no yield: block right away, but visibly.
@@ -169,13 +159,11 @@ mod tests {
 
     impl Connection for MockNode {}
 
-    impl Get<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>
-        for MockNode
-    {
+    impl Get<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for MockNode {
         fn get(
             &self,
         ) -> Result<
-            Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
+            Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
             Error,
         > {
             Get::get(&self.input)

@@ -29,8 +29,7 @@ impl<DataType, SignalType: Origin> Default for Null<DataType, SignalType> {
 impl<DataType, SignalType: Origin> Connection for Null<DataType, SignalType> {}
 
 impl<DataType, SignalType: Origin> Outlet for Null<DataType, SignalType> {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 impl<DataType, SignalType: Origin> TryPushable for Null<DataType, SignalType> {

@@ -11,6 +11,7 @@
 
 use super::node::{BuilderInput, Node};
 use super::types::Types;
+use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::edge::{Deferred, Edge, Sync};
@@ -29,8 +30,7 @@ pub trait ResolveParent<'params, Node, SignalType: Origin, ThreadIdType: ThreadI
         parent: Box<
             dyn AsyncParent<
                     'params,
-                    OutType = Self::Data,
-                    SignalType = SignalType,
+                    Message = Message<Self::Data, SignalType>,
                     ThreadIdType = ThreadIdType,
                 > + 'params,
         >,

@@ -3,7 +3,6 @@
 use crate::edge::fanout::Rotation;
 use crate::error::Error;
 use crate::graph::{Closeable, Outlet, Schedule};
-use crate::message::Message;
 
 /// Delivers each message to a node's output edges without blocking: a refusal holds the message
 /// until [Rotate::retry] delivers it, and nothing new may be rotated while one is held.
@@ -16,8 +15,5 @@ pub trait Rotate: Outlet + Schedule + Closeable {
     /// Deliver the held message; `Complete` once nothing is held.
     fn retry(&mut self) -> Result<Rotation, Error>;
     /// Deliver a new message. An error while one is held.
-    fn rotate(
-        &mut self,
-        message: Message<Self::DataType, Self::SignalType>,
-    ) -> Result<Rotation, Error>;
+    fn rotate(&mut self, message: Self::Message) -> Result<Rotation, Error>;
 }

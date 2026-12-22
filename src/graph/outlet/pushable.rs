@@ -1,6 +1,5 @@
 use crate::error::Error;
 use crate::graph::Outlet;
-use crate::message::Message;
 
 mod default;
 
@@ -8,5 +7,5 @@ mod default;
 /// threads or wakers: it blocks, and waking a producer is [crate::graph::Schedule]'s.
 pub trait Pushable: Outlet {
     /// Delivers the message or errors (e.g. closed); may block until there is room.
-    fn push(&mut self, msg: Message<Self::DataType, Self::SignalType>) -> Result<(), Error>;
+    fn push(&mut self, msg: Self::Message) -> Result<(), Error>;
 }

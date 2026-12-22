@@ -34,15 +34,12 @@ where
     }
 
     /// Read a Message from the line.
-    pub fn read(&mut self) -> Result<Message<ReaderType::DataType, ReaderType::SignalType>, Error> {
+    pub fn read(&mut self) -> Result<ReaderType::Message, Error> {
         self.reader.read()
     }
 
     /// Push a Message into the line.
-    pub fn push(
-        &mut self,
-        object: Message<WriterType::DataType, WriterType::SignalType>,
-    ) -> Result<(), Error> {
+    pub fn push(&mut self, object: WriterType::Message) -> Result<(), Error> {
         self.writer.push(object)?;
 
         Ok(())
@@ -71,8 +68,8 @@ where
     In: Send + Sync,
     Out: Debug + Send + Sync + 'static,
     OriginType: Origin + Clone + Send + Sync + 'static,
-    WriterType: Sink<DataType = In, SignalType = Trackable<OriginType>>,
-    ReaderType: Reader<DataType = Out, SignalType = Trackable<OriginType>>,
+    WriterType: Sink<Message = Message<In, Trackable<OriginType>>>,
+    ReaderType: Reader<Message = Message<Out, Trackable<OriginType>>>,
 {
     /// Flush and read operation. It will issue a flush which
     /// will empty and reset the line and then read until

@@ -6,6 +6,7 @@
 //! during [`GraphBuilder::build`](crate::poll::graph::GraphBuilder::build);
 //! data flows at runtime through those edges, not through this struct.
 
+use crate::message::Message;
 use crate::poll::traits::AsyncParent;
 use crate::signal::Origin;
 use crate::thread::ThreadId;
@@ -16,8 +17,7 @@ pub struct Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> {
         Box<
             dyn AsyncParent<
                     'params,
-                    OutType = InType,
-                    SignalType = SignalType,
+                    Message = Message<InType, SignalType>,
                     ThreadIdType = ThreadIdType,
                 > + 'params,
         >,

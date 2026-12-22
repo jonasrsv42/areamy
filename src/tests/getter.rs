@@ -18,10 +18,8 @@ use crate::{At, DefaultThread, Pushes, Trackable, closed, poll};
 use alloc::collections::VecDeque;
 
 type Signal = Trackable<&'static str>;
-type PollSink<'params, D> =
-    dyn poll::Sink<DataType = D, SignalType = Signal> + Send + Sync + 'params;
-type WorkSink<'params, D> =
-    dyn work::Sink<DataType = D, SignalType = Signal> + Send + Sync + 'params;
+type PollSink<'params, D> = dyn poll::Sink<Message = Message<D, Signal>> + Send + Sync + 'params;
+type WorkSink<'params, D> = dyn work::Sink<Message = Message<D, Signal>> + Send + Sync + 'params;
 
 /// A parent naming `dyn poll::Sink`, borrowing non-`'static` state.
 struct PollParent<'params, D> {

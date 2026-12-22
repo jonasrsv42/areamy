@@ -133,10 +133,9 @@ where
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn pull(&mut self) -> Result<Self::Message, Error> {
         self.input.read_front()
     }
 }

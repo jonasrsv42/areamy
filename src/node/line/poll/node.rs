@@ -44,6 +44,7 @@
 
 use crate::edge::rotate::Rotate;
 use crate::graph::{Receivable, Schedule};
+use crate::message::Message;
 use crate::node::line::poll::routine::LineRoutine;
 use crate::node::poll::NodeState;
 use crate::poll::{Budget, Phase};
@@ -73,10 +74,10 @@ pub trait Types {
     type Signal: Origin + Clone;
     type ThreadId: ThreadId;
     type Routine: LineRoutine<Self::In, Self::Out>;
-    type Inlet: Receivable<DataType = Self::In, SignalType = Self::Signal>;
+    type Inlet: Receivable<Message = Message<Self::In, Self::Signal>>;
     /// The node's output: a [Fanout](crate::edge::fanout::Fanout) over several edges (`Out:
     /// Clone`), or a [Single](crate::edge::single::Single) edge taking the move.
-    type Output: Rotate<DataType = Self::Out, SignalType = Self::Signal>;
+    type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
 /// [Types] from its parts, so [Node::phases] infers them from its arguments.
@@ -100,8 +101,8 @@ where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
     RoutineType: LineRoutine<In, Out>,
-    InletType: Receivable<DataType = In, SignalType = SignalType>,
-    OutputType: Rotate<DataType = Out, SignalType = SignalType>,
+    InletType: Receivable<Message = Message<In, SignalType>>,
+    OutputType: Rotate<Message = Message<Out, SignalType>>,
 {
     type In = In;
     type Out = Out;
@@ -134,8 +135,8 @@ where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
     RoutineType: LineRoutine<In, Out>,
-    InletType: Receivable<DataType = In, SignalType = SignalType>,
-    OutputType: Rotate<DataType = Out, SignalType = SignalType>,
+    InletType: Receivable<Message = Message<In, SignalType>>,
+    OutputType: Rotate<Message = Message<Out, SignalType>>,
 {
     /// Create Input, Work, and Output phase pollables sharing state. Binds every output edge to
     /// `output_wake` before anything is pushed, so no refusal goes unwoken. Here, not at

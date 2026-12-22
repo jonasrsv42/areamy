@@ -58,9 +58,7 @@ where
     RightReaderType: Reader,
     ThreadIdType: ThreadId,
 {
-    pub fn left_read(
-        &mut self,
-    ) -> Result<Message<LeftReaderType::DataType, LeftReaderType::SignalType>, Error> {
+    pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
         match self.left.poll()? {
             Some(message) => Ok(message),
             None => {
@@ -73,9 +71,7 @@ where
         }
     }
 
-    pub fn right_read(
-        &mut self,
-    ) -> Result<Message<RightReaderType::DataType, RightReaderType::SignalType>, Error> {
+    pub fn right_read(&mut self) -> Result<RightReaderType::Message, Error> {
         match self.right.poll()? {
             Some(message) => Ok(message),
             None => {
@@ -88,10 +84,7 @@ where
         }
     }
 
-    pub fn push(
-        &mut self,
-        object: Message<WriterType::DataType, WriterType::SignalType>,
-    ) -> Result<(), Error> {
+    pub fn push(&mut self, object: WriterType::Message) -> Result<(), Error> {
         self.input.push(object)?;
         Ok(())
     }
@@ -131,9 +124,9 @@ where
     Left: Debug + Send + Sync + 'static,
     Right: Debug + Send + Sync + 'static,
     OriginType: Origin + Clone + Send + Sync + 'static,
-    WriterType: Sink<DataType = In, SignalType = Trackable<OriginType>>,
-    LeftReaderType: Reader<DataType = Left, SignalType = Trackable<OriginType>>,
-    RightReaderType: Reader<DataType = Right, SignalType = Trackable<OriginType>>,
+    WriterType: Sink<Message = Message<In, Trackable<OriginType>>>,
+    LeftReaderType: Reader<Message = Message<Left, Trackable<OriginType>>>,
+    RightReaderType: Reader<Message = Message<Right, Trackable<OriginType>>>,
     ThreadIdType: ThreadId,
 {
     pub fn left_mark(&mut self, origin: OriginType) -> Result<Vec<Left>, Error> {

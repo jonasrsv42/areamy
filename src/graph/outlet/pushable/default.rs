@@ -1,14 +1,8 @@
 use crate::error::Error;
 use crate::graph::Pushable;
-use crate::message::Message;
-use crate::signal::Origin;
 
-impl<PushableType: ?Sized, DataType, SignalType> Pushable for Box<PushableType>
-where
-    SignalType: Origin,
-    PushableType: Pushable<DataType = DataType, SignalType = SignalType>,
-{
-    fn push(&mut self, object: Message<Self::DataType, Self::SignalType>) -> Result<(), Error> {
+impl<PushableType: Pushable + ?Sized> Pushable for Box<PushableType> {
+    fn push(&mut self, object: Self::Message) -> Result<(), Error> {
         PushableType::push(self.as_mut(), object)
     }
 }
@@ -18,9 +12,10 @@ mod tests {
     use super::*;
     use crate::Trackable;
     use crate::edge::sync::{Receiver, Sender};
+    use crate::message::Message;
 
     fn push(
-        pushable: &mut impl Pushable<DataType = usize, SignalType = Trackable<&'static str>>,
+        pushable: &mut impl Pushable<Message = Message<usize, Trackable<&'static str>>>,
         value: usize,
     ) {
         pushable.push(Message::Data(value)).unwrap();
@@ -37,9 +32,8 @@ mod tests {
     #[test]
     fn pushable_boxed_dyn_can_push() {
         let rx = Receiver::<usize, Trackable<&'static str>>::new();
-        let mut pushable: Box<
-            dyn Pushable<DataType = usize, SignalType = Trackable<&'static str>>,
-        > = Box::new(rx.sender());
+        let mut pushable: Box<dyn Pushable<Message = Message<usize, Trackable<&'static str>>>> =
+            Box::new(rx.sender());
         push(&mut pushable, 5);
         assert_eq!(rx.read_all().unwrap(), vec![Message::Data(5)]);
     }

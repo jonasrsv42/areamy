@@ -1,6 +1,5 @@
 use crate::error::Error;
 use crate::graph::Inlet;
-use crate::message::Message;
 
 mod default;
 
@@ -17,5 +16,5 @@ pub trait Receivable: Inlet {
     /// Returns `Ok(Some(msg))` if data is available.
     /// Returns `Ok(None)` if open but empty.
     /// Returns `Err(Closed)` if closed and empty.
-    fn try_recv(&mut self) -> Result<Option<Message<Self::DataType, Self::SignalType>>, Error>;
+    fn try_recv(&mut self) -> Result<Option<Self::Message>, Error>;
 }

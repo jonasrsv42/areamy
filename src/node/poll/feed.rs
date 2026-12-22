@@ -1,11 +1,13 @@
 use super::NodeState;
 use crate::error::Error;
 use crate::fatal;
+use crate::graph;
 use crate::graph::marker::Multiplicity;
 use crate::graph::{Inlet, Receivable};
 use crate::message::Message;
 use crate::node::routine::{Accept, Flush, TrySend};
 use crate::poll::Phase;
+use crate::signal::Origin;
 use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 use core::ops::ControlFlow::{self, Break, Continue};
@@ -18,7 +20,7 @@ pub(crate) struct Feed<'a, InletType: Inlet, RoutineType> {
     pub(crate) waker: &'a LocalWaker,
     pub(crate) open: Open<'a>,
     pub(crate) work: &'a mut Phase<RoutineType>,
-    pub(crate) state: &'a mut NodeState<InletType::SignalType>,
+    pub(crate) state: &'a mut NodeState<<InletType::Message as graph::Message>::Signal>,
     /// Messages taken per poll before yielding.
     pub(crate) budget: NonZeroUsize,
 }
@@ -31,18 +33,19 @@ pub(crate) struct Open<'a> {
     pub(crate) others: bool,
 }
 
-impl<InletType, RoutineType> Feed<'_, InletType, RoutineType>
+impl<InletType, RoutineType, DataType, SignalType> Feed<'_, InletType, RoutineType>
 where
-    InletType: Receivable,
+    InletType: Receivable<Message = Message<DataType, SignalType>>,
+    SignalType: Origin,
     RoutineType: Flush,
 {
     /// Feed the routine as side `M`, held message first. Each stop has a waker: empty edge →
     /// upstream push; signal → Output on return to Running; refusal → routine; budget → this
     /// input itself; closed → none (CloseReady once no input is open).
-    pub(crate) fn drain<M>(mut self, held: &mut Option<InletType::DataType>) -> Result<(), Error>
+    pub(crate) fn drain<M>(mut self, held: &mut Option<DataType>) -> Result<(), Error>
     where
         M: Multiplicity,
-        RoutineType: TrySend<InletType::DataType, M>,
+        RoutineType: TrySend<DataType, M>,
     {
         if self.retry::<M>(held)?.is_break() {
             return Ok(());
@@ -62,10 +65,10 @@ where
     }
 
     /// Retry the held message: nothing may overtake it.
-    fn retry<M>(&mut self, held: &mut Option<InletType::DataType>) -> Result<ControlFlow<()>, Error>
+    fn retry<M>(&mut self, held: &mut Option<DataType>) -> Result<ControlFlow<()>, Error>
     where
         M: Multiplicity,
-        RoutineType: TrySend<InletType::DataType, M>,
+        RoutineType: TrySend<DataType, M>,
     {
         let Some(data) = held.take() else {
             return Ok(Continue(()));
@@ -78,10 +81,10 @@ where
     }
 
     /// Take one message from the edge.
-    fn recv<M>(&mut self, held: &mut Option<InletType::DataType>) -> Result<ControlFlow<()>, Error>
+    fn recv<M>(&mut self, held: &mut Option<DataType>) -> Result<ControlFlow<()>, Error>
     where
         M: Multiplicity,
-        RoutineType: TrySend<InletType::DataType, M>,
+        RoutineType: TrySend<DataType, M>,
     {
         match self.inlet.try_recv() {
             Ok(Some(Message::Data(data))) => match self.offer::<M>(data)? {
@@ -110,18 +113,18 @@ where
 
     /// Hold a refused message until the routine wakes this input, closed edge or not: the refusal
     /// owes that wake, so a Flush queued behind it lands before the close is read.
-    fn hold(&mut self, data: InletType::DataType, held: &mut Option<InletType::DataType>) {
+    fn hold(&mut self, data: DataType, held: &mut Option<DataType>) {
         *held = Some(data);
     }
 
     /// Offer data to the routine as side `M`; the message comes back if it is full. `Closed` from
     /// a routine is fatal: routines handle close, never propagate it.
-    fn offer<M>(&mut self, data: InletType::DataType) -> Result<Option<InletType::DataType>, Error>
+    fn offer<M>(&mut self, data: DataType) -> Result<Option<DataType>, Error>
     where
         M: Multiplicity,
-        RoutineType: TrySend<InletType::DataType, M>,
+        RoutineType: TrySend<DataType, M>,
     {
-        match TrySend::<InletType::DataType, M>::try_send(&mut self.work.target, data) {
+        match TrySend::<DataType, M>::try_send(&mut self.work.target, data) {
             Ok(Accept::Accepted) => Ok(None),
             Ok(Accept::Full(data)) => Ok(Some(data)),
             Err(e) if e.is_closed() => Err(fatal!(
@@ -131,7 +134,7 @@ where
         }
     }
 
-    fn flushing(&mut self, signal: InletType::SignalType) -> Result<(), Error> {
+    fn flushing(&mut self, signal: SignalType) -> Result<(), Error> {
         self.work.target.flush()?;
         *self.state = NodeState::Flushing(signal);
         // Work must poll routine until Ready to complete the flush.
@@ -139,7 +142,7 @@ where
         Ok(())
     }
 
-    fn marker_ready(&mut self, signal: InletType::SignalType) {
+    fn marker_ready(&mut self, signal: SignalType) {
         *self.state = NodeState::MarkerReady(signal);
         // Work gets one poll cycle to let routine emit pending output
         // before Output forwards the marker.

@@ -245,7 +245,7 @@ mod tests {
     crate::thread_id!(IoThread);
 
     type InputHandle =
-        Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>;
+        Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>;
 
     #[test]
     fn async_thread_starts_and_stops() {

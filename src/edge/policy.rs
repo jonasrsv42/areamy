@@ -1,10 +1,10 @@
 //! Signal policies: edges that decide which signals pass. [FollowData] is the one a `pushes`
 //! side path pushes through.
 use crate::error::Error;
+use crate::graph;
 use crate::graph::marker::Connection;
 use crate::graph::marker::Multiplicity;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
-use crate::message::Message;
 use crate::wake;
 
 mod follows;
@@ -33,11 +33,8 @@ impl<SinkType> FollowData<SinkType> {
     }
 
     /// Whether `message` passes, advancing the follow state.
-    fn passes<DataType, SignalType: crate::signal::Origin>(
-        &mut self,
-        message: &Message<DataType, SignalType>,
-    ) -> bool {
-        let is_data = message.as_data().is_some();
+    fn passes(&mut self, message: &impl graph::Message) -> bool {
+        let is_data = message.is_data();
         let passes = is_data || self.last_was_data;
         self.last_was_data = is_data;
         passes
@@ -50,7 +47,7 @@ impl<SinkType> Pushable for FollowData<SinkType>
 where
     SinkType: Pushable,
 {
-    fn push(&mut self, message: Message<Self::DataType, Self::SignalType>) -> Result<(), Error> {
+    fn push(&mut self, message: Self::Message) -> Result<(), Error> {
         if self.passes(&message) {
             self.inner.push(message)?;
         }
@@ -62,8 +59,7 @@ impl<SinkType> Outlet for FollowData<SinkType>
 where
     SinkType: Outlet,
 {
-    type DataType = SinkType::DataType;
-    type SignalType = SinkType::SignalType;
+    type Message = SinkType::Message;
 }
 
 impl<SinkType> TryPushable for FollowData<SinkType>
@@ -72,10 +68,7 @@ where
 {
     /// Same rule as [FollowData::push], but the inner sink may hand the message back, so the
     /// follow state must not advance for a message that wasn't delivered.
-    fn try_push(
-        &mut self,
-        message: Message<Self::DataType, Self::SignalType>,
-    ) -> Result<TryPush<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn try_push(&mut self, message: Self::Message) -> Result<TryPush<Self::Message>, Error> {
         // `passes` updates `last_was_data`; keep the old value to undo it on a refusal.
         let last_was_data = self.last_was_data;
 

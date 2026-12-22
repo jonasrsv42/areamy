@@ -1,13 +1,11 @@
 use crate::error::Error;
-use crate::message::Message;
 use crate::pull::Pullable;
 
 impl<PullableType: Pullable + ?Sized> Pullable for Box<PullableType> {
     type ThreadId = PullableType::ThreadId;
-    type DataType = PullableType::DataType;
-    type SignalType = PullableType::SignalType;
+    type Message = PullableType::Message;
 
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn pull(&mut self) -> Result<Self::Message, Error> {
         self.as_mut().pull()
     }
 }
@@ -26,10 +24,9 @@ mod tests {
 
     impl Pullable for Root {
         type ThreadId = DefaultThread;
-        type DataType = usize;
-        type SignalType = Trackable<&'static str>;
+        type Message = Message<usize, Trackable<&'static str>>;
 
-        fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+        fn pull(&mut self) -> Result<Self::Message, Error> {
             self.value += 1;
             Ok(Message::Data(self.value))
         }
@@ -49,8 +46,7 @@ mod tests {
         let mut pullable: Box<
             dyn Pullable<
                     ThreadId = DefaultThread,
-                    DataType = usize,
-                    SignalType = Trackable<&'static str>,
+                    Message = Message<usize, Trackable<&'static str>>,
                 >,
         > = Box::new(Root { value: 0 });
 
@@ -64,8 +60,7 @@ mod tests {
         let boxed: Box<
             dyn Pullable<
                     ThreadId = DefaultThread,
-                    DataType = usize,
-                    SignalType = Trackable<&'static str>,
+                    Message = Message<usize, Trackable<&'static str>>,
                 >,
         > = Box::new(Root { value: 0 }.then(MockLine::new()));
         let mut chain = boxed.then(MockLine::new());

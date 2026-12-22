@@ -15,11 +15,8 @@ use crate::thread::ThreadId;
 pub struct Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> {
     pub parents: Vec<
         Box<
-            dyn AsyncParent<
-                    'params,
-                    Message = Message<InType, SignalType>,
-                    ThreadIdType = ThreadIdType,
-                > + 'params,
+            dyn AsyncParent<'params, Message = Message<InType, SignalType>, ThreadId = ThreadIdType>
+                + 'params,
         >,
     >,
 }

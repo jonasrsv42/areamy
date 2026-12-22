@@ -279,8 +279,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType:
-        AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
+    UpstreamType: AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
 {
     type Out = Node<'params, Async, OutEdgeType, T>;
 
@@ -304,8 +303,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType:
-        AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
+    UpstreamType: AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
 {
     type Out = Self;
 
@@ -509,7 +507,7 @@ where
     T::In: Send + core::marker::Sync,
 {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -526,7 +524,7 @@ where
 /// Node<Async, Deferred>
 impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Deferred, T> {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,

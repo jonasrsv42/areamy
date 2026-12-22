@@ -43,7 +43,7 @@ fn built_as_parent(
     node: impl AsyncParent<
         'static,
         Message = Message<usize, Trackable<&'static str>>,
-        ThreadIdType = TestThread,
+        ThreadId = TestThread,
     >,
     reservations: Reservations<TestThread>,
 ) -> Runtime<'static, TestThread> {
@@ -67,7 +67,7 @@ struct MockParent;
 
 impl AsyncParent<'static> for MockParent {
     type Message = Message<usize, Trackable<&'static str>>;
-    type ThreadIdType = TestThread;
+    type ThreadId = TestThread;
 
     fn build(
         self: Box<Self>,
@@ -342,7 +342,7 @@ struct PushingParent;
 
 impl AsyncParent<'static> for PushingParent {
     type Message = Message<usize, Trackable<&'static str>>;
-    type ThreadIdType = TestThread;
+    type ThreadId = TestThread;
 
     fn build(
         self: Box<Self>,

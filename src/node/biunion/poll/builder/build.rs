@@ -119,7 +119,7 @@ where
     T::Right: Send + core::marker::Sync,
 {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -190,7 +190,7 @@ where
     T::Right: Send + core::marker::Sync,
 {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -264,7 +264,7 @@ where
     T::Left: Send + core::marker::Sync,
 {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -337,7 +337,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 /// Async, Async → Deferred output (consumed as parent)
 impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Async, Deferred, T> {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadIdType = T::ThreadId;
+    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,

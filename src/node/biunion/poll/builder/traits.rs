@@ -31,7 +31,7 @@ pub trait ResolveParent<'params, Node, SignalType: Origin, ThreadIdType: ThreadI
             dyn AsyncParent<
                     'params,
                     Message = Message<Self::Data, SignalType>,
-                    ThreadIdType = ThreadIdType,
+                    ThreadId = ThreadIdType,
                 > + 'params,
         >,
     ) -> Self::Resolved;

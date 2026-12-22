@@ -28,11 +28,8 @@ where
     fn resolve(
         node: Node<'params, Deferred, RightEdge, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<
-                    'params,
-                    Message = Message<T::Left, T::Signal>,
-                    ThreadIdType = T::ThreadId,
-                > + 'params,
+            dyn AsyncParent<'params, Message = Message<T::Left, T::Signal>, ThreadId = T::ThreadId>
+                + 'params,
         >,
     ) -> Self::Resolved {
         Node {
@@ -65,11 +62,8 @@ where
     fn resolve(
         node: Node<'params, LeftEdge, Deferred, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<
-                    'params,
-                    Message = Message<T::Right, T::Signal>,
-                    ThreadIdType = T::ThreadId,
-                > + 'params,
+            dyn AsyncParent<'params, Message = Message<T::Right, T::Signal>, ThreadId = T::ThreadId>
+                + 'params,
         >,
     ) -> Self::Resolved {
         Node {
@@ -107,7 +101,7 @@ where
     UpstreamType: AsyncParent<
             'params,
             Message = Message<MultiplicityType::Data, T::Signal>,
-            ThreadIdType = T::ThreadId,
+            ThreadId = T::ThreadId,
         >,
 {
     type Out = MultiplicityType::Resolved;

@@ -167,7 +167,7 @@ impl Probe {
 
 impl AsyncParent<'static> for Probe {
     type Message = Message<usize, Signal>;
-    type ThreadIdType = IoThread;
+    type ThreadId = IoThread;
 
     fn build(
         self: Box<Self>,

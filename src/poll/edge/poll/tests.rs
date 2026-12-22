@@ -2,6 +2,7 @@ use super::*;
 use crate::Trackable;
 use crate::error::{Error, ErrorKind};
 use crate::graph::{Closeable, Receivable, Schedule, TryPush, TryPushable};
+use crate::message::Message;
 use crate::wake::mock::{counting_local_waker, counting_waker, noop_local_waker};
 use crate::wake::{LocalWake, Waker};
 use core::cell::Cell;
@@ -9,25 +10,28 @@ use core::sync::atomic::Ordering;
 use core::task;
 
 type Signal = Trackable<&'static str>;
-type Edge = (Sender<usize, Signal>, Receiver<usize, Signal>);
+type Edge = (
+    Sender<Message<usize, Signal>>,
+    Receiver<Message<usize, Signal>>,
+);
 
 fn bounded(bound: usize) -> Edge {
     channel(noop_local_waker(), NonZeroUsize::new(bound))
 }
 
-fn push(tx: &mut Sender<usize, Signal>, value: usize) {
+fn push(tx: &mut Sender<Message<usize, Signal>>, value: usize) {
     assert_eq!(tx.try_push(Message::Data(value)).unwrap(), TryPush::Pushed);
 }
 
-fn is_full(tx: &mut Sender<usize, Signal>, value: usize) -> bool {
+fn is_full(tx: &mut Sender<Message<usize, Signal>>, value: usize) -> bool {
     matches!(tx.try_push(Message::Data(value)), Ok(TryPush::Full(_)))
 }
 
-fn is_stuck(tx: &mut Sender<usize, Signal>, value: usize) -> bool {
+fn is_stuck(tx: &mut Sender<Message<usize, Signal>>, value: usize) -> bool {
     matches!(tx.try_push(Message::Data(value)), Ok(TryPush::Stuck(_)))
 }
 
-fn pop(rx: &mut Receiver<usize, Signal>) -> Option<usize> {
+fn pop(rx: &mut Receiver<Message<usize, Signal>>) -> Option<usize> {
     match rx.try_recv().unwrap() {
         Some(Message::Data(value)) => Some(value),
         Some(_) => panic!("expected data"),
@@ -36,7 +40,7 @@ fn pop(rx: &mut Receiver<usize, Signal>) -> Option<usize> {
 }
 
 /// Schedules a counting local waker on `tx`; returns its count.
-fn scheduled(tx: &mut Sender<usize, Signal>) -> Rc<Cell<usize>> {
+fn scheduled(tx: &mut Sender<Message<usize, Signal>>) -> Rc<Cell<usize>> {
     let (local, count) = counting_local_waker();
     Schedule::schedule(
         tx,
@@ -69,7 +73,7 @@ impl<F: Fn()> LocalWake for OnWake<F> {
 
 #[test]
 fn unbounded_is_never_full() {
-    let (mut tx, _rx) = channel::<usize, Signal>(noop_local_waker(), None);
+    let (mut tx, _rx) = channel::<Message<usize, Signal>>(noop_local_waker(), None);
     for i in 0..100 {
         push(&mut tx, i);
     }
@@ -179,7 +183,7 @@ fn schedule_keeps_only_the_local_waker() {
 #[test]
 fn pushes_wake_the_consumer_and_refusals_do_not() {
     let (consumer, wakes) = counting_local_waker();
-    let (mut tx, _rx) = channel::<usize, Signal>(consumer, NonZeroUsize::new(1));
+    let (mut tx, _rx) = channel::<Message<usize, Signal>>(consumer, NonZeroUsize::new(1));
     push(&mut tx, 1);
     assert_eq!(wakes.get(), 1);
     assert!(is_full(&mut tx, 2));
@@ -229,7 +233,7 @@ fn receiver_drop_without_a_refusal_wakes_nothing() {
 #[test]
 fn sender_drop_closes_and_wakes_the_consumer() {
     let (consumer, wakes) = counting_local_waker();
-    let (mut tx, mut rx) = channel::<usize, Signal>(consumer, None);
+    let (mut tx, mut rx) = channel::<Message<usize, Signal>>(consumer, None);
     push(&mut tx, 1);
     let before = wakes.get();
     drop(tx);
@@ -242,7 +246,7 @@ fn sender_drop_closes_and_wakes_the_consumer() {
 #[test]
 fn sender_close_wakes_the_consumer_once() {
     let (consumer, wakes) = counting_local_waker();
-    let (mut tx, mut rx) = channel::<usize, Signal>(consumer, None);
+    let (mut tx, mut rx) = channel::<Message<usize, Signal>>(consumer, None);
     Closeable::close(&mut tx).unwrap();
     Closeable::close(&mut tx).unwrap();
     drop(tx);
@@ -266,7 +270,7 @@ type Seen = Rc<RefCell<Vec<bool>>>;
 /// The pop's wake runs outside the buffer's borrow: a producer pushing from inside it succeeds.
 #[test]
 fn a_pop_wakes_outside_the_borrow() {
-    let holder: Rc<RefCell<Option<Sender<usize, Signal>>>> = Rc::default();
+    let holder: Rc<RefCell<Option<Sender<Message<usize, Signal>>>>> = Rc::default();
     let seen: Seen = Rc::default();
     let (on_holder, on_seen) = (holder.clone(), seen.clone());
     let producer = LocalWaker::new(OnWake(move || {
@@ -297,7 +301,7 @@ fn a_pop_wakes_outside_the_borrow() {
 /// The push's wake runs outside the buffer's borrow: a consumer popping from inside it succeeds.
 #[test]
 fn a_push_wakes_outside_the_borrow() {
-    let holder: Rc<RefCell<Option<Receiver<usize, Signal>>>> = Rc::default();
+    let holder: Rc<RefCell<Option<Receiver<Message<usize, Signal>>>>> = Rc::default();
     let seen: Seen = Rc::default();
     let (on_holder, on_seen) = (holder.clone(), seen.clone());
     let consumer = LocalWaker::new(OnWake(move || {
@@ -306,7 +310,7 @@ fn a_push_wakes_outside_the_borrow() {
             on_seen.borrow_mut().push(popped);
         }
     }));
-    let (mut tx, rx) = channel::<usize, Signal>(consumer, None);
+    let (mut tx, rx) = channel::<Message<usize, Signal>>(consumer, None);
     *holder.borrow_mut() = Some(rx);
 
     push(&mut tx, 1);
@@ -317,7 +321,7 @@ fn a_push_wakes_outside_the_borrow() {
 /// A producer that re-schedules from inside its wake keeps the new waker.
 #[test]
 fn a_reschedule_from_inside_the_wake_sticks() {
-    let holder: Rc<RefCell<Option<Sender<usize, Signal>>>> = Rc::default();
+    let holder: Rc<RefCell<Option<Sender<Message<usize, Signal>>>>> = Rc::default();
     let (second, second_wakes) = counting_local_waker();
     let first_wakes = Rc::new(Cell::new(0));
     let (on_holder, on_count) = (holder.clone(), first_wakes.clone());

@@ -123,7 +123,7 @@ where
 
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<T::Out, T::Signal>,
+        edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self.input.left.ready(graph);
@@ -194,7 +194,7 @@ where
 
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<T::Out, T::Signal>,
+        edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self
@@ -268,7 +268,7 @@ where
 
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<T::Out, T::Signal>,
+        edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self.input.left.ready(graph);
@@ -341,7 +341,7 @@ impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, A
 
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<T::Out, T::Signal>,
+        edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self

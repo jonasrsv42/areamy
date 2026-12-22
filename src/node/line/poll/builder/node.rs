@@ -513,7 +513,7 @@ where
 
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<T::Out, T::Signal>,
+        edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let input = self.input.ready(graph);
@@ -530,7 +530,7 @@ impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, D
 
     fn build(
         self: Box<Self>,
-        output_edge: edge::Sender<T::Out, T::Signal>,
+        output_edge: edge::Sender<Message<T::Out, T::Signal>>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let input = self

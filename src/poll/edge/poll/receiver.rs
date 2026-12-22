@@ -2,10 +2,9 @@
 
 use super::Shared;
 use crate::error::Error;
+use crate::graph;
 use crate::graph::marker::Connection;
 use crate::graph::{Inlet, Receivable};
-use crate::message::Message;
-use crate::signal::Origin;
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
@@ -13,14 +12,14 @@ use alloc::rc::Rc;
 ///
 /// ```compile_fail,E0277
 /// fn require_send<T: Send>() {}
-/// require_send::<areamy::poll::edge::Receiver<usize, areamy::Trackable<&'static str>>>();
+/// require_send::<areamy::poll::edge::Receiver<areamy::Message<usize, areamy::Trackable<&'static str>>>>();
 /// ```
-pub struct Receiver<DataType, SignalType: Origin> {
-    shared: Rc<Shared<DataType, SignalType>>,
+pub struct Receiver<MessageType> {
+    shared: Rc<Shared<MessageType>>,
 }
 
-impl<DataType, SignalType: Origin> Receiver<DataType, SignalType> {
-    pub(super) fn new(shared: Rc<Shared<DataType, SignalType>>) -> Self {
+impl<MessageType> Receiver<MessageType> {
+    pub(super) fn new(shared: Rc<Shared<MessageType>>) -> Self {
         Self { shared }
     }
 
@@ -35,21 +34,21 @@ impl<DataType, SignalType: Origin> Receiver<DataType, SignalType> {
     }
 }
 
-impl<DataType, SignalType: Origin> Drop for Receiver<DataType, SignalType> {
+impl<MessageType> Drop for Receiver<MessageType> {
     fn drop(&mut self) {
         self.close();
     }
 }
 
-impl<DataType, SignalType: Origin> Connection for Receiver<DataType, SignalType> {}
+impl<MessageType> Connection for Receiver<MessageType> {}
 
-impl<DataType, SignalType: Origin> Inlet for Receiver<DataType, SignalType> {
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
+    type Message = MessageType;
 }
 
-impl<DataType, SignalType: Origin> Receivable for Receiver<DataType, SignalType> {
+impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
     /// A pop after a refusal wakes the producer, once.
-    fn try_recv(&mut self) -> Result<Option<Message<DataType, SignalType>>, Error> {
+    fn try_recv(&mut self) -> Result<Option<MessageType>, Error> {
         let popped = {
             let mut buffer = self.shared.buffer.try_borrow_mut().map_err(|e| fatal!(e))?;
             buffer.pop_front()

@@ -23,8 +23,7 @@ pub struct OwnedPoll;
 /// pins the data and leaves the signal open) and so projection
 /// (`<P as AsyncParent>::Message`) reads naturally.
 ///
-/// The edge a parent is built with carries [crate::message::Message] of its `Message`'s data
-/// and signal.
+/// A parent is built with the edge its `Message` travels.
 ///
 /// Mirrors [`Pollable`](crate::poll::Pollable)'s `type ThreadId` style.
 ///
@@ -42,10 +41,7 @@ pub trait AsyncParent<'params>: Send + 'params {
 
     fn build(
         self: Box<Self>,
-        edge: Sender<
-            <Self::Message as graph::Message>::Data,
-            <Self::Message as graph::Message>::Signal,
-        >,
+        edge: Sender<Self::Message>,
         graph: &mut Graph<'params, Self::ThreadIdType>,
     ) -> Result<(), Error>;
 }
@@ -62,7 +58,7 @@ where
 
     fn build(
         self: Box<Self>,
-        edge: Sender<MessageType::Data, MessageType::Signal>,
+        edge: Sender<MessageType>,
         graph: &mut Graph<'params, ThreadIdType>,
     ) -> Result<(), Error> {
         (*self).build(edge, graph)

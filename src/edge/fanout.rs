@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn retry_on_a_concrete_poll_edge() {
         let (sender, mut receiver) =
-            poll::edge::channel::<usize, Signal>(noop_local_waker(), NonZeroUsize::new(1));
+            poll::edge::channel::<Message<usize, Signal>>(noop_local_waker(), NonZeroUsize::new(1));
         let mut fanout = Fanout::new();
         fanout.add(sender);
         assert_eq!(

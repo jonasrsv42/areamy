@@ -2,10 +2,9 @@
 
 use super::Shared;
 use crate::error::Error;
+use crate::graph;
 use crate::graph::marker::Connection;
 use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
-use crate::message::Message;
-use crate::signal::Origin;
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::rc::Rc;
@@ -19,14 +18,14 @@ use alloc::rc::Rc;
 ///
 /// ```compile_fail,E0277
 /// fn require_send<T: Send>() {}
-/// require_send::<areamy::poll::edge::Sender<usize, areamy::Trackable<&'static str>>>();
+/// require_send::<areamy::poll::edge::Sender<areamy::Message<usize, areamy::Trackable<&'static str>>>>();
 /// ```
-pub struct Sender<DataType, SignalType: Origin> {
-    shared: Rc<Shared<DataType, SignalType>>,
+pub struct Sender<MessageType> {
+    shared: Rc<Shared<MessageType>>,
 }
 
-impl<DataType, SignalType: Origin> Sender<DataType, SignalType> {
-    pub(super) fn new(shared: Rc<Shared<DataType, SignalType>>) -> Self {
+impl<MessageType> Sender<MessageType> {
+    pub(super) fn new(shared: Rc<Shared<MessageType>>) -> Self {
         Self { shared }
     }
 
@@ -38,25 +37,22 @@ impl<DataType, SignalType: Origin> Sender<DataType, SignalType> {
     }
 }
 
-impl<DataType, SignalType: Origin> Drop for Sender<DataType, SignalType> {
+impl<MessageType> Drop for Sender<MessageType> {
     fn drop(&mut self) {
         self.close_and_wake();
     }
 }
 
-impl<DataType, SignalType: Origin> Connection for Sender<DataType, SignalType> {}
+impl<MessageType> Connection for Sender<MessageType> {}
 
-impl<DataType, SignalType: Origin> Outlet for Sender<DataType, SignalType> {
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
+    type Message = MessageType;
 }
 
-impl<DataType, SignalType: Origin> TryPushable for Sender<DataType, SignalType> {
+impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
     /// Never blocks. A full edge hands the message back: [`TryPush::Full`] at the first refusal
     /// since the last pop, [`TryPush::Stuck`] after. `Closed` beats full.
-    fn try_push(
-        &mut self,
-        message: Message<DataType, SignalType>,
-    ) -> Result<TryPush<Message<DataType, SignalType>>, Error> {
+    fn try_push(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         if self.shared.closed.get() {
             return Err(closed!());
         }
@@ -76,7 +72,7 @@ impl<DataType, SignalType: Origin> TryPushable for Sender<DataType, SignalType> 
     }
 }
 
-impl<DataType, SignalType: Origin> Closeable for Sender<DataType, SignalType> {
+impl<MessageType> Closeable for Sender<MessageType> {
     fn close(&mut self) -> Result<(), Error> {
         self.close_and_wake();
         Ok(())
@@ -84,7 +80,7 @@ impl<DataType, SignalType: Origin> Closeable for Sender<DataType, SignalType> {
 }
 
 /// Only `.local`: the edge never leaves its thread. Re-scheduling replaces the waker.
-impl<DataType, SignalType: Origin> Schedule for Sender<DataType, SignalType> {
+impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         self.shared.producer.set(Some(waker.local));
     }

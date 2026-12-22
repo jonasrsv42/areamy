@@ -3,6 +3,7 @@
 use super::r#async;
 use super::sync;
 use crate::error::Error;
+use crate::message::Message;
 use crate::poll::edge::{self, Receiver};
 use crate::poll::graph::{Graph, Reserved, Slot};
 use crate::signal::Origin;
@@ -43,7 +44,7 @@ where
         reserved: Reserved<ThreadIdType>,
         bound: Option<NonZeroUsize>,
         graph: &mut Graph<'params, ThreadIdType>,
-    ) -> Result<Ready<Vec<Receiver<DataType, SignalType>>, ThreadIdType>, Error> {
+    ) -> Result<Ready<Vec<Receiver<Message<DataType, SignalType>>>, ThreadIdType>, Error> {
         let slot = graph.claim(reserved);
         let mut edges = Vec::new();
         for parent in self.parents {

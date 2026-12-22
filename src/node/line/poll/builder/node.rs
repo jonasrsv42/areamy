@@ -42,7 +42,7 @@ use crate::poll::edge::{self, Async, Deferred, Direct, Edge, Null, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
-use crate::poll::traits::{AsyncParent, OwnedPoll};
+use crate::poll::traits::AsyncParent;
 use crate::poll::{Budget, Phase};
 use crate::thread::ThreadId;
 use core::marker::PhantomData;
@@ -274,7 +274,7 @@ impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
 // ============================================================
 
 /// `up.via(line)`: first parent, input Deferred → Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In, OwnedPoll>
+impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
     for Node<'params, Deferred, OutEdgeType, T>
 where
     OutEdgeType: Edge,
@@ -299,7 +299,7 @@ where
 }
 
 /// `up.via(line)`: further parent (fan-in), input stays Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In, OwnedPoll>
+impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
     for Node<'params, Async, OutEdgeType, T>
 where
     OutEdgeType: Edge,

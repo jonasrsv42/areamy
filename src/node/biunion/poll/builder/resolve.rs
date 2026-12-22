@@ -11,7 +11,7 @@ use crate::message::Message;
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Edge};
 use crate::poll::input;
-use crate::poll::traits::{AsyncParent, OwnedPoll};
+use crate::poll::traits::AsyncParent;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
@@ -91,7 +91,7 @@ where
 // --- `up.via(node.at::<Side>())` on every state with that side Deferred ---
 
 impl<'params, LeftEdge, RightEdge, OutEdge, T, MultiplicityType, UpstreamType>
-    Downstream<UpstreamType, MultiplicityType::Data, OwnedPoll>
+    Downstream<UpstreamType, MultiplicityType::Data>
     for Select<Node<'params, LeftEdge, RightEdge, OutEdge, T>, MultiplicityType>
 where
     LeftEdge: Edge,

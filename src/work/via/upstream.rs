@@ -4,17 +4,17 @@ use crate::graph::marker::{Multiplicity, Unary};
 use crate::graph::{Add, Select};
 use crate::signal::Origin;
 use crate::work::Workable;
-use core::marker::PhantomData;
 
-/// [`Upstream`] is a work node something can own: a single-sided node ([Whole]) or a node moved
-/// at a side ([Sided], from [crate::At::at]). Owning edges ([crate::Via]) and readers
+/// [`Upstream`] is a work node something can own: a single-sided node, or a node moved
+/// at a side with [crate::At::at]. Owning edges ([crate::Via]) and readers
 /// ([crate::Reads]) take it through here.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
-    note = "to read without owning, use `tee`"
+    note = "to read without owning, use `tee`",
+    note = "its signal and thread must be the owner's: on a mismatch, a `help` below names both"
 )]
-pub trait Upstream<'params, DataType, SignalType: Origin, ThreadIdType, ShapeType> {
+pub trait Upstream<'params, DataType, SignalType: Origin, ThreadIdType> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.
     fn feed(
         self,
@@ -22,14 +22,8 @@ pub trait Upstream<'params, DataType, SignalType: Origin, ThreadIdType, ShapeTyp
     ) -> Result<Box<dyn Workable<ThreadId = ThreadIdType> + 'params>, Error>;
 }
 
-/// [Upstream] shape of a single-sided node.
-pub struct Whole;
-
-/// [Upstream] shape of a node moved at a side.
-pub struct Sided<MultiplicityType>(PhantomData<MultiplicityType>);
-
 impl<'params, NodeType, DataType, SignalType, ThreadIdType>
-    Upstream<'params, DataType, SignalType, ThreadIdType, Whole> for NodeType
+    Upstream<'params, DataType, SignalType, ThreadIdType> for NodeType
 where
     NodeType: Workable<ThreadId = ThreadIdType>
         + Add<UpstreamSink<'params, DataType, SignalType>, Unary>
@@ -46,8 +40,7 @@ where
 }
 
 impl<'params, NodeType, MultiplicityType, DataType, SignalType, ThreadIdType>
-    Upstream<'params, DataType, SignalType, ThreadIdType, Sided<MultiplicityType>>
-    for Select<NodeType, MultiplicityType>
+    Upstream<'params, DataType, SignalType, ThreadIdType> for Select<NodeType, MultiplicityType>
 where
     NodeType: Workable<ThreadId = ThreadIdType>
         + Add<UpstreamSink<'params, DataType, SignalType>, MultiplicityType>

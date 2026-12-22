@@ -7,20 +7,14 @@ use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
 use crate::node::line::work::node::{Line, Types as LineTypes};
 use crate::signal::Origin;
 use crate::work::{Sink, Workable};
-use core::marker::PhantomData;
 
 mod upstream;
 
-pub use upstream::{Sided, Upstream, Whole};
+pub use upstream::Upstream;
 
-// Owning work edges ([crate::Via]): one impl per downstream type, the upstream's shape (whole or
-// moved at a side) dispatched by [Upstream]. A concrete `Self` per impl keeps rustc to one
+// Owning work edges ([crate::Via]): one impl per downstream type; the upstream is a whole node
+// or one moved at a side, either way an [Upstream]. A concrete `Self` per impl keeps rustc to one
 // candidate, so a data mismatch reads `expected .., found ..`.
-
-/// [Downstream] parameters for a work node taking an [Upstream].
-pub struct OwnedWork<ShapeType, SignalType, ThreadIdType>(
-    PhantomData<(ShapeType, SignalType, ThreadIdType)>,
-);
 
 type UpstreamSink<'params, DataType, SignalType> =
     dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params;
@@ -30,8 +24,8 @@ type UpstreamSink<'params, DataType, SignalType> =
 ///
 /// Signals pass as-is: the upstream is moved into the downstream, so owning chains can't cycle
 /// and forwarding can't loop.
-fn adopt<'params, DataType, SignalType, ThreadIdType, ShapeType, DownstreamMultiplicity>(
-    upstream: impl Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType>,
+fn adopt<'params, DataType, SignalType, ThreadIdType, DownstreamMultiplicity>(
+    upstream: impl Upstream<'params, DataType, SignalType, ThreadIdType>,
     downstream: &mut (
              impl Add<dyn Workable<ThreadId = ThreadIdType> + 'params, DownstreamMultiplicity>
              + Get<UpstreamSink<'params, DataType, SignalType>, DownstreamMultiplicity>
@@ -46,16 +40,15 @@ where
     Add::add(downstream, upstream)
 }
 
-impl<'params, 'node, T, UpstreamType, ShapeType, DataType, SignalType, ThreadIdType>
-    Downstream<UpstreamType, DataType, OwnedWork<ShapeType, SignalType, ThreadIdType>>
+impl<'params, 'node, T, UpstreamType, DataType> Downstream<UpstreamType, DataType>
     for Line<'node, T>
 where
     T: LineTypes,
-    Self: Add<dyn Workable<ThreadId = ThreadIdType> + 'params, Unary>
-        + Get<UpstreamSink<'params, DataType, SignalType>, Unary>,
-    UpstreamType: Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType>,
+    Self: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, Unary>
+        + Get<UpstreamSink<'params, DataType, T::Signal>, Unary>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
     DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
+    T::Signal: 'static,
 {
     type Out = Self;
     fn own(mut self, upstream: UpstreamType) -> Result<Self, Error> {
@@ -64,16 +57,14 @@ where
     }
 }
 
-impl<'params, 'node, T, UpstreamType, ShapeType, DataType, SignalType, ThreadIdType>
-    Downstream<UpstreamType, DataType, OwnedWork<ShapeType, SignalType, ThreadIdType>>
+impl<'params, 'node, T, UpstreamType, DataType> Downstream<UpstreamType, DataType>
     for Bifurcation<'node, T>
 where
     T: BifurcationTypes,
-    Self: Add<dyn Workable<ThreadId = ThreadIdType> + 'params, Unary>
-        + Get<UpstreamSink<'params, DataType, SignalType>, Unary>,
-    UpstreamType: Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType>,
+    Self: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, Unary>
+        + Get<UpstreamSink<'params, DataType, T::Signal>, Unary>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
     DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
 {
     type Out = Self;
     fn own(mut self, upstream: UpstreamType) -> Result<Self, Error> {
@@ -82,26 +73,15 @@ where
     }
 }
 
-impl<
-    'params,
-    'node,
-    T,
-    MultiplicityType,
-    UpstreamType,
-    ShapeType,
-    DataType,
-    SignalType,
-    ThreadIdType,
-> Downstream<UpstreamType, DataType, OwnedWork<ShapeType, SignalType, ThreadIdType>>
+impl<'params, 'node, T, MultiplicityType, UpstreamType, DataType> Downstream<UpstreamType, DataType>
     for Select<Biunion<'node, T>, MultiplicityType>
 where
     T: BiunionTypes,
-    Biunion<'node, T>: Add<dyn Workable<ThreadId = ThreadIdType> + 'params, MultiplicityType>
-        + Get<UpstreamSink<'params, DataType, SignalType>, MultiplicityType>,
+    Biunion<'node, T>: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, MultiplicityType>
+        + Get<UpstreamSink<'params, DataType, T::Signal>, MultiplicityType>,
     MultiplicityType: Multiplicity,
-    UpstreamType: Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
     DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
 {
     type Out = Biunion<'node, T>;
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {

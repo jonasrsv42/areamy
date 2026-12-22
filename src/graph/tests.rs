@@ -15,7 +15,7 @@ use crate::signal::Trackable;
 #[cfg(test)]
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::DefaultThread;
-use crate::work::{OwnedWork, Sink, Upstream, Workable};
+use crate::work::{Sink, Upstream, Workable};
 use crate::{Pushes, Via, Writes};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -260,11 +260,9 @@ impl Add<dyn Workable<ThreadId = DefaultThread>> for Node {
 
 /// A custom node owns its upstream like areamy's nodes do: a forwarding edge into its input,
 /// then the upstream added as a workable. See [crate::graph::Downstream].
-impl<UpstreamType, ShapeType>
-    Downstream<UpstreamType, usize, OwnedWork<ShapeType, Trackable<&'static str>, DefaultThread>>
-    for Node
+impl<UpstreamType> Downstream<UpstreamType, usize> for Node
 where
-    UpstreamType: Upstream<'static, usize, Trackable<&'static str>, DefaultThread, ShapeType>,
+    UpstreamType: Upstream<'static, usize, Trackable<&'static str>, DefaultThread>,
 {
     type Out = Self;
 

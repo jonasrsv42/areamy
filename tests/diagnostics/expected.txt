@@ -4,6 +4,8 @@
 # rustc 1.97.0 (2d8144b78 2026-07-07)
 bifurcation_side_via_biunion_side_data_mismatch  1 E0271
 bifurcation_side_via_data_mismatch               1 E0271
+bifurcation_side_via_signal_mismatch             2 E0277 E0277
+bifurcation_side_via_thread_mismatch             2 E0277 E0277
 poll_biunion_non_routine                         2 E0277 E0599
 poll_pushes_data_mismatch                        1 E0271
 poll_sink_data_mismatch                          1 E0271
@@ -11,6 +13,7 @@ poll_via_data_mismatch                           2 E0271 E0271
 poll_via_work                                    3 E0277 E0277 E0277
 pulled_pushes_data_mismatch                      1 E0271
 pulled_via_data_mismatch                         1 E0271
+pulled_via_signal_mismatch                       2 E0271 E0271
 pushes_biunion_side_data_mismatch                1 E0271
 pushes_data_mismatch                             1 E0271
 pushes_receiver_data_mismatch                    1 E0271
@@ -29,6 +32,7 @@ via_from_borrowed_side                           1 E0277
 via_into_borrowed_side                           1 E0277
 via_non_routine                                  7 E0277 E0277 E0277 E0277 E0277 E0277 E0599
 via_signal_mismatch                              1 E0271
+via_thread_mismatch                              1 E0271
 via_without_writer                               2 E0271 E0271
 via_wrong_annotation                             2 E0271 E0271
 work_via_poll                                    2 E0277 E0277

@@ -6,9 +6,11 @@
 # (one wrong graph each), and compares the error count and the sorted error codes of each
 # with tests/diagnostics/expected.txt. Any difference fails.
 #
-# It guards the bound order in the work sink's `BoxAs` impl (src/work/sink.rs): with the two
-# bounds swapped, a signal mismatch through `via` prints twice. The poll sink's impl
-# (src/poll/sink.rs) keeps the same order; no case here tells its two orders apart.
+# It guards the work sink's `BoxAs` impl (src/work/sink.rs): with its two bounds swapped, a
+# signal mismatch through `via` prints twice. Nothing here guards the poll sink's impl
+# (src/poll/sink.rs): there the shape only changes the wording.
+#
+# Only counts and codes are compared. Wording, notes and spans are not checked.
 #
 # The counts belong to the compiler as much as to the crate, and a new rustc can change them.
 # A failure after a toolchain change means: read the full output this leaves under
@@ -34,6 +36,7 @@ case "${1:-}" in
     ;;
 esac
 
+unset CDPATH
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cases="$root/tests/diagnostics/cases"
 expected="$root/tests/diagnostics/expected.txt"
@@ -61,6 +64,10 @@ mkdir -p "$output"
 # One line per case: name, error count, sorted error codes (one per error).
 actual="$output/actual.txt"
 for case in "$cases"/*.rs; do
+    if [ ! -f "$case" ]; then
+        echo "error: no cases in $cases" >&2
+        exit 1
+    fi
     name="$(basename "$case" .rs)"
     rustc --edition 2024 --emit=metadata --crate-name "$name" --out-dir "$output" \
         --extern areamy="$rlib" -L dependency="$(dirname "$rlib")/deps" \
@@ -70,6 +77,11 @@ for case in "$cases"/*.rs; do
     count="$(printf '%s' "$errors" | grep -c '' || true)"
     codes="$(printf '%s\n' "$errors" | sed -n -e 's/^error\[\(E[0-9]*\)\]: .*/\1/p' \
         -e 's/^error: .*/uncoded/p' | sort | tr '\n' ' ' | sed 's/ $//')"
+    # Every case is a wrong graph: one that prints no error is a broken case or a broken run.
+    if [ "$count" -eq 0 ]; then
+        echo "error: $name printed no error: see $output/$name.stderr" >&2
+        exit 1
+    fi
     printf '%-48s %s %s\n' "$name" "$count" "${codes:--}"
 done >"$actual"
 

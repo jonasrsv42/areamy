@@ -8,7 +8,7 @@ use areamy::{DefaultThread, Pushes, Trackable};
 fn main() -> Result<(), areamy::error::Error> {
     let mut head: Line<'_, Node<usize, usize, Trackable<&'static str>, DefaultThread, Pass>> =
         Line::of(pass());
-    let receiver = areamy::sync::Receiver::<usize, Trackable<String>>::new();
+    let receiver = areamy::sync::Receiver::<usize, Trackable<usize>>::new();
     head.pushes(&receiver)?;
     Ok(())
 }

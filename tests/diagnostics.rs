@@ -3,6 +3,7 @@
 use std::process::Command;
 
 /// Ignored: it builds the library again and compiles every case.
+#[cfg(unix)]
 #[test]
 #[ignore = "slow: `cargo test -- --ignored diagnostics`"]
 fn diagnostics_match_expected() {

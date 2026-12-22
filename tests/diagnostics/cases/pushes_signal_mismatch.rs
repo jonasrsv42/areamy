@@ -8,7 +8,7 @@ use areamy::{DefaultThread, Pushes, Trackable};
 fn main() -> Result<(), areamy::error::Error> {
     let mut head: Line<'_, Node<usize, usize, Trackable<&'static str>, DefaultThread, Pass>> =
         Line::of(pass());
-    let tail: Line<'_, Node<usize, usize, Trackable<String>, DefaultThread, Pass>> =
+    let tail: Line<'_, Node<usize, usize, Trackable<usize>, DefaultThread, Pass>> =
         Line::of(pass());
     head.pushes(&tail)?;
     Ok(())

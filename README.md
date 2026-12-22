@@ -122,8 +122,8 @@ checked against [`tests/diagnostics/expected.txt`](tests/diagnostics/expected.tx
 ./scripts/diagnostics-check.sh --bless    # rewrite expected.txt
 ```
 
-The counts can change with the compiler: after a toolchain change, a failure means inspect
-the output and re-bless.
+Only the counts and codes are compared, not the wording. The counts can change with the
+compiler: after a toolchain change, a failure means inspect the output and re-bless.
 
 ## Embedded
 

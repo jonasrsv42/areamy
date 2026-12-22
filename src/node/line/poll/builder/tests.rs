@@ -14,6 +14,7 @@ use crate::poll::edge::{self, Null};
 use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::traits::AsyncParent;
+use crate::thread::Threaded;
 use crate::wake::mock::noop_local_waker;
 use crate::{Pushable, Pushes, Trackable, Via, work};
 use core::num::NonZeroUsize;
@@ -61,9 +62,12 @@ fn poll(
 /// Minimal AsyncParent that produces zero nodes of its own.
 struct MockParent;
 
+impl Threaded for MockParent {
+    type ThreadId = TestThread;
+}
+
 impl AsyncParent<'static> for MockParent {
     type Message = Message<usize, Trackable<&'static str>>;
-    type ThreadId = TestThread;
 
     fn build(
         self: Box<Self>,
@@ -227,9 +231,12 @@ fn delivered_in_one_round(budget: Budget) -> usize {
 /// A parent that pushes 3 messages into its edge as it is built.
 struct PushingParent;
 
+impl Threaded for PushingParent {
+    type ThreadId = TestThread;
+}
+
 impl AsyncParent<'static> for PushingParent {
     type Message = Message<usize, Trackable<&'static str>>;
-    type ThreadId = TestThread;
 
     fn build(
         self: Box<Self>,

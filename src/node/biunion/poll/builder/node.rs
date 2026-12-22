@@ -24,7 +24,7 @@ use crate::poll::edge::{Deferred, Kind, Null, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
 use crate::poll::thread::Thread;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
 /// Builder input edges grouped together.
@@ -59,6 +59,18 @@ where
     OutEdge: Kind,
     T: Types<'params>,
 {
+}
+
+/// A builder lives on the thread it was minted by.
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Threaded
+    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    type ThreadId = T::ThreadId;
 }
 
 // ============================================================

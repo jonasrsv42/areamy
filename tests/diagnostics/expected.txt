@@ -10,6 +10,7 @@ poll_biunion_non_routine                         2 E0277 E0599
 poll_pushes_data_mismatch                        1 E0271
 poll_sink_data_mismatch                          1 E0271
 poll_via_data_mismatch                           2 E0271 E0271
+poll_via_thread_mismatch                         1 E0271
 poll_via_work                                    3 E0277 E0277 E0277
 pulled_pushes_data_mismatch                      1 E0271
 pulled_via_data_mismatch                         1 E0271

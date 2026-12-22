@@ -10,6 +10,7 @@ use crate::node::line::poll::routine::tests::MockLine;
 use crate::poll::graph::Graph;
 use crate::poll::{self, AsyncParent};
 use crate::signal::Trackable;
+use crate::thread::Threaded;
 use crate::work;
 use crate::{At, Via};
 use alloc::sync::Arc;
@@ -165,9 +166,12 @@ impl Probe {
     }
 }
 
+impl Threaded for Probe {
+    type ThreadId = IoThread;
+}
+
 impl AsyncParent<'static> for Probe {
     type Message = Message<usize, Signal>;
-    type ThreadId = IoThread;
 
     fn build(
         self: Box<Self>,

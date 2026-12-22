@@ -19,8 +19,12 @@ pub struct OwnedPoll;
 /// pair — a node's output message and home thread are intrinsic to
 /// its construction, never varying per call. Encoded as associated
 /// types so callers can write bounds that pin only the pieces they
-/// care about (e.g. `impl AsyncParent<Message = Message<Vec<i16>, SignalType>>`)
-/// and so projection (`<P as AsyncParent>::Message`) reads naturally.
+/// care about (e.g. `impl AsyncParent<'params, Message: graph::Message<Data = Vec<i16>>>`
+/// pins the data and leaves the signal open) and so projection
+/// (`<P as AsyncParent>::Message`) reads naturally.
+///
+/// The edge a parent is built with carries [crate::message::Message] of its `Message`'s data
+/// and signal.
 ///
 /// Mirrors [`Pollable`](crate::poll::Pollable)'s `type ThreadId` style.
 ///

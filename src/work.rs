@@ -42,7 +42,7 @@ pub use pulled::Pulled;
 pub use schedule::Schedules;
 pub use sink::{DynSink, Sink};
 pub use stream::{Streams, ThreadStream, ThreadStreamHandle};
-pub use via::{OwnedWork, Sided, Upstream, Whole};
+pub use via::Upstream;
 pub(crate) use work_each::work_each;
 pub use workable::Workable;
 

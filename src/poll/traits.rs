@@ -10,9 +10,6 @@ use crate::poll::edge::Sender;
 use crate::poll::graph::Graph;
 use crate::thread::ThreadId;
 
-/// [crate::graph::Downstream] parameters for a poll builder taking an [AsyncParent].
-pub struct OwnedPoll;
-
 /// A parent node in an async graph.
 ///
 /// Each implementor produces one fixed `(Message, ThreadIdType)`

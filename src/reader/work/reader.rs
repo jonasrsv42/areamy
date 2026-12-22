@@ -30,23 +30,21 @@ pub struct Reader<
 /// `bifurcation.at::<Right>().reader()?`. The data type is an optional annotation:
 /// `node.reader::<Frame>()?`. The thread is [DefaultThread]; for another, use [Reader::of]. To
 /// read a node something else owns, use [crate::Tees::tee].
-pub trait Reads<'params, SignalType, ShapeType>: Sized {
+pub trait Reads<'params, SignalType>: Sized {
     /// Owns this node and reads its output.
     fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, DefaultThread, ShapeType>;
+        Self: Upstream<'params, DataType, SignalType, DefaultThread>;
 }
 
-impl<'params, NodeType: Connection, SignalType, ShapeType> Reads<'params, SignalType, ShapeType>
-    for NodeType
-{
+impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for NodeType {
     fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, DefaultThread, ShapeType>,
+        Self: Upstream<'params, DataType, SignalType, DefaultThread>,
     {
         Reader::of(self)
     }
@@ -61,8 +59,8 @@ where
 {
     /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
     /// [DefaultThread]; otherwise use [Reads::reader].
-    pub fn of<ShapeType>(
-        node: impl Upstream<'params, DataType, SignalType, ThreadIdType, ShapeType>,
+    pub fn of(
+        node: impl Upstream<'params, DataType, SignalType, ThreadIdType>,
     ) -> Result<Self, Error> {
         let buffer = Receiver::new();
         let workable = node.feed(Box::new(buffer.sender()))?;

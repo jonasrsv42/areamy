@@ -6,9 +6,8 @@
 # (one wrong graph each), and compares the error count and the sorted error codes of each
 # with tests/diagnostics/expected.txt. Any difference fails.
 #
-# It guards the work sink's `BoxAs` impl (src/work/sink.rs): with its two bounds swapped, a
-# signal mismatch through `via` prints twice. Nothing here guards the poll sink's impl
-# (src/poll/sink.rs): there the shape only changes the wording.
+# The sinks' `BoxAs` impls (src/work/sink.rs, src/poll/sink.rs) are shaped for these errors,
+# but no case here tells their shape or bound order apart: they only change the wording.
 #
 # Only counts and codes are compared. Wording, notes and spans are not checked.
 #

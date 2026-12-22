@@ -11,17 +11,17 @@ pub use downstream::Downstream;
 /// optional annotation: `up.via::<Frame>(down)?`.
 ///
 /// Scheduling can't cycle: `up` is moved. Signals pass as-is, which is safe for the same reason.
-pub trait Via<DownstreamType, OwnedType>: Sized {
+pub trait Via<DownstreamType>: Sized {
     /// Moves this node into `downstream`, which schedules it and takes its output.
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType, OwnedType>;
+        DownstreamType: Downstream<Self, DataType>;
 }
 
-impl<UpstreamType, DownstreamType, OwnedType> Via<DownstreamType, OwnedType> for UpstreamType {
+impl<UpstreamType, DownstreamType> Via<DownstreamType> for UpstreamType {
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType, OwnedType>,
+        DownstreamType: Downstream<Self, DataType>,
     {
         downstream.own(self)
     }

@@ -66,7 +66,7 @@ mod tests {
         let bifurcation: Hold = Bifurcation::builder()
             .bounded(NonZeroUsize::MIN)
             .build(HoldBifurcation::new(1));
-        let mut input: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let mut input: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Get::get(&bifurcation).unwrap();
         assert_eq!(input.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
         assert_eq!(

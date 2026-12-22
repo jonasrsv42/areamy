@@ -35,22 +35,16 @@ where
         }
     }
 
-    pub fn read(&mut self) -> Result<Message<ReaderType::DataType, ReaderType::SignalType>, Error> {
+    pub fn read(&mut self) -> Result<ReaderType::Message, Error> {
         self.output.read()
     }
 
-    pub fn left_push(
-        &mut self,
-        msg: Message<LeftWriterType::DataType, LeftWriterType::SignalType>,
-    ) -> Result<(), Error> {
+    pub fn left_push(&mut self, msg: LeftWriterType::Message) -> Result<(), Error> {
         self.left.push(msg)?;
         Ok(())
     }
 
-    pub fn right_push(
-        &mut self,
-        msg: Message<RightWriterType::DataType, RightWriterType::SignalType>,
-    ) -> Result<(), Error> {
+    pub fn right_push(&mut self, msg: RightWriterType::Message) -> Result<(), Error> {
         self.right.push(msg)?;
         Ok(())
     }
@@ -81,9 +75,9 @@ where
     Right: Debug + Send + Sync,
     Out: Debug + Send + Sync + 'static,
     OriginType: Origin + Clone + Send + Sync + 'static,
-    LeftWriterType: Sink<DataType = Left, SignalType = Trackable<OriginType>>,
-    RightWriterType: Sink<DataType = Right, SignalType = Trackable<OriginType>>,
-    ReaderType: Reader<DataType = Out, SignalType = Trackable<OriginType>>,
+    LeftWriterType: Sink<Message = Message<Left, Trackable<OriginType>>>,
+    RightWriterType: Sink<Message = Message<Right, Trackable<OriginType>>>,
+    ReaderType: Reader<Message = Message<Out, Trackable<OriginType>>>,
 {
     pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<Out>, Error> {
         let mut datas: Vec<Out> = Vec::new();

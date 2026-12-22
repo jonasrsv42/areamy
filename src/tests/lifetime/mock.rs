@@ -234,7 +234,7 @@ impl<'a> BifurcationRoutine<usize, usize, usize> for BorrowingBifurcation<'a> {}
 pub(super) struct BorrowingSink<'a> {
     pub(super) _config: &'a usize,
     pub(super) forward:
-        Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
+        Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
 }
 
 impl<'a> Connection for BorrowingSink<'a> {}
@@ -246,8 +246,7 @@ impl<'a> Schedule for BorrowingSink<'a> {
 }
 
 impl<'a> Outlet for BorrowingSink<'a> {
-    type DataType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
 }
 
 impl<'a> TryPushable for BorrowingSink<'a> {
@@ -270,6 +269,6 @@ impl<'a> Closeable for BorrowingSink<'a> {
 /// `'static` at the call site.
 pub(super) fn box_borrowing_sink<'a>(
     s: BorrowingSink<'a>,
-) -> Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync + 'a> {
+) -> Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync + 'a> {
     Box::new(s)
 }

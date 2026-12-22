@@ -55,6 +55,7 @@ mod closeable;
 mod get;
 mod inlet;
 pub mod marker;
+mod message;
 #[cfg(doctest)]
 mod misuse;
 mod outlet;
@@ -72,6 +73,7 @@ pub use box_as::BoxAs;
 pub use closeable::Closeable;
 pub use get::Get;
 pub use inlet::{Inlet, Receivable};
+pub use message::Message;
 pub use outlet::{Outlet, Pushable, TryPush, TryPushable};
 pub use outputs::Outputs;
 pub use pushes::Pushes;

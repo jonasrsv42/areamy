@@ -350,15 +350,11 @@ struct Collect {
 impl Connection for Collect {}
 
 impl Outlet for Collect {
-    type DataType = Moved;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<Moved, Trackable<&'static str>>;
 }
 
 impl TryPushable for Collect {
-    fn try_push(
-        &mut self,
-        msg: Message<Moved, Self::SignalType>,
-    ) -> Result<TryPush<Message<Moved, Self::SignalType>>, Error> {
+    fn try_push(&mut self, msg: Self::Message) -> Result<TryPush<Self::Message>, Error> {
         if let Message::Data(data) = msg {
             self.items.send(data).unwrap();
         }

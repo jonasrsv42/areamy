@@ -30,19 +30,19 @@ pub trait BifurcationTrait<'params, In, Left, Right, Signal>:
     // Edges it pushes into, per side (`pushes` / `via` downstreams).
     + Outputs<
         bifurcation::Left,
-        Sink = dyn Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params,
+        Sink = dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params,
     >
     + Outputs<
         bifurcation::Right,
-        Sink = dyn Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params,
+        Sink = dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
     >
 
     // We can add things for it to work on, parents nodes.
     + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params>
 
     // We can retrieve its input edge for others to push into, work or poll.
-    + Get<dyn Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
-    + Get<dyn poll::Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
+    + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
+    + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
 where
     Signal: Origin,
 {
@@ -55,13 +55,13 @@ where
     BifurcationType: Workable
         + Outputs<
             bifurcation::Left,
-            Sink = dyn Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params,
+            Sink = dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params,
         > + Outputs<
             bifurcation::Right,
-            Sink = dyn Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params,
+            Sink = dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
         > + Add<dyn Workable<ThreadId = <BifurcationType as Workable>::ThreadId> + 'params>
-        + Get<dyn Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
-        + Get<dyn poll::Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>,
+        + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
+        + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
 {
 }
 
@@ -311,16 +311,12 @@ where
 }
 
 impl<'params, T: Types>
-    Add<
-        dyn Sink<DataType = T::Left, SignalType = T::Signal> + Send + Sync + 'params,
-        bifurcation::Left,
-    > for Bifurcation<'params, T>
+    Add<dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params, bifurcation::Left>
+    for Bifurcation<'params, T>
 {
     fn add(
         &mut self,
-        closeable: Box<
-            dyn Sink<DataType = T::Left, SignalType = T::Signal> + Send + Sync + 'params,
-        >,
+        closeable: Box<dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params>,
     ) -> Result<(), Error> {
         self.outputs.left.add(closeable);
         Ok(())
@@ -329,15 +325,13 @@ impl<'params, T: Types>
 
 impl<'params, T: Types>
     Add<
-        dyn Sink<DataType = T::Right, SignalType = T::Signal> + Send + Sync + 'params,
+        dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params,
         bifurcation::Right,
     > for Bifurcation<'params, T>
 {
     fn add(
         &mut self,
-        closeable: Box<
-            dyn Sink<DataType = T::Right, SignalType = T::Signal> + Send + Sync + 'params,
-        >,
+        closeable: Box<dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params>,
     ) -> Result<(), Error> {
         self.outputs.right.add(closeable);
         Ok(())
@@ -345,11 +339,11 @@ impl<'params, T: Types>
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Left> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<DataType = T::Left, SignalType = T::Signal> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params;
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Right> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<DataType = T::Right, SignalType = T::Signal> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params;
 }
 
 impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params>
@@ -394,7 +388,7 @@ pub mod tests {
         let bifurcation: TestBifurcation<MockBifurcation> = Bifurcation::of(MockBifurcation::new());
         contract(&bifurcation);
     }
-    type Edge = Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync>;
+    type Edge = Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync>;
 
     fn receiver(bound: Option<NonZeroUsize>) -> Receiver<usize, TestSignal> {
         match bound {
@@ -629,12 +623,12 @@ pub mod tests {
         let right_output = Receiver::<usize, Trackable<&'static str>>::new();
 
         Add::<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             bifurcation::Left,
         >::add(&mut bifur, Box::new(left_output.sender()))
         .unwrap();
         Add::<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             bifurcation::Right,
         >::add(&mut bifur, Box::new(right_output.sender()))
         .unwrap();
@@ -677,12 +671,12 @@ pub mod tests {
         let right_output = Receiver::<usize, Trackable<&'static str>>::new();
 
         Add::<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             bifurcation::Left,
         >::add(&mut bifur, Box::new(left_output.sender()))
         .unwrap();
         Add::<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             bifurcation::Right,
         >::add(&mut bifur, Box::new(right_output.sender()))
         .unwrap();

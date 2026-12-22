@@ -43,8 +43,7 @@ impl Pushable for FailingClose {
 }
 
 impl Outlet for FailingClose {
-    type DataType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
 }
 
 impl TryPushable for FailingClose {
@@ -89,8 +88,7 @@ impl Pushable for Bounded {
 }
 
 impl Outlet for Bounded {
-    type DataType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
 }
 
 impl TryPushable for Bounded {
@@ -160,15 +158,14 @@ pub struct Node {
         Box<
             dyn Pullable<
                     ThreadId = DefaultThread,
-                    DataType = usize,
-                    SignalType = Trackable<&'static str>,
+                    Message = Message<usize, Trackable<&'static str>>,
                 >,
         >,
     >,
 
     /// Outgoing data connections. Lets us shovel data into our downstream nodes.
     pub outputs:
-        Vec<Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>>,
+        Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
 }
 
 impl Default for Node {
@@ -225,24 +222,20 @@ impl Workable for Node {
 // 3. For `add`ing something elses `Workable` for scheduling.
 
 /// Method for fetching input. We put it in a `Box` for dynamic dispatch.
-impl Get<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync> for Node {
+impl Get<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Node {
     fn get(
         &self,
-    ) -> Result<
-        Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
-        Error,
-    > {
+    ) -> Result<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>, Error>
+    {
         Ok(Box::new(self.input.sender()))
     }
 }
 
 /// Method adding something to output.
-impl Add<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync> for Node {
+impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Node {
     fn add(
         &mut self,
-        connection: Box<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
-        >,
+        connection: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
     ) -> Result<(), Error> {
         self.outputs.push(connection);
         Ok(())
@@ -251,7 +244,7 @@ impl Add<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send
 
 /// The sink its push output takes.
 impl Outputs for Node {
-    type Sink = dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync;
+    type Sink = dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync;
 }
 
 /// Method for adding a schedulable node to be worked on.
@@ -276,9 +269,10 @@ where
     type Out = Self;
 
     fn own(mut self, upstream: UpstreamType) -> Result<Self, Error> {
-        let sink = Get::<
-            dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
-        >::get(&self)?;
+        let sink =
+            Get::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::get(
+                &self,
+            )?;
         let upstream = upstream.feed(sink)?;
         Add::add(&mut self, upstream)?;
         Ok(self)
@@ -359,10 +353,9 @@ fn via_chain_pushes_into_sink() {
 /// the graph if small messages are passed.
 impl Pullable for Node {
     type ThreadId = DefaultThread;
-    type DataType = usize;
-    type SignalType = Trackable<&'static str>;
+    type Message = Message<usize, Trackable<&'static str>>;
 
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn pull(&mut self) -> Result<Self::Message, Error> {
         let value = match &mut self.pullable {
             Some(pullable) => pullable.pull()?,
             None => self.input.read_front()?,
@@ -378,22 +371,15 @@ impl Pullable for Node {
 
 /// Graph building for `Pullable`
 /// Method adding something to output.
-impl
-    Add<
-        dyn Pullable<
-                ThreadId = DefaultThread,
-                DataType = usize,
-                SignalType = Trackable<&'static str>,
-            >,
-    > for Node
+impl Add<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize, Trackable<&'static str>>>>
+    for Node
 {
     fn add(
         &mut self,
         connection: Box<
             dyn Pullable<
                     ThreadId = DefaultThread,
-                    DataType = usize,
-                    SignalType = Trackable<&'static str>,
+                    Message = Message<usize, Trackable<&'static str>>,
                 >,
         >,
     ) -> Result<(), Error> {
@@ -415,16 +401,14 @@ fn pull_chain() {
     Add::<
         dyn Pullable<
                 ThreadId = DefaultThread,
-                DataType = usize,
-                SignalType = Trackable<&'static str>,
+                Message = Message<usize, Trackable<&'static str>>,
             >,
     >::add(node_2.as_mut(), node_1)
     .unwrap();
     Add::<
         dyn Pullable<
                 ThreadId = DefaultThread,
-                DataType = usize,
-                SignalType = Trackable<&'static str>,
+                Message = Message<usize, Trackable<&'static str>>,
             >,
     >::add(node_3.as_mut(), node_2)
     .unwrap();

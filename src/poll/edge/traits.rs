@@ -9,6 +9,7 @@
 use super::null::Null;
 use crate::edge::fanout::Fanout;
 use crate::graph::marker::Connection;
+use crate::message::Message;
 use crate::poll::graph::Reserved;
 use crate::poll::input;
 use crate::poll::{self, Sink};
@@ -73,6 +74,6 @@ impl Edge for Direct {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
         Null<InType, SignalType>;
     type Output<'params, OutType, SignalType: Origin> =
-        Box<dyn Sink<DataType = OutType, SignalType = SignalType> + Send + 'params>;
+        Box<dyn Sink<Message = Message<OutType, SignalType>> + Send + 'params>;
     type Reservation<ThreadIdType: ThreadId> = ();
 }

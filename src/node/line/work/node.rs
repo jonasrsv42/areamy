@@ -38,10 +38,10 @@ pub trait LineTrait<'params, In, Out, Signal>:
     // Upstreams it schedules.
     + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params>
     // Edges it pushes into (`pushes` / `via` downstreams).
-    + Outputs<Sink = dyn Sink<DataType = Out, SignalType = Signal> + Send + Sync + 'params>
+    + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
     // We can retrieve its edge for others to push into, work or poll.
-    + Get<dyn Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
-    + Get<dyn poll::Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
+    + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
+    + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
 where
     Signal: Origin,
 {
@@ -52,9 +52,9 @@ where
     Signal: Origin,
     LineType: Workable
         + Add<dyn Workable<ThreadId = <LineType as Workable>::ThreadId> + 'params>
-        + Outputs<Sink = dyn Sink<DataType = Out, SignalType = Signal> + Send + Sync + 'params>
-        + Get<dyn Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>
-        + Get<dyn poll::Sink<DataType = In, SignalType = Signal> + Send + Sync + 'params>,
+        + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
+        + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
+        + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
 {
 }
 
@@ -247,13 +247,12 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params> for 
 /// Implement the [Add] constructor for output [Sink] edge.
 /// This allows users to add [Sink] edges to this node such that it can push data
 /// into them when scheduled, and close them on shutdown.
-impl<'params, T: Types>
-    Add<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params>
+impl<'params, T: Types> Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>
     for Line<'params, T>
 {
     fn add(
         &mut self,
-        closeable: Box<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params>,
+        closeable: Box<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>,
     ) -> Result<(), Error> {
         self.outputs.add(closeable);
         Ok(())
@@ -261,7 +260,7 @@ impl<'params, T: Types>
 }
 
 impl<'params, T: Types> Outputs for Line<'params, T> {
-    type Sink = dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params;
 }
 
 #[cfg(test)]
@@ -495,7 +494,7 @@ pub mod tests {
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut line: TestLine<MockWaitLine> = Line::of(MockWaitLine::new(1));
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Box::new(side.sender());
         Add::add(&mut line, edge).unwrap();
         let mut writer = line.writer().unwrap();

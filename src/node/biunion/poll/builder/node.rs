@@ -16,6 +16,7 @@ use super::types::{PollBiunion, Types};
 use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Get, Outputs};
+use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::Sink;
@@ -188,7 +189,7 @@ where
 // ============================================================
 
 impl<'params, LeftEdge, RightEdge, T>
-    Add<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + core::marker::Sync + 'params>
+    Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params>
     for Node<'params, LeftEdge, RightEdge, Sync, T>
 where
     LeftEdge: Edge,
@@ -199,10 +200,7 @@ where
     fn add(
         &mut self,
         connection: Box<
-            dyn Sink<DataType = T::Out, SignalType = T::Signal>
-                + Send
-                + core::marker::Sync
-                + 'params,
+            dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params,
         >,
     ) -> Result<(), Error> {
         self.output.add(connection);
@@ -218,5 +216,5 @@ where
     T::Out: Clone + Send + core::marker::Sync,
 {
     type Sink =
-        dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + core::marker::Sync + 'params;
+        dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params;
 }

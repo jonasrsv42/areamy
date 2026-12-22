@@ -6,14 +6,13 @@ use crate::error::Error;
 use crate::fatal;
 use crate::graph::marker::Connection;
 use crate::graph::{Closeable, Outlet, Schedule, TryPushable};
-use crate::message::Message;
 use crate::wake;
 
 /// A fan-out of one: the edge takes the move, so the data type need not be `Clone`.
 pub struct Single<EdgeType: Outlet> {
     edge: EdgeType,
     /// The message the edge refused, delivered by the next [Rotate::retry].
-    held: Option<Message<EdgeType::DataType, EdgeType::SignalType>>,
+    held: Option<EdgeType::Message>,
 }
 
 impl<EdgeType: Outlet> From<EdgeType> for Single<EdgeType> {
@@ -25,8 +24,7 @@ impl<EdgeType: Outlet> From<EdgeType> for Single<EdgeType> {
 impl<EdgeType: Outlet> Connection for Single<EdgeType> {}
 
 impl<EdgeType: Outlet> Outlet for Single<EdgeType> {
-    type DataType = EdgeType::DataType;
-    type SignalType = EdgeType::SignalType;
+    type Message = EdgeType::Message;
 }
 
 impl<EdgeType: Outlet + Schedule> Schedule for Single<EdgeType> {
@@ -44,10 +42,7 @@ impl<EdgeType: Outlet + Closeable> Closeable for Single<EdgeType> {
 }
 
 impl<EdgeType: TryPushable + Schedule + Closeable> Single<EdgeType> {
-    fn deliver(
-        &mut self,
-        message: Message<EdgeType::DataType, EdgeType::SignalType>,
-    ) -> Result<Rotation, Error> {
+    fn deliver(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
         match self.edge.try_push(message)?.refused() {
             None => Ok(Rotation::Complete),
             Some(refused) => {
@@ -70,10 +65,7 @@ impl<EdgeType: TryPushable + Schedule + Closeable> Rotate for Single<EdgeType> {
         }
     }
 
-    fn rotate(
-        &mut self,
-        message: Message<EdgeType::DataType, EdgeType::SignalType>,
-    ) -> Result<Rotation, Error> {
+    fn rotate(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
         // Unreachable from a node: it rotates only after `retry` completes.
         if self.held.is_some() {
             return Err(fatal!("output pushed past a held message"));
@@ -88,6 +80,7 @@ mod tests {
     use crate::Trackable;
     use crate::edge::sync::{Receiver, Sender};
     use crate::error::ErrorKind;
+    use crate::message::Message;
     use crate::wake::mock::counting_waker;
     use core::num::NonZeroUsize;
     use core::sync::atomic::Ordering;

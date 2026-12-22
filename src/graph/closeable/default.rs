@@ -15,7 +15,7 @@ mod tests {
     use crate::edge::sync::{Receiver, Sender};
     use crate::work::Sink;
 
-    fn close(closeable: &mut impl Sink<DataType = usize, SignalType = Trackable<&'static str>>) {
+    fn close(closeable: &mut impl Sink<Message = Message<usize, Trackable<&'static str>>>) {
         closeable.close().unwrap();
     }
 
@@ -24,7 +24,7 @@ mod tests {
         let rx = Receiver::<usize, Trackable<&'static str>>::new();
         let tx = rx.sender();
 
-        let mut closeable: Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>>> =
+        let mut closeable: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>>> =
             Box::new(tx);
 
         closeable.push(Message::Data(5)).unwrap();

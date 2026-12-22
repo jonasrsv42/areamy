@@ -561,7 +561,7 @@ fn poll_returns_closed_after_sender_drop_and_drain() {
 fn pushable_trait_round_trips() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let mut pushable: Box<dyn Pushable<DataType = usize, SignalType = TestSignal>> = Box::new(tx);
+    let mut pushable: Box<dyn Pushable<Message = Message<usize, TestSignal>>> = Box::new(tx);
     pushable.push(Message::Data(11)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(11));
 }
@@ -570,7 +570,7 @@ fn pushable_trait_round_trips() {
 fn closeable_trait_closes_edge() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let mut closeable: Box<dyn Sink<DataType = usize, SignalType = TestSignal>> = Box::new(tx);
+    let mut closeable: Box<dyn Sink<Message = Message<usize, TestSignal>>> = Box::new(tx);
     closeable.push(Message::Data(1)).unwrap();
     Closeable::close(closeable.as_mut()).unwrap();
 
@@ -585,7 +585,7 @@ fn closeable_trait_closes_edge() {
 fn get_dyn_pushable_returns_working_handle() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let mut handle: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let mut handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Get::get(&tx).unwrap();
     handle.push(Message::Data(3)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(3));
@@ -594,7 +594,7 @@ fn get_dyn_pushable_returns_working_handle() {
 #[test]
 fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
     let rx = bounded(1);
-    let mut sink: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let mut sink: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Get::get(&rx).unwrap();
     // On its own thread so a `try_push` that blocks fails via `join_within` instead of hanging.
     let pusher = thread::spawn(move || {
@@ -612,7 +612,7 @@ fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
 fn get_dyn_closeable_returns_working_handle() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let handle: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Get::get(&tx).unwrap();
     // Original tx still alive — handle is an additional clone.
     drop(handle);
@@ -625,7 +625,7 @@ fn get_dyn_closeable_returns_working_handle() {
 fn dropping_boxed_pushable_decrements_count() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let handle: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Get::get(&tx).unwrap();
     drop(tx);
     assert_eq!(rx.poll().unwrap(), None);
@@ -745,7 +745,7 @@ fn drop_both_ends_immediately() {
 #[test]
 fn get_on_receiver_mints_sender() {
     let rx = Receiver::<usize, TestSignal>::new();
-    let mut pushable: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let mut pushable: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Get::get(&rx).unwrap();
     pushable.push(Message::Data(9)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(9));
@@ -1322,6 +1322,6 @@ fn racing_pops_never_lose_a_parked_wake() {
 
 /// A `sync::Sender` is a poll sink: a poll node can push into it without blocking.
 fn _assert_sender_is_a_poll_sink(rx: &Receiver<usize, TestSignal>) {
-    let _: Box<dyn PollSink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+    let _: Box<dyn PollSink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Box::new(rx.sender());
 }

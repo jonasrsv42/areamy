@@ -34,6 +34,7 @@ use crate::edge::single::Single;
 use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Downstream, Get, Outputs, Receivable};
+use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
 use crate::poll::Sink;
@@ -221,7 +222,7 @@ where
     /// consumer: pushes move into the sink, never cloned.
     pub fn sink(
         self,
-        sink: impl Sink<DataType = T::Out, SignalType = T::Signal> + Send + 'params,
+        sink: impl Sink<Message = Message<T::Out, T::Signal>> + Send + 'params,
     ) -> Node<'params, Sync, Direct, T> {
         Node {
             reservation: (),
@@ -255,7 +256,7 @@ impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
     /// consumer: pushes move into the sink, never cloned.
     pub fn sink(
         self,
-        sink: impl Sink<DataType = T::Out, SignalType = T::Signal> + Send + 'params,
+        sink: impl Sink<Message = Message<T::Out, T::Signal>> + Send + 'params,
     ) -> Node<'params, Async, Direct, T> {
         Node {
             reservation: self.reservation,
@@ -279,7 +280,7 @@ where
     OutEdgeType: Edge,
     T: Types<'params>,
     UpstreamType:
-        AsyncParent<'params, OutType = T::In, SignalType = T::Signal, ThreadIdType = T::ThreadId>,
+        AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
 {
     type Out = Node<'params, Async, OutEdgeType, T>;
 
@@ -304,7 +305,7 @@ where
     OutEdgeType: Edge,
     T: Types<'params>,
     UpstreamType:
-        AsyncParent<'params, OutType = T::In, SignalType = T::Signal, ThreadIdType = T::ThreadId>,
+        AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
 {
     type Out = Self;
 
@@ -337,7 +338,7 @@ where
 // ============================================================
 
 impl<'params, InEdgeType, T>
-    Add<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + core::marker::Sync + 'params>
+    Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params>
     for Node<'params, InEdgeType, Sync, T>
 where
     InEdgeType: Edge,
@@ -347,10 +348,7 @@ where
     fn add(
         &mut self,
         connection: Box<
-            dyn Sink<DataType = T::Out, SignalType = T::Signal>
-                + Send
-                + core::marker::Sync
-                + 'params,
+            dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params,
         >,
     ) -> Result<(), Error> {
         self.output.add(connection);
@@ -365,7 +363,7 @@ where
     T::Out: Clone + Send + core::marker::Sync,
 {
     type Sink =
-        dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + core::marker::Sync + 'params;
+        dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params;
 }
 
 // ============================================================
@@ -382,8 +380,8 @@ fn assemble<'params, T, TargetType, OutputType>(
     graph: &mut Graph<'params, T::ThreadId>,
 ) where
     T: Types<'params>,
-    TargetType: Receivable<DataType = T::In, SignalType = T::Signal> + 'params,
-    OutputType: Rotate<DataType = T::Out, SignalType = T::Signal> + 'params,
+    TargetType: Receivable<Message = Message<T::In, T::Signal>> + 'params,
+    OutputType: Rotate<Message = Message<T::Out, T::Signal>> + 'params,
 {
     let work = graph.slot();
     let output_slot = graph.slot();
@@ -510,8 +508,7 @@ where
     T: Types<'params>,
     T::In: Send + core::marker::Sync,
 {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(
@@ -528,8 +525,7 @@ where
 
 /// Node<Async, Deferred>
 impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Deferred, T> {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(

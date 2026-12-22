@@ -30,6 +30,7 @@
 use super::phases::Phases;
 use crate::edge::rotate::Rotate;
 use crate::graph::{Receivable, Schedule};
+use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::routine::BiunionRoutine;
 use crate::node::poll::NodeState;
@@ -61,11 +62,11 @@ pub trait Types {
     type Signal: Origin + Clone;
     type ThreadId: ThreadId;
     type Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>;
-    type LeftInlet: Receivable<DataType = Self::Left, SignalType = Self::Signal>;
-    type RightInlet: Receivable<DataType = Self::Right, SignalType = Self::Signal>;
+    type LeftInlet: Receivable<Message = Message<Self::Left, Self::Signal>>;
+    type RightInlet: Receivable<Message = Message<Self::Right, Self::Signal>>;
     /// The node's output: a [Fanout](crate::edge::fanout::Fanout) over several edges (`Out:
     /// Clone`), or a [Single](crate::edge::single::Single) edge taking the move.
-    type Output: Rotate<DataType = Self::Out, SignalType = Self::Signal>;
+    type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
 /// [Types] from its parts, so [Node::phases] infers them from its arguments.
@@ -121,9 +122,9 @@ where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<Left, Right, Out>,
-    LeftInletType: Receivable<DataType = Left, SignalType = SignalType>,
-    RightInletType: Receivable<DataType = Right, SignalType = SignalType>,
-    OutputType: Rotate<DataType = Out, SignalType = SignalType>,
+    LeftInletType: Receivable<Message = Message<Left, SignalType>>,
+    RightInletType: Receivable<Message = Message<Right, SignalType>>,
+    OutputType: Rotate<Message = Message<Out, SignalType>>,
 {
     type Left = Left;
     type Right = Right;
@@ -176,9 +177,9 @@ where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<Left, Right, Out>,
-    LeftInletType: Receivable<DataType = Left, SignalType = SignalType>,
-    RightInletType: Receivable<DataType = Right, SignalType = SignalType>,
-    OutputType: Rotate<DataType = Out, SignalType = SignalType>,
+    LeftInletType: Receivable<Message = Message<Left, SignalType>>,
+    RightInletType: Receivable<Message = Message<Right, SignalType>>,
+    OutputType: Rotate<Message = Message<Out, SignalType>>,
 {
     /// Create all four phase pollables sharing state. Binds every output edge to `output_wake`
     /// before anything is pushed, so no refusal goes unwoken. Here, not at `pushes`: the

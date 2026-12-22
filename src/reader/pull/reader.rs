@@ -19,8 +19,7 @@ pub struct Reader<
     // We store it in the heap to mask the recursive `Pullable` type.
     // If one does not want a heap allocation then reading directly from the pullable is OK.
     pullable: Box<
-        dyn Pullable<ThreadId = ThreadIdType, DataType = DataType, SignalType = SignalType>
-            + 'params,
+        dyn Pullable<ThreadId = ThreadIdType, Message = Message<DataType, SignalType>> + 'params,
     >,
 }
 
@@ -39,7 +38,7 @@ where
     SignalType: Origin,
 {
     pub fn new(
-        pullable: impl Pullable<ThreadId = DefaultThread, DataType = DataType, SignalType = SignalType>
+        pullable: impl Pullable<ThreadId = DefaultThread, Message = Message<DataType, SignalType>>
         + 'params,
     ) -> Self {
         Self {
@@ -56,10 +55,9 @@ where
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 
-    fn pull(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn pull(&mut self) -> Result<Self::Message, Error> {
         self.pullable.pull()
     }
 }
@@ -72,16 +70,15 @@ where
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 
-    fn read(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::pull(self)
     }
 
     /// [Pullable] [reader::Reader] is not [reader::Reader::poll]able since it
     /// maintains no buffer.
-    fn poll(&mut self) -> Result<Option<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn poll(&mut self) -> Result<Option<Self::Message>, Error> {
         Ok(None)
     }
 }

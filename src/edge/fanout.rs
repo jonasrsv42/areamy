@@ -5,8 +5,6 @@ use crate::error::Error;
 use crate::fatal;
 use crate::graph::marker::Connection;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
-use crate::message::Message;
-use crate::signal::Origin;
 use crate::wake;
 
 /// Outcome of pushing one message through an output: a [Fanout], or any [Rotate].
@@ -28,15 +26,11 @@ impl Rotation {
 
 /// Edge `index` refused `refused`; `rest` is the source for the edges after it, `None` when
 /// `index` is the last edge.
-struct Suspended<DataType, SignalType: Origin> {
+struct Suspended<MessageType> {
     index: usize,
-    refused: Message<DataType, SignalType>,
-    rest: Option<Message<DataType, SignalType>>,
+    refused: MessageType,
+    rest: Option<MessageType>,
 }
-
-/// The message type an edge carries.
-type MessageOf<EdgeType> =
-    Message<<EdgeType as Outlet>::DataType, <EdgeType as Outlet>::SignalType>;
 
 /// Pushes each message into every edge: clones for all but the last, which takes the move, so
 /// a single edge never clones. A refusal stops the rotation at that edge; the fan-out keeps the
@@ -50,14 +44,14 @@ type MessageOf<EdgeType> =
 /// ```compile_fail,E0599
 /// use areamy::edge::fanout::Fanout;
 /// type Signal = areamy::Trackable<&'static str>;
-/// type Edge = Box<dyn areamy::poll::Sink<DataType = usize, SignalType = Signal>>;
+/// type Edge = Box<dyn areamy::poll::Sink<Message = areamy::Message<usize, Signal>>>;
 /// fn resume(fanout: &mut Fanout<Edge>) {
 ///     let _ = fanout.resume("node");
 /// }
 /// ```
 pub struct Fanout<EdgeType: Outlet> {
     edges: Vec<EdgeType>,
-    suspended: Option<Suspended<EdgeType::DataType, EdgeType::SignalType>>,
+    suspended: Option<Suspended<EdgeType::Message>>,
 }
 
 /// A [Fanout] with no suspended rotation, from [Fanout::ready].
@@ -68,12 +62,11 @@ pub struct Ready<'fanout, EdgeType: Outlet> {
 impl<EdgeType> Ready<'_, EdgeType>
 where
     EdgeType: TryPushable,
-    EdgeType::DataType: Clone,
-    EdgeType::SignalType: Clone,
+    EdgeType::Message: Clone,
 {
     /// Start a rotation. Consumes the handle: after a [Rotation::Suspended], the next
     /// [Fanout::ready] is `None`.
-    pub fn push(self, message: MessageOf<EdgeType>) -> Result<Rotation, Error> {
+    pub fn push(self, message: EdgeType::Message) -> Result<Rotation, Error> {
         self.fanout.rotate_from(0, message)
     }
 }
@@ -120,8 +113,8 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
     fn suspend(
         &mut self,
         index: usize,
-        refused: MessageOf<EdgeType>,
-        rest: Option<MessageOf<EdgeType>>,
+        refused: EdgeType::Message,
+        rest: Option<EdgeType::Message>,
     ) -> Rotation {
         self.suspended = Some(Suspended {
             index,
@@ -133,8 +126,7 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
 }
 
 impl<EdgeType: Outlet> Outlet for Fanout<EdgeType> {
-    type DataType = EdgeType::DataType;
-    type SignalType = EdgeType::SignalType;
+    type Message = EdgeType::Message;
 }
 
 impl<EdgeType: Outlet + Closeable> Closeable for Fanout<EdgeType> {
@@ -172,8 +164,7 @@ impl<EdgeType: Outlet + Schedule> Schedule for Fanout<EdgeType> {
 impl<EdgeType> Fanout<EdgeType>
 where
     EdgeType: TryPushable,
-    EdgeType::DataType: Clone,
-    EdgeType::SignalType: Clone,
+    EdgeType::Message: Clone,
 {
     /// Continue a suspended rotation without ever blocking: `Full` and `Stuck` both suspend
     /// again. For callers that must not block.
@@ -191,7 +182,7 @@ where
     fn rotate_rest(
         &mut self,
         index: usize,
-        rest: Option<MessageOf<EdgeType>>,
+        rest: Option<EdgeType::Message>,
     ) -> Result<Rotation, Error> {
         match rest {
             Some(message) => self.rotate_from(index + 1, message),
@@ -200,11 +191,7 @@ where
     }
 
     /// Deliver `message` to the edges from `from` on.
-    fn rotate_from(
-        &mut self,
-        from: usize,
-        message: MessageOf<EdgeType>,
-    ) -> Result<Rotation, Error> {
+    fn rotate_from(&mut self, from: usize, message: EdgeType::Message) -> Result<Rotation, Error> {
         let Some((last, rest)) = self
             .edges
             .get_mut(from..)
@@ -230,8 +217,7 @@ where
 impl<EdgeType> Rotate for Fanout<EdgeType>
 where
     EdgeType: TryPushable + Schedule + Closeable,
-    EdgeType::DataType: Clone,
-    EdgeType::SignalType: Clone,
+    EdgeType::Message: Clone,
 {
     fn suspended(&self) -> Option<usize> {
         Fanout::suspended(self)
@@ -241,7 +227,7 @@ where
         Fanout::retry(self)
     }
 
-    fn rotate(&mut self, message: MessageOf<EdgeType>) -> Result<Rotation, Error> {
+    fn rotate(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
         // Unreachable from a node: it rotates only after `retry` completes.
         let Some(ready) = self.ready() else {
             return Err(fatal!("output pushed past a held message"));
@@ -254,8 +240,7 @@ where
 impl<EdgeType> Fanout<EdgeType>
 where
     EdgeType: TryPushable + Pushable,
-    EdgeType::DataType: Clone,
-    EdgeType::SignalType: Clone,
+    EdgeType::Message: Clone,
 {
     /// Continue a suspended rotation. `Full` suspends again: the consumer drained since the
     /// last refusal, so yielding lets it drain more. `Stuck` blocks, logging "blocked" /
@@ -289,6 +274,7 @@ mod tests {
     use crate::error::ErrorKind;
     use crate::graph::Receivable;
     use crate::graph::tests::{Counted, FailingClose};
+    use crate::message::Message;
     use crate::poll;
     use crate::poll::sink::mock::ScheduleOnly;
     use crate::tests::support::{DEADLINE, deadline};
@@ -630,7 +616,7 @@ mod tests {
     /// Boxed poll sinks rotate and retry like work sinks.
     #[test]
     fn retry_on_boxed_poll_sinks() {
-        type PollSink = Box<dyn poll::Sink<DataType = usize, SignalType = Signal> + Send + Sync>;
+        type PollSink = Box<dyn poll::Sink<Message = Message<usize, Signal>> + Send + Sync>;
         let receivers = [
             Receiver::<usize, Signal>::new(),
             Receiver::bounded(NonZeroUsize::MIN),

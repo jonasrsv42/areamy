@@ -3,8 +3,8 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Outputs};
 use crate::pull::Pullable;
+use crate::work::Sink;
 use crate::work::Workable;
-use crate::work::{DynSink, Sink};
 use core::any::type_name;
 
 /// [`Pulled`] runs a [Pullable] chain as a work node: each [Workable::work] pulls one message
@@ -20,8 +20,12 @@ use core::any::type_name;
 pub struct Pulled<'params, PullableType: Pullable> {
     pullable: PullableType,
     /// A refused message waits here, and nothing new is pulled until it is delivered.
-    outputs: Fanout<DynSink<'params, PullableType::DataType, PullableType::SignalType>>,
+    outputs: Fanout<Box<SinkOf<'params, PullableType>>>,
 }
+
+/// The [Sink] a [Pulled] pushes its [Pullable::Message] into.
+type SinkOf<'params, PullableType> =
+    dyn Sink<Message = <PullableType as Pullable>::Message> + Send + Sync + 'params;
 
 impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
     /// Wrap `pullable`; data, signal and thread types come from it.
@@ -38,8 +42,7 @@ impl<PullableType: Pullable> Connection for Pulled<'_, PullableType> {}
 impl<PullableType> Workable for Pulled<'_, PullableType>
 where
     PullableType: Pullable,
-    PullableType::DataType: Clone,
-    PullableType::SignalType: Clone,
+    PullableType::Message: Clone,
 {
     type ThreadId = PullableType::ThreadId;
 
@@ -61,33 +64,17 @@ where
     }
 }
 
-impl<'params, PullableType: Pullable>
-    Add<
-        dyn Sink<DataType = PullableType::DataType, SignalType = PullableType::SignalType>
-            + Send
-            + Sync
-            + 'params,
-    > for Pulled<'params, PullableType>
+impl<'params, PullableType: Pullable> Add<SinkOf<'params, PullableType>>
+    for Pulled<'params, PullableType>
 {
-    fn add(
-        &mut self,
-        sink: Box<
-            dyn Sink<DataType = PullableType::DataType, SignalType = PullableType::SignalType>
-                + Send
-                + Sync
-                + 'params,
-        >,
-    ) -> Result<(), Error> {
+    fn add(&mut self, sink: Box<SinkOf<'params, PullableType>>) -> Result<(), Error> {
         self.outputs.add(sink);
         Ok(())
     }
 }
 
 impl<'params, PullableType: Pullable> Outputs for Pulled<'params, PullableType> {
-    type Sink = dyn Sink<DataType = PullableType::DataType, SignalType = PullableType::SignalType>
-        + Send
-        + Sync
-        + 'params;
+    type Sink = SinkOf<'params, PullableType>;
 }
 
 #[cfg(test)]
@@ -100,6 +87,7 @@ mod tests {
     use crate::graph::marker::Connection;
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
     use crate::pull::WriterBuffer;
+    use crate::signal::Origin;
     use crate::work::Sink;
     use crate::work::{self, Line, Workable};
     use crate::{DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes};
@@ -120,8 +108,7 @@ mod tests {
 
     impl Pullable for Counter {
         type ThreadId = DefaultThread;
-        type DataType = usize;
-        type SignalType = TestSignal;
+        type Message = Message<usize, TestSignal>;
 
         fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
             self.pulls.fetch_add(1, Ordering::Relaxed);
@@ -144,12 +131,15 @@ mod tests {
 
     impl<P> Connection for Tag<P> {}
 
-    impl<P: Pullable<DataType = usize>> Pullable for Tag<P> {
+    impl<P, SignalType> Pullable for Tag<P>
+    where
+        P: Pullable<Message = Message<usize, SignalType>>,
+        SignalType: Origin + Send + Sync,
+    {
         type ThreadId = P::ThreadId;
-        type DataType = usize;
-        type SignalType = P::SignalType;
+        type Message = Message<usize, SignalType>;
 
-        fn pull(&mut self) -> Result<Message<usize, P::SignalType>, Error> {
+        fn pull(&mut self) -> Result<Message<usize, SignalType>, Error> {
             Ok(match self.0.pull()? {
                 Message::Data(n) => Message::Data(2 * n + self.1),
                 other => other,
@@ -192,7 +182,7 @@ mod tests {
         let (counter, pulls) = counter();
         let mut pulled = work::Pulled::of(counter);
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Box::new(side.sender());
         Add::add(&mut pulled, edge).unwrap();
 

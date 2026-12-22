@@ -91,14 +91,13 @@ where
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 
-    fn read(&mut self) -> Result<Message<Self::DataType, Self::SignalType>, Error> {
+    fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::read(self)
     }
 
-    fn poll(&mut self) -> Result<Option<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn poll(&mut self) -> Result<Option<Self::Message>, Error> {
         self.buffer.poll()
     }
 }
@@ -119,9 +118,8 @@ mod tests {
     /// Pushes the current `output` on every `work`; the test keeps a handle to change it.
     struct MockNode {
         output: Output,
-        pushable: Vec<
-            Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
-        >,
+        pushable:
+            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
     }
 
     impl MockNode {
@@ -148,13 +146,11 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>
-        for MockNode
-    {
+    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for MockNode {
         fn add(
             &mut self,
             closeable: Box<
-                dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
+                dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
             >,
         ) -> Result<(), Error> {
             self.pushable.push(closeable);
@@ -211,9 +207,8 @@ mod tests {
 
     /// Pushes two messages per work, so a `read` leaves one buffered.
     struct Burst {
-        pushable: Vec<
-            Box<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>,
-        >,
+        pushable:
+            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
     }
 
     impl Connection for Burst {}
@@ -229,12 +224,10 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync> for Burst {
+    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Burst {
         fn add(
             &mut self,
-            sink: Box<
-                dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync,
-            >,
+            sink: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
         ) -> Result<(), Error> {
             self.pushable.push(sink);
             Ok(())

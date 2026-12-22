@@ -1,11 +1,10 @@
 use crate::closed;
 use crate::error::Error;
 use crate::graph::Receivable;
-use crate::message::Message;
 
 /// Fan-in: drains from all inputs, closed only when ALL are closed.
 impl<T: Receivable> Receivable for Vec<T> {
-    fn try_recv(&mut self) -> Result<Option<Message<Self::DataType, Self::SignalType>>, Error> {
+    fn try_recv(&mut self) -> Result<Option<Self::Message>, Error> {
         let mut all_closed = true;
         for input in self.iter_mut() {
             match input.try_recv() {

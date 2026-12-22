@@ -44,8 +44,7 @@ impl<DataType, SignalType: Origin> Drop for Receiver<DataType, SignalType> {
 impl<DataType, SignalType: Origin> Connection for Receiver<DataType, SignalType> {}
 
 impl<DataType, SignalType: Origin> Inlet for Receiver<DataType, SignalType> {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 impl<DataType, SignalType: Origin> Receivable for Receiver<DataType, SignalType> {

@@ -1,6 +1,5 @@
 use crate::error::Error;
 use crate::graph::Outlet;
-use crate::message::Message;
 
 mod default;
 
@@ -14,10 +13,7 @@ pub trait TryPushable: Outlet {
     /// A bounded sink must tell [TryPush::Full] from [TryPush::Stuck], tracked per producer
     /// handle: always answering `Full` lets a retrying producer spin, always answering `Stuck`
     /// can block a producer whose consumer is waiting on it.
-    fn try_push(
-        &mut self,
-        msg: Message<Self::DataType, Self::SignalType>,
-    ) -> Result<TryPush<Message<Self::DataType, Self::SignalType>>, Error>;
+    fn try_push(&mut self, msg: Self::Message) -> Result<TryPush<Self::Message>, Error>;
 }
 
 /// Outcome of [TryPushable::try_push].

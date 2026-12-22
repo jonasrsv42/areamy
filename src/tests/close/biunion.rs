@@ -35,7 +35,7 @@ fn right_flushed(messages: Vec<Msg>) {
 
 /// One side's segment, then its close.
 fn segment(
-    side: &mut (impl Pushable<DataType = usize, SignalType = Signal> + Closeable),
+    side: &mut (impl Pushable<Message = Message<usize, Signal>> + Closeable),
     value: usize,
     name: &'static str,
 ) -> Result<(), Error> {
@@ -47,8 +47,8 @@ fn segment(
 /// Each side flushes and closes in turn: the first is closed before the other pushes anything.
 fn send<L, R>(left_first: bool, left: &mut L, right: &mut R) -> Result<(), Error>
 where
-    L: Pushable<DataType = usize, SignalType = Signal> + Closeable,
-    R: Pushable<DataType = usize, SignalType = Signal> + Closeable,
+    L: Pushable<Message = Message<usize, Signal>> + Closeable,
+    R: Pushable<Message = Message<usize, Signal>> + Closeable,
 {
     if left_first {
         segment(left, 1, "l")?;

@@ -60,8 +60,7 @@ fn forgotten_deferred_node_fails_at_build() -> Result<(), Error> {
 type Upstream<'params> = Box<
     dyn AsyncParent<
             'params,
-            OutType = usize,
-            SignalType = Trackable<&'static str>,
+            Message = Message<usize, Trackable<&'static str>>,
             ThreadIdType = IoThread,
         > + 'params,
 >;

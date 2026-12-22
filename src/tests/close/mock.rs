@@ -303,8 +303,7 @@ impl Connection for Script {}
 
 impl Pullable for Script {
     type ThreadId = DefaultThread;
-    type DataType = usize;
-    type SignalType = Signal;
+    type Message = Message<usize, Signal>;
 
     fn pull(&mut self) -> Result<Msg, Error> {
         self.0.pop_front().ok_or_else(|| closed!())
@@ -339,7 +338,7 @@ fn collect(mut next: impl FnMut() -> Result<Msg, Error>) -> Result<Vec<Msg>, Err
 /// Read until Closed, collecting what came out.
 pub fn drain<R>(mut reader: R) -> Result<Vec<Msg>, Error>
 where
-    R: reader::Reader<DataType = usize, SignalType = Signal> + Send + 'static,
+    R: reader::Reader<Message = Message<usize, Signal>> + Send + 'static,
 {
     join_within(thread::spawn(move || collect(|| reader.read())))
 }

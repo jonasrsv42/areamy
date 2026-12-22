@@ -31,7 +31,7 @@ const B: Source = Source {
 
 /// Push the source's segment, then close: a source done.
 fn send(
-    writer: &mut (impl Pushable<DataType = usize, SignalType = Signal> + Closeable),
+    writer: &mut (impl Pushable<Message = Message<usize, Signal>> + Closeable),
     source: &Source,
 ) -> Result<(), Error> {
     for &value in source.values {

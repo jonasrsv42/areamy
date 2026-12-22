@@ -8,7 +8,7 @@ use crate::signal::Origin;
 /// * `pullable` - the [Pullable] to [Pullable::pull].
 /// * `condition` - the target message to stop at
 pub fn read_until<ThreadIdType, DataType, SignalType>(
-    pullable: &mut impl Pullable<ThreadId = ThreadIdType, DataType = DataType, SignalType = SignalType>,
+    pullable: &mut impl Pullable<ThreadId = ThreadIdType, Message = Message<DataType, SignalType>>,
     condition: Message<DataType, SignalType>,
 ) -> Result<Vec<Message<DataType, SignalType>>, Error>
 where

@@ -35,7 +35,7 @@ pub fn future_line(c: &mut Criterion) {
         },
     );
     let mut node = io_thread.line(routine).input().output();
-    let mut writer: Box<dyn work::Sink<DataType = usize, SignalType = Signal> + Send + Sync> =
+    let mut writer: Box<dyn work::Sink<Message = Message<usize, Signal>> + Send + Sync> =
         Get::get(&node).unwrap();
     let output = Receiver::<usize, Signal>::new();
     node.pushes(&output).unwrap();

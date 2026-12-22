@@ -4,11 +4,13 @@ use crate::edge::fanout::Rotation;
 use crate::edge::rotate::Rotate;
 use crate::error::Error;
 use crate::fatal;
+use crate::graph;
 use crate::graph::marker::Multiplicity;
 use crate::message::Message;
 use crate::node::routine::Next;
 use crate::poll::Context;
 use crate::poll::Phase;
+use crate::signal::Origin;
 use crate::wake::LocalWaker;
 use core::any::type_name;
 use core::mem;
@@ -28,7 +30,7 @@ pub(crate) struct Emit<'a, RoutineType, OutputType: Rotate> {
     pub(crate) inputs: &'a [&'a LocalWaker],
     /// Work's waker.
     pub(crate) work: &'a LocalWaker,
-    pub(crate) state: &'a mut NodeState<OutputType::SignalType>,
+    pub(crate) state: &'a mut NodeState<<OutputType::Message as graph::Message>::Signal>,
     /// Messages delivered per poll before yielding.
     pub(crate) budget: NonZeroUsize,
 }
@@ -43,11 +45,15 @@ enum Drained {
     Yielded,
 }
 
-impl<RoutineType, OutputType: Rotate> Emit<'_, RoutineType, OutputType> {
+impl<RoutineType, OutputType, DataType, SignalType> Emit<'_, RoutineType, OutputType>
+where
+    OutputType: Rotate<Message = Message<DataType, SignalType>>,
+    SignalType: Origin,
+{
     pub(crate) fn poll<M>(mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error>
     where
         M: Multiplicity,
-        RoutineType: Next<OutputType::DataType, M>,
+        RoutineType: Next<DataType, M>,
     {
         let result = self.step::<M>();
         if result.is_err() {
@@ -60,7 +66,7 @@ impl<RoutineType, OutputType: Rotate> Emit<'_, RoutineType, OutputType> {
     fn step<M>(&mut self) -> Result<core::task::Poll<()>, Error>
     where
         M: Multiplicity,
-        RoutineType: Next<OutputType::DataType, M>,
+        RoutineType: Next<DataType, M>,
     {
         match &self.state {
             NodeState::Closed => Err(crate::closed!()),
@@ -107,13 +113,13 @@ impl<RoutineType, OutputType: Rotate> Emit<'_, RoutineType, OutputType> {
     fn drain<M>(&mut self) -> Result<Drained, Error>
     where
         M: Multiplicity,
-        RoutineType: Next<OutputType::DataType, M>,
+        RoutineType: Next<DataType, M>,
     {
         if !self.settled()? {
             return Ok(Drained::Parked);
         }
         for _ in 0..self.budget.get() {
-            let Some(out) = Next::<OutputType::DataType, M>::next(self.routine)? else {
+            let Some(out) = Next::<DataType, M>::next(self.routine)? else {
                 return Ok(Drained::Done);
             };
             if self.start(Message::Data(out))?.is_suspended() {
@@ -134,10 +140,7 @@ impl<RoutineType, OutputType: Rotate> Emit<'_, RoutineType, OutputType> {
     }
 
     /// Start a rotation; only called with nothing held.
-    fn start(
-        &mut self,
-        message: Message<OutputType::DataType, OutputType::SignalType>,
-    ) -> Result<Rotation, Error> {
+    fn start(&mut self, message: OutputType::Message) -> Result<Rotation, Error> {
         let rotation = self.output.target.rotate(message)?;
         self.log(None, rotation);
         Ok(rotation)

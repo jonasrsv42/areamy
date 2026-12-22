@@ -31,7 +31,7 @@ pub trait BiunionTrait<'params, Left, Right, Out, Signal>:
     // We can work on the line to produce output.
     Workable
     // Edges it pushes into (`pushes` / `via` downstreams).
-    + Outputs<Sink = dyn Sink<DataType = Out, SignalType = Signal> + Send + Sync + 'params>
+    + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
 
     // We can add things for it to work on, parents nodes.
     + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params, biunion::Left>
@@ -39,11 +39,11 @@ pub trait BiunionTrait<'params, Left, Right, Out, Signal>:
 
     // We can retrieve its input edges for others to push into, once per side and parent kind.
     // Work parents push into work sinks.
-    + Get<dyn Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params, biunion::Left>
-    + Get<dyn Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params, biunion::Right>
+    + Get<dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
+    + Get<dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
     // Poll parents push into poll sinks.
-    + Get<dyn poll::Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params, biunion::Left>
-    + Get<dyn poll::Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params, biunion::Right>
+    + Get<dyn poll::Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
+    + Get<dyn poll::Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
 where
     Signal: Origin,
 {
@@ -54,16 +54,14 @@ impl<'params, Left, Right, Out, Signal, BiunionType> BiunionTrait<'params, Left,
 where
     Signal: Origin,
     BiunionType: Workable
-        + Outputs<Sink = dyn Sink<DataType = Out, SignalType = Signal> + Send + Sync + 'params>
+        + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
         + Add<dyn Workable<ThreadId = <BiunionType as Workable>::ThreadId> + 'params, biunion::Left>
         + Add<dyn Workable<ThreadId = <BiunionType as Workable>::ThreadId> + 'params, biunion::Right>
-        + Get<dyn Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params, biunion::Left>
-        + Get<dyn Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params, biunion::Right>
+        + Get<dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
+        + Get<dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
+        + Get<dyn poll::Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
         + Get<
-            dyn poll::Sink<DataType = Left, SignalType = Signal> + Send + Sync + 'params,
-            biunion::Left,
-        > + Get<
-            dyn poll::Sink<DataType = Right, SignalType = Signal> + Send + Sync + 'params,
+            dyn poll::Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
             biunion::Right,
         >,
 {
@@ -341,15 +339,14 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params, biun
     }
 }
 
-impl<'params, T: Types>
-    Add<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params>
+impl<'params, T: Types> Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>
     for Biunion<'params, T>
 where
     T::Out: 'static,
 {
     fn add(
         &mut self,
-        closeable: Box<dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params>,
+        closeable: Box<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>,
     ) -> Result<(), Error> {
         self.outputs.add(closeable);
         Ok(())
@@ -360,7 +357,7 @@ impl<'params, T: Types> Outputs for Biunion<'params, T>
 where
     T::Out: 'static,
 {
-    type Sink = dyn Sink<DataType = T::Out, SignalType = T::Signal> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params;
 }
 
 #[cfg(test)]
@@ -412,7 +409,7 @@ pub mod tests {
     fn closed_output_ends_the_round_with_closed() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
         let output = Receiver::<usize, TestSignal>::new();
-        let edge: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Box::new(output.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
@@ -444,7 +441,7 @@ pub mod tests {
 
     /// Pushes until refused; returns how many the side took.
     fn capacity(
-        side: &mut Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync>,
+        side: &mut Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync>,
     ) -> usize {
         (0..10)
             .take_while(|value| side.try_push(Message::Data(*value)).unwrap() == TryPush::Pushed)
@@ -474,7 +471,7 @@ pub mod tests {
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Box::new(side.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
@@ -577,7 +574,7 @@ pub mod tests {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>::add(
+        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
             &mut biun,
             Box::new(output_edge.sender()),
         )
@@ -599,7 +596,7 @@ pub mod tests {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>::add(
+        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
             &mut biun,
             Box::new(output_edge.sender()),
         )
@@ -638,7 +635,7 @@ pub mod tests {
         .unwrap();
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<DataType = usize, SignalType = Trackable<&'static str>> + Send + Sync>::add(
+        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
             &mut biun,
             Box::new(output_edge.sender()),
         )

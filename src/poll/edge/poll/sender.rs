@@ -47,8 +47,7 @@ impl<DataType, SignalType: Origin> Drop for Sender<DataType, SignalType> {
 impl<DataType, SignalType: Origin> Connection for Sender<DataType, SignalType> {}
 
 impl<DataType, SignalType: Origin> Outlet for Sender<DataType, SignalType> {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 impl<DataType, SignalType: Origin> TryPushable for Sender<DataType, SignalType> {

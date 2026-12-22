@@ -1,5 +1,6 @@
 use crate::edge::policy::{FollowData, FollowsData};
 use crate::graph::{self, BoxAs, Schedule};
+use crate::message::Message;
 use crate::signal::Origin;
 
 /// A poll [`Sink`]: a [graph::Sink] that also [Schedule]s. After a refused `try_push`, it wakes
@@ -9,12 +10,11 @@ pub trait Sink: graph::Sink + Schedule {}
 impl<T: graph::Sink + Schedule> Sink for T {}
 
 /// A boxed poll [`Sink`], as poll nodes hold their outputs.
-pub type DynSink<'params, DataType, SignalType> = Box<
-    dyn Sink<DataType = DataType, SignalType = SignalType> + Send + core::marker::Sync + 'params,
->;
+pub type DynSink<'params, DataType, SignalType> =
+    Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params>;
 
 impl<'params, DataType, SignalType> FollowsData
-    for dyn Sink<DataType = DataType, SignalType = SignalType> + Send + core::marker::Sync + 'params
+    for dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params
 where
     DataType: 'params,
     SignalType: Origin + 'params,
@@ -25,24 +25,23 @@ where
 }
 
 /// Anything that is a poll [`Sink`] boxes as one.
-impl<'params, T>
+///
+/// The target's data is named through `T`, so it is matched on its own after the bounds
+/// below have settled the signal: a data mismatch reads `expected usize, found String`, once.
+/// The bounds are order sensitive: the data bound comes first.
+impl<'params, T, DataType, SignalType>
     BoxAs<
-        dyn Sink<DataType = T::DataType, SignalType = T::SignalType>
+        dyn Sink<Message = Message<<T::Message as graph::Message>::Data, SignalType>>
             + Send
             + core::marker::Sync
             + 'params,
     > for T
 where
-    T: Sink + Send + core::marker::Sync + 'params,
+    T: Sink<Message: graph::Message<Data = DataType>> + Send + core::marker::Sync + 'params,
+    T: Sink<Message = Message<DataType, SignalType>>,
+    SignalType: Origin,
 {
-    fn box_as(
-        self,
-    ) -> Box<
-        dyn Sink<DataType = T::DataType, SignalType = T::SignalType>
-            + Send
-            + core::marker::Sync
-            + 'params,
-    > {
+    fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> {
         Box::new(self)
     }
 }
@@ -59,7 +58,7 @@ mod tests {
     use crate::wake::mock::noop_waker;
     use core::sync::atomic::Ordering;
 
-    type PollSink = dyn Sink<DataType = usize, SignalType = Signal> + Send + core::marker::Sync;
+    type PollSink = dyn Sink<Message = Message<usize, Signal>> + Send + core::marker::Sync;
 
     fn following(sink: &ScheduleOnly) -> Box<PollSink> {
         FollowsData::follow_data(Box::new(sink.clone()))

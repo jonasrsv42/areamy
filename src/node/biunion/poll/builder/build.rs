@@ -6,6 +6,7 @@ use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
 use crate::error::Error;
 use crate::graph::Receivable;
+use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::factory::{BiunionRoutineFactory, BiunionWakers};
 use crate::node::biunion::poll::node;
@@ -25,9 +26,9 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     graph: &mut Graph<'params, T::ThreadId>,
 ) where
     T: Types<'params>,
-    LeftTargetType: Receivable<DataType = T::Left, SignalType = T::Signal> + 'params,
-    RightTargetType: Receivable<DataType = T::Right, SignalType = T::Signal> + 'params,
-    OutputType: Rotate<DataType = T::Out, SignalType = T::Signal> + 'params,
+    LeftTargetType: Receivable<Message = Message<T::Left, T::Signal>> + 'params,
+    RightTargetType: Receivable<Message = Message<T::Right, T::Signal>> + 'params,
+    OutputType: Rotate<Message = Message<T::Out, T::Signal>> + 'params,
 {
     let work = graph.slot();
     let output_slot = graph.slot();
@@ -117,8 +118,7 @@ where
     T::Left: Send + core::marker::Sync,
     T::Right: Send + core::marker::Sync,
 {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(
@@ -189,8 +189,7 @@ where
     T: Types<'params>,
     T::Right: Send + core::marker::Sync,
 {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(
@@ -264,8 +263,7 @@ where
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
 {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(
@@ -338,8 +336,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 
 /// Async, Async → Deferred output (consumed as parent)
 impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Async, Deferred, T> {
-    type OutType = T::Out;
-    type SignalType = T::Signal;
+    type Message = Message<T::Out, T::Signal>;
     type ThreadIdType = T::ThreadId;
 
     fn build(

@@ -65,7 +65,7 @@ mod tests {
             Line::builder()
                 .bounded(NonZeroUsize::MIN)
                 .build(MockWaitLine::new(1));
-        let mut input: Box<dyn Sink<DataType = usize, SignalType = TestSignal> + Send + Sync> =
+        let mut input: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
             Get::get(&line).unwrap();
         assert_eq!(input.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
         assert_eq!(

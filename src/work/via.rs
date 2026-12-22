@@ -1,6 +1,7 @@
 use crate::error::Error;
 use crate::graph::marker::{Multiplicity, Unary};
 use crate::graph::{Add, Downstream, Get, Select};
+use crate::message::Message;
 use crate::node::bifurcation::work::node::{Bifurcation, Types as BifurcationTypes};
 use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
 use crate::node::line::work::node::{Line, Types as LineTypes};
@@ -22,7 +23,7 @@ pub struct OwnedWork<ShapeType, SignalType, ThreadIdType>(
 );
 
 type UpstreamSink<'params, DataType, SignalType> =
-    dyn Sink<DataType = DataType, SignalType = SignalType> + Send + Sync + 'params;
+    dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params;
 
 /// The downstream owns the upstream: it schedules it, and the upstream pushes into its input
 /// directly.

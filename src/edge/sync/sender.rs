@@ -219,8 +219,7 @@ where
     DataType: Send + Sync,
     SignalType: Origin + Send + Sync,
 {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 impl<DataType, SignalType> TryPushable for Sender<DataType, SignalType>

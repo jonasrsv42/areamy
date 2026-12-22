@@ -292,8 +292,7 @@ where
     DataType: Send + Sync,
     SignalType: Origin + Send + Sync,
 {
-    type DataType = DataType;
-    type SignalType = SignalType;
+    type Message = Message<DataType, SignalType>;
 }
 
 // Receiver acts as a connection point in the graph: `Get::get(&receiver)`

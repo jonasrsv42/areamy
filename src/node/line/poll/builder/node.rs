@@ -75,13 +75,19 @@ where
 {
 }
 
-/// A builder lives on the thread it was minted by.
-impl<'params, InEdgeType, OutEdgeType, T> Threaded for Node<'params, InEdgeType, OutEdgeType, T>
+/// A builder that can be owned lives on the thread it was minted by: the [AsyncParent] states,
+/// and only those. One that can't be owned names no thread, so wiring it into another thread's
+/// node reports that it can't be owned, not a thread mismatch as well.
+impl<'params, T> Threaded for Node<'params, Sync, Deferred, T>
 where
-    InEdgeType: Kind,
-    OutEdgeType: Kind,
     T: Types<'params>,
+    T::In: Send + core::marker::Sync,
 {
+    type ThreadId = T::ThreadId;
+}
+
+/// See the `Sync` input state above.
+impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
 }
 

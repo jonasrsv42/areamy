@@ -20,7 +20,7 @@ use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::Sink;
-use crate::poll::edge::{Deferred, Kind, Null, Sync};
+use crate::poll::edge::{Async, Deferred, Kind, Null, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
 use crate::poll::thread::Thread;
@@ -61,15 +61,39 @@ where
 {
 }
 
-/// A builder lives on the thread it was minted by.
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Threaded
-    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+/// A builder that can be owned lives on the thread it was minted by: the
+/// [AsyncParent](crate::poll::AsyncParent) states, and only those. One that can't be owned names
+/// no thread, so wiring it into another thread's node reports that it can't be owned, not a
+/// thread mismatch as well.
+impl<'params, T> Threaded for Node<'params, Sync, Sync, Deferred, T>
 where
-    LeftEdge: Kind,
-    RightEdge: Kind,
-    OutEdge: Kind,
     T: Types<'params>,
+    T::Left: Send + core::marker::Sync,
+    T::Right: Send + core::marker::Sync,
 {
+    type ThreadId = T::ThreadId;
+}
+
+/// See the `Sync`, `Sync` input state above.
+impl<'params, T> Threaded for Node<'params, Async, Sync, Deferred, T>
+where
+    T: Types<'params>,
+    T::Right: Send + core::marker::Sync,
+{
+    type ThreadId = T::ThreadId;
+}
+
+/// See the `Sync`, `Sync` input state above.
+impl<'params, T> Threaded for Node<'params, Sync, Async, Deferred, T>
+where
+    T: Types<'params>,
+    T::Left: Send + core::marker::Sync,
+{
+    type ThreadId = T::ThreadId;
+}
+
+/// See the `Sync`, `Sync` input state above.
+impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
 }
 

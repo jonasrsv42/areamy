@@ -16,8 +16,10 @@ use crate::poll::{self, Sink};
 use crate::signal::Origin;
 use crate::thread::ThreadId;
 
-/// Trait for edge markers. Uses GATs to resolve storage types.
-pub trait Edge: Connection {
+/// The kind of a poll builder's edge, implemented by the markers [`Sync`], [`Async`],
+/// [`Deferred`] and [`Direct`]. It resolves, through GATs, the storage the builder uses for its
+/// input, its output and its reserved node.
+pub trait Kind: Connection {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId>;
     type Output<'params, OutType, SignalType: Origin>;
     /// The input's node, reserved at mint: `Deferred` and `Async` hold it; `Sync` keeps it in its
@@ -48,7 +50,7 @@ impl Connection for Async {}
 impl Connection for Deferred {}
 impl Connection for Direct {}
 
-impl Edge for Sync {
+impl Kind for Sync {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
         input::sync::Input<InType, SignalType, ThreadIdType>;
     type Output<'params, OutType, SignalType: Origin> =
@@ -56,21 +58,21 @@ impl Edge for Sync {
     type Reservation<ThreadIdType: ThreadId> = ();
 }
 
-impl Edge for Async {
+impl Kind for Async {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
         input::r#async::Input<'params, InType, SignalType, ThreadIdType>;
     type Output<'params, OutType, SignalType: Origin> = Linktime;
     type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
-impl Edge for Deferred {
+impl Kind for Deferred {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
         Null<InType, SignalType>;
     type Output<'params, OutType, SignalType: Origin> = Null<OutType, SignalType>;
     type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
-impl Edge for Direct {
+impl Kind for Direct {
     type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
         Null<InType, SignalType>;
     type Output<'params, OutType, SignalType: Origin> =

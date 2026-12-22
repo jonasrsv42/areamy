@@ -12,7 +12,7 @@ use crate::thread::ThreadId;
 
 /// A parent node in an async graph.
 ///
-/// Each implementor produces one fixed `(Message, ThreadIdType)`
+/// Each implementor produces one fixed `(Message, ThreadId)`
 /// pair — a node's output message and home thread are intrinsic to
 /// its construction, never varying per call. Encoded as associated
 /// types so callers can write bounds that pin only the pieces they
@@ -22,7 +22,8 @@ use crate::thread::ThreadId;
 ///
 /// A parent is built with the edge its `Message` travels.
 ///
-/// Mirrors [`Pollable`](crate::poll::Pollable)'s `type ThreadId` style.
+/// `type ThreadId` is the node's home thread, named as in [`Pollable`](crate::poll::Pollable) and
+/// [`Workable`](crate::work::Workable).
 ///
 /// Receives an output edge and adds its nodes to the [Graph]. The child creates the edge and
 /// calls [AsyncParent::build] during its own
@@ -34,24 +35,24 @@ use crate::thread::ThreadId;
 )]
 pub trait AsyncParent<'params>: Send + 'params {
     type Message: graph::Message;
-    type ThreadIdType: ThreadId;
+    type ThreadId: ThreadId;
 
     fn build(
         self: Box<Self>,
         edge: Sender<Self::Message>,
-        graph: &mut Graph<'params, Self::ThreadIdType>,
+        graph: &mut Graph<'params, Self::ThreadId>,
     ) -> Result<(), Error>;
 }
 
 /// A boxed parent: picks a stage at runtime (`Some(mic)` or not), one box at build time.
 impl<'params, MessageType, ThreadIdType> AsyncParent<'params>
-    for Box<dyn AsyncParent<'params, Message = MessageType, ThreadIdType = ThreadIdType> + 'params>
+    for Box<dyn AsyncParent<'params, Message = MessageType, ThreadId = ThreadIdType> + 'params>
 where
     MessageType: graph::Message + 'params,
     ThreadIdType: ThreadId,
 {
     type Message = MessageType;
-    type ThreadIdType = ThreadIdType;
+    type ThreadId = ThreadIdType;
 
     fn build(
         self: Box<Self>,

@@ -20,7 +20,7 @@ use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::Sink;
-use crate::poll::edge::{Deferred, Edge, Null, Sync};
+use crate::poll::edge::{Deferred, Kind, Null, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
 use crate::poll::thread::Thread;
@@ -28,7 +28,7 @@ use crate::thread::ThreadId;
 use core::marker::PhantomData;
 
 /// Builder input edges grouped together.
-pub struct BuilderInput<'params, LeftEdge: Edge, RightEdge: Edge, T: Types<'params>> {
+pub struct BuilderInput<'params, LeftEdge: Kind, RightEdge: Kind, T: Types<'params>> {
     pub left: LeftEdge::Input<'params, T::Left, T::Signal, T::ThreadId>,
     pub right: RightEdge::Input<'params, T::Right, T::Signal, T::ThreadId>,
 }
@@ -37,9 +37,9 @@ pub struct BuilderInput<'params, LeftEdge: Edge, RightEdge: Edge, T: Types<'para
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
 pub struct Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
 {
     pub(crate) reservation:
@@ -54,9 +54,9 @@ where
 impl<'params, LeftEdge, RightEdge, OutEdge, T> Connection
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
 {
 }
@@ -128,9 +128,9 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
 
 impl<'params, LeftEdge, RightEdge, OutEdge, T> Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
 {
     /// Resolve side `S`'s input to [`Sync`]: a sync→poll bridge woken by its reserved node.
@@ -158,8 +158,8 @@ impl<'params, ConnectionType, RightEdge, OutEdge, T> Get<ConnectionType, biunion
     for Node<'params, Sync, RightEdge, OutEdge, T>
 where
     ConnectionType: Connection + ?Sized,
-    RightEdge: Edge,
-    OutEdge: Edge,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
     input::sync::Receiver<T::Left, T::Signal>: Get<ConnectionType>,
@@ -173,8 +173,8 @@ impl<'params, ConnectionType, LeftEdge, OutEdge, T> Get<ConnectionType, biunion:
     for Node<'params, LeftEdge, Sync, OutEdge, T>
 where
     ConnectionType: Connection + ?Sized,
-    LeftEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
     T::Right: Send + core::marker::Sync,
     input::sync::Receiver<T::Right, T::Signal>: Get<ConnectionType>,
@@ -192,8 +192,8 @@ impl<'params, LeftEdge, RightEdge, T>
     Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params>
     for Node<'params, LeftEdge, RightEdge, Sync, T>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -210,8 +210,8 @@ where
 
 impl<'params, LeftEdge, RightEdge, T> Outputs for Node<'params, LeftEdge, RightEdge, Sync, T>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {

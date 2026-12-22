@@ -2,7 +2,7 @@
 
 use crate::edge::fanout::Fanout;
 use crate::poll::DynSink;
-use crate::poll::edge::{Edge, Sync};
+use crate::poll::edge::{Kind, Sync};
 use crate::poll::graph::Reserved;
 use crate::poll::input::sync::{Input, Receiver};
 use crate::signal::Origin;
@@ -10,7 +10,7 @@ use crate::thread::ThreadId;
 use core::num::NonZeroUsize;
 
 /// Resolve input edge. Implemented for [`Sync`] — wakes the `reserved` node. `bound` caps the edge.
-pub trait ResolveInput<'params, InType, SignalType: Origin, ThreadIdType: ThreadId>: Edge {
+pub trait ResolveInput<'params, InType, SignalType: Origin, ThreadIdType: ThreadId>: Kind {
     fn resolve(
         reserved: Reserved<ThreadIdType>,
         bound: Option<NonZeroUsize>,
@@ -69,7 +69,7 @@ where
 /// let downstream = Receiver::<NotClone, Trackable<&'static str>>::new();
 /// node.pushes(&downstream).unwrap();
 /// ```
-pub trait ResolveOutput<'params, OutType, SignalType: Origin>: Edge {
+pub trait ResolveOutput<'params, OutType, SignalType: Origin>: Kind {
     fn resolve() -> Self::Output<'params, OutType, SignalType>;
 }
 

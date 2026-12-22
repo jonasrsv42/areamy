@@ -14,7 +14,7 @@ use super::types::Types;
 use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
-use crate::poll::edge::{Deferred, Edge, Sync};
+use crate::poll::edge::{Deferred, Kind, Sync};
 use crate::poll::input::sync::{Input, Receiver};
 use crate::poll::traits::AsyncParent;
 use crate::signal::Origin;
@@ -31,7 +31,7 @@ pub trait ResolveParent<'params, Node, SignalType: Origin, ThreadIdType: ThreadI
             dyn AsyncParent<
                     'params,
                     Message = Message<Self::Data, SignalType>,
-                    ThreadIdType = ThreadIdType,
+                    ThreadId = ThreadIdType,
                 > + 'params,
         >,
     ) -> Self::Resolved;
@@ -57,8 +57,8 @@ pub trait ResolveOutput<Node> {
 impl<'params, RightEdge, OutEdge, T>
     ResolveInput<Sync, Node<'params, Deferred, RightEdge, OutEdge, T>> for biunion::Left
 where
-    RightEdge: Edge,
-    OutEdge: Edge,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
 {
@@ -90,8 +90,8 @@ where
 impl<'params, LeftEdge, OutEdge, T>
     ResolveInput<Sync, Node<'params, LeftEdge, Deferred, OutEdge, T>> for biunion::Right
 where
-    LeftEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
     T::Right: Send + core::marker::Sync,
 {
@@ -127,8 +127,8 @@ where
 impl<'params, LeftEdge, RightEdge, T> ResolveOutput<Node<'params, LeftEdge, RightEdge, Deferred, T>>
     for Sync
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {

@@ -9,7 +9,7 @@ use crate::error::Error;
 use crate::graph::{Downstream, Select};
 use crate::message::Message;
 use crate::node::biunion;
-use crate::poll::edge::{Async, Deferred, Edge};
+use crate::poll::edge::{Async, Deferred, Kind};
 use crate::poll::input;
 use crate::poll::traits::AsyncParent;
 use core::marker::PhantomData;
@@ -19,8 +19,8 @@ impl<'params, RightEdge, OutEdge, T>
     ResolveParent<'params, Node<'params, Deferred, RightEdge, OutEdge, T>, T::Signal, T::ThreadId>
     for biunion::Left
 where
-    RightEdge: Edge,
-    OutEdge: Edge,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
 {
     type Data = T::Left;
@@ -28,11 +28,8 @@ where
     fn resolve(
         node: Node<'params, Deferred, RightEdge, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<
-                    'params,
-                    Message = Message<T::Left, T::Signal>,
-                    ThreadIdType = T::ThreadId,
-                > + 'params,
+            dyn AsyncParent<'params, Message = Message<T::Left, T::Signal>, ThreadId = T::ThreadId>
+                + 'params,
         >,
     ) -> Self::Resolved {
         Node {
@@ -56,8 +53,8 @@ impl<'params, LeftEdge, OutEdge, T>
     ResolveParent<'params, Node<'params, LeftEdge, Deferred, OutEdge, T>, T::Signal, T::ThreadId>
     for biunion::Right
 where
-    LeftEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
 {
     type Data = T::Right;
@@ -65,11 +62,8 @@ where
     fn resolve(
         node: Node<'params, LeftEdge, Deferred, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<
-                    'params,
-                    Message = Message<T::Right, T::Signal>,
-                    ThreadIdType = T::ThreadId,
-                > + 'params,
+            dyn AsyncParent<'params, Message = Message<T::Right, T::Signal>, ThreadId = T::ThreadId>
+                + 'params,
         >,
     ) -> Self::Resolved {
         Node {
@@ -94,9 +88,9 @@ impl<'params, LeftEdge, RightEdge, OutEdge, T, MultiplicityType, UpstreamType>
     Downstream<UpstreamType, MultiplicityType::Data>
     for Select<Node<'params, LeftEdge, RightEdge, OutEdge, T>, MultiplicityType>
 where
-    LeftEdge: Edge,
-    RightEdge: Edge,
-    OutEdge: Edge,
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
     T: Types<'params>,
     MultiplicityType: ResolveParent<
             'params,
@@ -107,7 +101,7 @@ where
     UpstreamType: AsyncParent<
             'params,
             Message = Message<MultiplicityType::Data, T::Signal>,
-            ThreadIdType = T::ThreadId,
+            ThreadId = T::ThreadId,
         >,
 {
     type Out = MultiplicityType::Resolved;

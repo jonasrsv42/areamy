@@ -32,7 +32,7 @@ pub mod try_join;
 pub use budget::{BUDGET, Budget};
 pub use builder::Builder;
 pub use context::Context;
-pub use edge::{Async, Deferred, Direct, Edge, Linktime, Null, Sync};
+pub use edge::{Async, Deferred, Direct, Kind, Linktime, Null, Sync};
 pub use future::line::FutureRoutine;
 pub use graph::{Graph, GraphBuilder, Reserved, Slot};
 pub use phase::Phase;

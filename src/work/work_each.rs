@@ -33,6 +33,7 @@ mod tests {
     use super::*;
     use crate::closed;
     use crate::graph::marker::Connection;
+    use crate::thread::Threaded;
     use alloc::sync::Arc;
     use core::mem;
     use std::sync::Mutex;
@@ -48,8 +49,11 @@ mod tests {
 
     impl Connection for Logged {}
 
-    impl Workable for Logged {
+    impl Threaded for Logged {
         type ThreadId = TestThread;
+    }
+
+    impl Workable for Logged {
         fn work(&mut self) -> Result<(), Error> {
             self.log.lock().unwrap().push(self.id);
             if self.closes {

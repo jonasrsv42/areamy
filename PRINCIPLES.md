@@ -14,6 +14,7 @@ This rules out designs that decouple nodes from ownership: arenas, index or hand
 ## Thread identity is a type
 
 - Every node carries a `ThreadId`, and connections require matching ids.
+- `thread::Threaded` names the thread something lives on; `Workable`, `Pollable` and `AsyncParent` build on it. An owner and what it owns are threaded alike; data edges may cross threads.
 - Blueprints are `Send`. Thread-affine state (`Rc` edges, local wakers, `!Send` routines) is created on the thread it lives on.
 - Work and pull nodes are standalone; their `ThreadId` is inferred from wiring.
 - Poll nodes are minted by their thread (`&mut self`) because they reserve their nodes eagerly. A minted node that is never added fails at build.

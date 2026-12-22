@@ -13,7 +13,7 @@ use crate::node::work::Incoming;
 use crate::node::{bifurcation, routine};
 use crate::poll;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use crate::work::{DynSink, Sink};
 use crate::work::{Workable, work_each};
 use core::any::type_name;
@@ -38,7 +38,7 @@ pub trait BifurcationTrait<'params, In, Left, Right, Signal>:
     >
 
     // We can add things for it to work on, parents nodes.
-    + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params>
+    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params>
 
     // We can retrieve its input edge for others to push into, work or poll.
     + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
@@ -59,7 +59,7 @@ where
         > + Outputs<
             bifurcation::Right,
             Sink = dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
-        > + Add<dyn Workable<ThreadId = <BifurcationType as Workable>::ThreadId> + 'params>
+        > + Add<dyn Workable<ThreadId = BifurcationType::ThreadId> + 'params>
         + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
         + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
 {
@@ -141,6 +141,10 @@ pub struct Bifurcation<'params, T: Types> {
 
 impl<T: Types> Connection for Bifurcation<'_, T> {}
 
+impl<T: Types> Threaded for Bifurcation<'_, T> {
+    type ThreadId = T::ThreadId;
+}
+
 impl<T: Types> Workable for Bifurcation<'_, T> {
     /// At most one message per side per round: each side finishes its suspended push, else
     /// pushes its next routine output or pending signal. Input is taken only once both sides
@@ -184,8 +188,6 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
             }
         }
     }
-
-    type ThreadId = T::ThreadId;
 }
 
 impl<'params, In, Left, Right, SignalType, ThreadIdType, RoutineType>
@@ -449,8 +451,11 @@ pub mod tests {
 
     impl Connection for Counted {}
 
-    impl Workable for Counted {
+    impl Threaded for Counted {
         type ThreadId = DefaultThread;
+    }
+
+    impl Workable for Counted {
         fn work(&mut self) -> Result<(), Error> {
             self.0.fetch_add(1, Ordering::Relaxed);
             Ok(())
@@ -654,8 +659,11 @@ pub mod tests {
         // Create a mock workable that returns Closed error
         struct ClosingWorkable;
         impl Connection for ClosingWorkable {}
-        impl Workable for ClosingWorkable {
+        impl Threaded for ClosingWorkable {
             type ThreadId = DefaultThread;
+        }
+
+        impl Workable for ClosingWorkable {
             fn work(&mut self) -> Result<(), Error> {
                 Err(closed!())
             }

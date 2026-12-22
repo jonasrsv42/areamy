@@ -4,7 +4,7 @@ use crate::graph::marker::Connection;
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::tests::support::{DEADLINE, deadline};
-use crate::thread::{Done, Join, NeverStarted, ThreadBundle, ThreadId};
+use crate::thread::{Done, Join, NeverStarted, ThreadBundle, ThreadId, Threaded};
 use crate::work::{ThreadStream, Workable};
 use crate::{closed, fatal};
 use alloc::sync::Arc;
@@ -31,8 +31,11 @@ struct RecordName<ThreadIdType>(Arc<Mutex<Option<String>>>, PhantomData<ThreadId
 
 impl<ThreadIdType> Connection for RecordName<ThreadIdType> {}
 
-impl<ThreadIdType: ThreadId> Workable for RecordName<ThreadIdType> {
+impl<ThreadIdType: ThreadId> Threaded for RecordName<ThreadIdType> {
     type ThreadId = ThreadIdType;
+}
+
+impl<ThreadIdType: ThreadId> Workable for RecordName<ThreadIdType> {
     fn work(&mut self) -> Result<(), Error> {
         if let Ok(mut name) = self.0.lock() {
             *name = std::thread::current().name().map(Into::into);
@@ -244,8 +247,11 @@ impl Drop for DropFlag {
 
 impl Connection for DropFlag {}
 
-impl Workable for DropFlag {
+impl Threaded for DropFlag {
     type ThreadId = NamedThread;
+}
+
+impl Workable for DropFlag {
     fn work(&mut self) -> Result<(), Error> {
         Err(closed!())
     }

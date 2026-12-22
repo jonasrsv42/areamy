@@ -3,6 +3,7 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Outputs};
 use crate::pull::Pullable;
+use crate::thread::Threaded;
 use crate::work::Sink;
 use crate::work::Workable;
 use core::any::type_name;
@@ -39,13 +40,15 @@ impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
 
 impl<PullableType: Pullable> Connection for Pulled<'_, PullableType> {}
 
+impl<PullableType: Pullable> Threaded for Pulled<'_, PullableType> {
+    type ThreadId = PullableType::ThreadId;
+}
+
 impl<PullableType> Workable for Pulled<'_, PullableType>
 where
     PullableType: Pullable,
     PullableType::Message: Clone,
 {
-    type ThreadId = PullableType::ThreadId;
-
     /// One message per round: finish a suspended push, else pull one and push it. Never pulls
     /// while suspended: a pull runs the whole chain, and its result would have nowhere to go.
     ///

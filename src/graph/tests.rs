@@ -189,6 +189,10 @@ impl Node {
 /// Mark that our node will act as a connection in a graph.
 impl Connection for Node {}
 
+impl Threaded for Node {
+    type ThreadId = DefaultThread;
+}
+
 /// Let's make our Node capable of being part of a `push`, `pull` graph by implementing
 /// `Workable`, `Get`/`Add`/`Outputs` (for `pushes`) and `Downstream` (for `via`).
 impl Workable for Node {
@@ -211,8 +215,6 @@ impl Workable for Node {
 
         Ok(())
     }
-
-    type ThreadId = DefaultThread;
 }
 
 // To enable graph building we must implement factory methods for it

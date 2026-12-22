@@ -84,6 +84,7 @@ where
 mod tests {
     use super::*;
     use crate::Workable;
+    use crate::thread::Threaded;
     use crate::work::Sink;
 
     struct MockNode {
@@ -94,8 +95,11 @@ mod tests {
 
     impl Connection for MockNode {}
 
-    impl Workable for MockNode {
+    impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Workable for MockNode {
         fn work(&mut self) -> Result<(), Error> {
             for pushable in self.pushable.iter_mut() {
                 pushable.push(self.output.clone())?;

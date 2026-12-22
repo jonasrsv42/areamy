@@ -260,6 +260,7 @@ impl<'params, ThreadIdType: ThreadId> Add<dyn Workable<ThreadId = ThreadIdType> 
 mod tests {
     use super::*;
     use crate::closed;
+    use crate::thread::Threaded;
     use crate::thread::fixtures::{ImmediateClose, Panicker, WorkError};
 
     crate::thread_id!(TestThread);
@@ -434,8 +435,11 @@ mod tests {
         counter: Arc<AtomicUsize>,
     }
     impl Connection for DropMarker {}
-    impl Workable for DropMarker {
+    impl Threaded for DropMarker {
         type ThreadId = TestThread;
+    }
+
+    impl Workable for DropMarker {
         fn work(&mut self) -> Result<(), Error> {
             Err(closed!())
         }

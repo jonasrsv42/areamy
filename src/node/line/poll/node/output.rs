@@ -4,6 +4,7 @@ use crate::graph::marker::{Connection, Unary};
 use crate::node::poll::Emit;
 use crate::poll::Context;
 use crate::poll::Pollable;
+use crate::thread::Threaded;
 
 /// Output phase: drains routine output, forwards flush/close signals.
 pub struct Output<T: Types> {
@@ -18,9 +19,11 @@ impl<T: Types> Output<T> {
 
 impl<T: Types> Connection for Output<T> {}
 
-impl<T: Types> Pollable for Output<T> {
+impl<T: Types> Threaded for Output<T> {
     type ThreadId = T::ThreadId;
+}
 
+impl<T: Types> Pollable for Output<T> {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         let mut s = self
             .shared

@@ -14,7 +14,7 @@ use crate::pull::Pullable;
 use crate::signal::Trackable;
 #[cfg(test)]
 use crate::tests::support::{DEADLINE, deadline};
-use crate::thread::DefaultThread;
+use crate::thread::{DefaultThread, Threaded};
 use crate::work::{Sink, Upstream, Workable};
 use crate::{Pushes, Via, Writes};
 use alloc::sync::Arc;
@@ -440,8 +440,11 @@ impl AsyncNode {
 
 impl Connection for AsyncNode {}
 
-impl Pollable for AsyncNode {
+impl Threaded for AsyncNode {
     type ThreadId = DefaultThread;
+}
+
+impl Pollable for AsyncNode {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         match self.input.poll()? {
             Some(Message::Data(d)) => {
@@ -494,8 +497,11 @@ struct ClosingAsyncNode {
 
 impl Connection for ClosingAsyncNode {}
 
-impl Pollable for ClosingAsyncNode {
+impl Threaded for ClosingAsyncNode {
     type ThreadId = DefaultThread;
+}
+
+impl Pollable for ClosingAsyncNode {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         match self.input.poll() {
             Ok(Some(_)) => Ok(core::task::Poll::Pending),

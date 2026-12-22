@@ -4,6 +4,7 @@ use crate::graph::marker::Connection;
 use crate::node::poll::Drive;
 use crate::poll::Context;
 use crate::poll::Pollable;
+use crate::thread::Threaded;
 
 pub struct Work<T: Types> {
     shared: Shared<T>,
@@ -17,9 +18,11 @@ impl<T: Types> Work<T> {
 
 impl<T: Types> Connection for Work<T> {}
 
-impl<T: Types> Pollable for Work<T> {
+impl<T: Types> Threaded for Work<T> {
     type ThreadId = T::ThreadId;
+}
 
+impl<T: Types> Pollable for Work<T> {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         let mut s = self
             .shared

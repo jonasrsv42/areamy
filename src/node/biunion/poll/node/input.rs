@@ -7,6 +7,7 @@ use crate::node::biunion;
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;
 use crate::poll::Pollable;
+use crate::thread::Threaded;
 
 /// A biunion input side: the data and inlet it carries.
 pub trait InputSide<T: Types>: biunion::Side {
@@ -108,9 +109,11 @@ impl<T: Types, S: InputSide<T>> Input<T, S> {
 
 impl<T: Types, S: InputSide<T>> Connection for Input<T, S> {}
 
-impl<T: Types, S: Feeding<T>> Pollable for Input<T, S> {
+impl<T: Types, S: InputSide<T>> Threaded for Input<T, S> {
     type ThreadId = T::ThreadId;
+}
 
+impl<T: Types, S: Feeding<T>> Pollable for Input<T, S> {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         let mut s = self
             .shared

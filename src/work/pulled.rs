@@ -91,6 +91,7 @@ mod tests {
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
     use crate::pull::WriterBuffer;
     use crate::signal::Origin;
+    use crate::thread::Threaded;
     use crate::work::Sink;
     use crate::work::{self, Line, Workable};
     use crate::{DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes};
@@ -109,8 +110,11 @@ mod tests {
 
     impl Connection for Counter {}
 
-    impl Pullable for Counter {
+    impl Threaded for Counter {
         type ThreadId = DefaultThread;
+    }
+
+    impl Pullable for Counter {
         type Message = Message<usize, TestSignal>;
 
         fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
@@ -134,12 +138,15 @@ mod tests {
 
     impl<P> Connection for Tag<P> {}
 
+    impl<P: Threaded> Threaded for Tag<P> {
+        type ThreadId = P::ThreadId;
+    }
+
     impl<P, SignalType> Pullable for Tag<P>
     where
         P: Pullable<Message = Message<usize, SignalType>>,
         SignalType: Origin + Send + Sync,
     {
-        type ThreadId = P::ThreadId;
         type Message = Message<usize, SignalType>;
 
         fn pull(&mut self) -> Result<Message<usize, SignalType>, Error> {

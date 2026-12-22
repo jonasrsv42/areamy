@@ -4,7 +4,7 @@ use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::pull::Pullable;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use alloc::collections::VecDeque;
 
 /// [`Line`] with a [Pullable] connection that avoids dynamic dispatch.
@@ -44,7 +44,7 @@ where
 {
 }
 
-impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Pullable
+impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Threaded
     for Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
@@ -55,6 +55,18 @@ where
     PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
 {
     type ThreadId = ThreadIdType;
+}
+
+impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Pullable
+    for Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+where
+    ThreadIdType: ThreadId,
+    In: Send + Sync,
+    Out: Send + Sync,
+    SignalType: Origin + Send + Sync,
+    LineRoutineType: LineRoutine<In, Out>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+{
     type Message = Message<Out, SignalType>;
 
     /// [Line::pull] yields the next output provided on [Pullable::pull]. It will

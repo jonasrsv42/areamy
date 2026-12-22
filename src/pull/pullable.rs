@@ -5,22 +5,20 @@ use crate::message::Message;
 use crate::node::line::pull::Line;
 use crate::node::line::routine::LineRoutine;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::Threaded;
 
 mod default;
 
 /// [`Pullable`] combines [crate::work::Workable] and [crate::graph::Pushable] in being both a
 /// scheduling and dataflow [Connection]. As with [crate::work::Workable] the [Pullable] connection
-/// has a unique [Pullable::ThreadId] associated with it as well as a [Pullable::Message],
+/// has a unique [Threaded::ThreadId] associated with it as well as a [Pullable::Message],
 /// usually a [Message<DataType, SignalType>], that it will yield upon scheduling.
 ///
 /// A [Pullable] is less flexible but is useful to declare line segments in the graph. It lets
 /// us skip the syncronization parts of [crate::graph::Pushable] connections.
 ///
 /// TL;DR it lets us skip a few mutexes, condvars and moves.
-pub trait Pullable: Send + Connection {
-    /// The thread that is allowed to schedule this node.
-    type ThreadId: ThreadId;
+pub trait Pullable: Send + Connection + Threaded {
     /// The [graph::Message] this [Pullable] yields
     type Message: graph::Message + Send + Sync;
 

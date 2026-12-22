@@ -4,7 +4,7 @@ use crate::message::Message;
 use crate::pull::Pullable;
 use crate::reader;
 use crate::signal::{Origin, Trackable};
-use crate::thread::{DefaultThread, ThreadId};
+use crate::thread::{DefaultThread, ThreadId, Threaded};
 
 pub struct Reader<
     'params,
@@ -47,7 +47,7 @@ where
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> Pullable
+impl<'params, DataType, SignalType, ThreadIdType> Threaded
     for Reader<'params, DataType, SignalType, ThreadIdType>
 where
     DataType: Sync + Send,
@@ -55,6 +55,15 @@ where
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;
+}
+
+impl<'params, DataType, SignalType, ThreadIdType> Pullable
+    for Reader<'params, DataType, SignalType, ThreadIdType>
+where
+    DataType: Sync + Send,
+    SignalType: Origin,
+    ThreadIdType: ThreadId,
+{
     type Message = Message<DataType, SignalType>;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
@@ -69,7 +78,6 @@ where
     SignalType: Origin,
     ThreadIdType: ThreadId,
 {
-    type ThreadId = ThreadIdType;
     type Message = Message<DataType, SignalType>;
 
     fn read(&mut self) -> Result<Self::Message, Error> {

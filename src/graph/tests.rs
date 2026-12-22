@@ -352,7 +352,6 @@ fn via_chain_pushes_into_sink() {
 /// See the node -> line -> nosync -> node for an example. This can be useful for hotpath(s) of
 /// the graph if small messages are passed.
 impl Pullable for Node {
-    type ThreadId = DefaultThread;
     type Message = Message<usize, Trackable<&'static str>>;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {

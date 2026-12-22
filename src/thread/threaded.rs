@@ -10,6 +10,10 @@ use crate::thread::ThreadId;
 ///
 /// An owner and what it owns are threaded alike. What only exchanges data may live on different
 /// threads.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` names no thread",
+    note = "a node names its thread: `impl Threaded for {Self} {{ type ThreadId = ..; }}`"
+)]
 pub trait Threaded {
     /// The thread it lives on.
     type ThreadId: ThreadId;

@@ -229,7 +229,7 @@ impl<'a> BifurcationRoutine<usize, usize, usize> for BorrowingBifurcation<'a> {}
 // ============================================================
 
 /// Sink that holds a non-`'static` borrow. Used by the poll output
-/// sink test to verify `Edge::Output<'params>` and its `Add` impl really
+/// sink test to verify `Kind::Output<'params>` and its `Add` impl really
 /// accept non-`'static` sinks.
 pub(super) struct BorrowingSink<'a> {
     pub(super) _config: &'a usize,

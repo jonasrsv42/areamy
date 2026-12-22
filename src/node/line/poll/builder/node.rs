@@ -38,7 +38,7 @@ use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
 use crate::poll::Sink;
-use crate::poll::edge::{self, Async, Deferred, Direct, Edge, Null, Sync};
+use crate::poll::edge::{self, Async, Deferred, Direct, Kind, Null, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
@@ -51,8 +51,8 @@ use core::marker::PhantomData;
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
 pub struct Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Edge,
-    OutEdgeType: Edge,
+    InEdgeType: Kind,
+    OutEdgeType: Kind,
     T: Types<'params>,
 {
     reservation: InEdgeType::Reservation<T::ThreadId>,
@@ -69,8 +69,8 @@ where
 
 impl<'params, InEdgeType, OutEdgeType, T> Connection for Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Edge,
-    OutEdgeType: Edge,
+    InEdgeType: Kind,
+    OutEdgeType: Kind,
     T: Types<'params>,
 {
 }
@@ -277,7 +277,7 @@ impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
 impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
     for Node<'params, Deferred, OutEdgeType, T>
 where
-    OutEdgeType: Edge,
+    OutEdgeType: Kind,
     T: Types<'params>,
     UpstreamType:
         AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
@@ -302,7 +302,7 @@ where
 impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
     for Node<'params, Async, OutEdgeType, T>
 where
-    OutEdgeType: Edge,
+    OutEdgeType: Kind,
     T: Types<'params>,
     UpstreamType:
         AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadIdType = T::ThreadId>,
@@ -323,7 +323,7 @@ impl<'params, ConnectionType, OutEdgeType, T> Get<ConnectionType>
     for Node<'params, Sync, OutEdgeType, T>
 where
     ConnectionType: Connection + ?Sized,
-    OutEdgeType: Edge,
+    OutEdgeType: Kind,
     T: Types<'params>,
     T::In: Send + core::marker::Sync,
     input::sync::Receiver<T::In, T::Signal>: Get<ConnectionType>,
@@ -341,7 +341,7 @@ impl<'params, InEdgeType, T>
     Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params>
     for Node<'params, InEdgeType, Sync, T>
 where
-    InEdgeType: Edge,
+    InEdgeType: Kind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -358,7 +358,7 @@ where
 
 impl<'params, InEdgeType, T> Outputs for Node<'params, InEdgeType, Sync, T>
 where
-    InEdgeType: Edge,
+    InEdgeType: Kind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {

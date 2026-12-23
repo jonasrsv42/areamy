@@ -102,8 +102,10 @@ macro_rules! deferred {
 fn sync_sync_sync_builds_four_nodes() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations)
-        .input::<Left>()
-        .input::<Right>()
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input()
         .output();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
@@ -112,8 +114,10 @@ fn sync_sync_sync_builds_four_nodes() {
 fn sync_sync_deferred_builds_four_nodes() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations)
-        .input::<Left>()
-        .input::<Right>();
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
@@ -127,7 +131,8 @@ fn async_left_sync_right_sync_output() {
     let node = MockParent
         .via(deferred!(&mut reservations).at::<Left>())
         .unwrap()
-        .input::<Right>()
+        .at::<Right>()
+        .input()
         .output();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
@@ -139,7 +144,7 @@ fn async_left_sync_right_sync_output() {
 #[test]
 fn sync_left_async_right_sync_output() {
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input::<Left>();
+    let node = deferred!(&mut reservations).at::<Left>().input();
     let node = MockParent.via(node.at::<Right>()).unwrap().output();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
@@ -166,8 +171,10 @@ fn async_async_sync_output() {
 fn sync_sync_deferred_as_parent() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations)
-        .input::<Left>()
-        .input::<Right>();
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input();
     assert_eq!(built_as_parent(node, reservations).nodes.len(), 4);
 }
 
@@ -191,7 +198,8 @@ fn right_async_then_left_sync() {
     let node = MockParent
         .via(deferred!(&mut reservations).at::<Right>())
         .unwrap()
-        .input::<Left>()
+        .at::<Left>()
+        .input()
         .output();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
@@ -216,14 +224,15 @@ fn async_left_sync_right_deferred_sink() {
     let node = MockParent
         .via(deferred!(&mut reservations).at::<Left>())
         .unwrap()
-        .input::<Right>();
+        .at::<Right>()
+        .input();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
 #[test]
 fn sync_left_async_right_deferred_sink() {
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input::<Left>();
+    let node = deferred!(&mut reservations).at::<Left>().input();
     let node = MockParent.via(node.at::<Right>()).unwrap();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
@@ -248,14 +257,15 @@ fn async_left_sync_right_as_parent() {
     let node = MockParent
         .via(deferred!(&mut reservations).at::<Left>())
         .unwrap()
-        .input::<Right>();
+        .at::<Right>()
+        .input();
     assert_eq!(built_as_parent(node, reservations).nodes.len(), 4);
 }
 
 #[test]
 fn sync_left_async_right_as_parent() {
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input::<Left>();
+    let node = deferred!(&mut reservations).at::<Left>().input();
     let node = MockParent.via(node.at::<Right>()).unwrap();
     assert_eq!(built_as_parent(node, reservations).nodes.len(), 4);
 }
@@ -269,8 +279,10 @@ fn output_then_sync_inputs() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations)
         .output()
-        .input::<Right>()
-        .input::<Left>();
+        .at::<Right>()
+        .input()
+        .at::<Left>()
+        .input();
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
@@ -302,10 +314,16 @@ fn inputs_build_into_the_slots_reserved_at_mint() {
     let mut reservations = Reservations::new();
     let first = deferred!(&mut reservations);
     let second = deferred!(&mut reservations)
-        .input::<Left>()
-        .input::<Right>();
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input();
     // `first`'s sides resolve after `second` exists: one Async, one Sync.
-    let first = MockParent.via(first.at::<Right>()).unwrap().input::<Left>();
+    let first = MockParent
+        .via(first.at::<Right>())
+        .unwrap()
+        .at::<Left>()
+        .input();
     let mut graph = reservations.local();
     GraphBuilder::build(Box::new(second), &mut graph).unwrap();
     // Left and right reserved first (0, 1); work and output made at build.
@@ -327,8 +345,10 @@ fn delivered_in_one_round(budget: Budget) -> usize {
         _,
         PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options)
-    .input::<Left>()
-    .input::<Right>()
+    .at::<Left>()
+    .input()
+    .at::<Right>()
+    .input()
     .output();
     let downstream = Receiver::new();
     node.pushes(&downstream).unwrap();
@@ -415,8 +435,10 @@ fn a_side_out_of_budget_wakes_its_own_slot() {
         _,
         PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options)
-    .input::<Left>()
-    .input::<Right>()
+    .at::<Left>()
+    .input()
+    .at::<Right>()
+    .input()
     .output();
     let downstream = Receiver::new();
     node.pushes(&downstream).unwrap();

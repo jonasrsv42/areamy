@@ -312,8 +312,10 @@ fn bounded_biunion() -> (
             )
             .bounded(one()),
         )
-        .input::<Left>()
-        .input::<Right>()
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input()
         .output();
     let left_writer = node.at_ref::<Left>().writer().unwrap();
     let right_writer = node.at_ref::<Right>().writer().unwrap();

@@ -226,8 +226,10 @@ mod tests {
                     })
                 },
             ))
-            .input::<biu::Left>()
-            .input::<biu::Right>()
+            .at::<biu::Left>()
+            .input()
+            .at::<biu::Right>()
+            .input()
             .output();
 
         let mut left_input = node.at_ref::<biu::Left>().writer().unwrap();
@@ -296,8 +298,10 @@ mod tests {
                     })
                 },
             ))
-            .input::<biu::Left>()
-            .input::<biu::Right>()
+            .at::<biu::Left>()
+            .input()
+            .at::<biu::Right>()
+            .input()
             .output();
 
         let mut left_input = node.at_ref::<biu::Left>().writer().unwrap();

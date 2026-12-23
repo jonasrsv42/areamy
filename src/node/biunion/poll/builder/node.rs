@@ -3,7 +3,7 @@
 //! Created via [`poll::Thread::biunion`](crate::poll::Thread). Edge kinds
 //! are resolved via typestate transitions, in any order:
 //!
-//! - `.input::<Left>()` / `.input::<Right>()` → Sync input
+//! - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
 //! - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
 //! - `.output()` → resolve output to Sync
 //!
@@ -11,7 +11,6 @@
 //! leaves its slots empty at build.
 
 use super::options::Options;
-use super::traits::ResolveInput;
 use super::types::{PollBiunion, Types};
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
@@ -118,7 +117,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// Create a biunion node with two deferred inputs and deferred output.
     ///
     /// Resolve inputs and output via wiring methods:
-    /// - `.input::<Left>()` / `.input::<Right>()` → Sync input
+    /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
     /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
     /// - `.output()` → Sync output
     pub fn biunion<Left, Right, Out, SignalType, FactoryType>(
@@ -172,24 +171,8 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
 }
 
 // ============================================================
-// .input::<Side>() / .output() — Sync, in any order
+// .output() — Sync
 // ============================================================
-
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Node<'params, LeftEdge, RightEdge, OutEdge, T>
-where
-    LeftEdge: Kind,
-    RightEdge: Kind,
-    OutEdge: Kind,
-    T: Types<'params>,
-{
-    /// Resolve side `S`'s input to [`Sync`]: a sync→poll bridge woken by its reserved node.
-    pub fn input<S>(self) -> <S as ResolveInput<Sync, Self>>::Resolved
-    where
-        S: ResolveInput<Sync, Self>,
-    {
-        S::resolve(self)
-    }
-}
 
 impl<'params, LeftEdge, RightEdge, T> Node<'params, LeftEdge, RightEdge, Deferred, T>
 where

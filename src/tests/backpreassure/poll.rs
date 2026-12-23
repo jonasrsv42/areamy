@@ -67,8 +67,10 @@ fn a_biunion_bounds_each_side_on_its_own() {
         .biunion()
         .bounded::<Left>(NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .input::<Left>()
-        .input::<Right>()
+        .at::<Left>()
+        .input()
+        .at::<Right>()
+        .input()
         .output();
     let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
     let mut right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
@@ -85,8 +87,10 @@ fn a_biunion_bounds_the_right_side_resolved_first() {
         .biunion()
         .bounded::<Right>(NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .input::<Right>()
-        .input::<Left>()
+        .at::<Right>()
+        .input()
+        .at::<Left>()
+        .input()
         .output();
     let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
     let mut right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
@@ -107,7 +111,8 @@ fn a_biunion_bounds_mixed_inputs_in_either_order() {
     let node = parent
         .via(node.at::<Left>())
         .unwrap()
-        .input::<Right>()
+        .at::<Right>()
+        .input()
         .output();
     {
         let mut right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
@@ -124,7 +129,8 @@ fn a_biunion_bounds_mixed_inputs_in_either_order() {
         .biunion()
         .bounded::<Left>(NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .input::<Right>();
+        .at::<Right>()
+        .input();
     let node = parent.via(node.at::<Left>()).unwrap().output();
     {
         let mut right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
@@ -145,7 +151,8 @@ fn a_biunion_bounds_a_right_parent_beside_a_left_bridge() {
         .biunion()
         .bounded::<Right>(NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .input::<Left>();
+        .at::<Left>()
+        .input();
     let node = parent.via(node.at::<Right>()).unwrap().output();
     {
         let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();

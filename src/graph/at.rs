@@ -10,8 +10,8 @@ pub use select_ref::SelectRef;
 
 /// [`At`] names one [Multiplicity] of a node, so connections reach a specific side.
 ///
-/// - [At::at] moves the node: only owning edges take it: [crate::Via::via] and
-///   [crate::Reads::reader].
+/// - [At::at] moves the node, for what takes it: owning edges ([crate::Via::via],
+///   [crate::Reads::reader]) and a builder's `.input()`.
 /// - [At::at_mut] borrows it to add to: the upstream of [crate::Pushes::pushes], the downstream
 ///   of [crate::Schedules::schedules], [crate::Tees::tee].
 /// - [At::at_ref] borrows it to get from: the downstream of [crate::Pushes::pushes],

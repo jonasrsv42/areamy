@@ -236,8 +236,7 @@ where
 // Add<dyn Sink> — Sync output
 // ============================================================
 
-impl<'params, LeftEdge, RightEdge, T>
-    Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params>
+impl<'params, LeftEdge, RightEdge, T> Add<<Self as Outputs>::Sink>
     for Node<'params, LeftEdge, RightEdge, Sync, T>
 where
     LeftEdge: Kind,
@@ -245,12 +244,7 @@ where
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
-    fn add(
-        &mut self,
-        connection: Box<
-            dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params,
-        >,
-    ) -> Result<(), Error> {
+    fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.output.add(connection);
         Ok(())
     }

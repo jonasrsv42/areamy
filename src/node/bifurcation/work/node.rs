@@ -331,28 +331,24 @@ where
     }
 }
 
-impl<'params, T: Types>
-    Add<dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params, bifurcation::Left>
+impl<'params, T: Types> Add<<Self as Outputs<bifurcation::Left>>::Sink, bifurcation::Left>
     for Bifurcation<'params, T>
 {
     fn add(
         &mut self,
-        closeable: Box<dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params>,
+        closeable: Box<<Self as Outputs<bifurcation::Left>>::Sink>,
     ) -> Result<(), Error> {
         self.outputs.left.add(closeable);
         Ok(())
     }
 }
 
-impl<'params, T: Types>
-    Add<
-        dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params,
-        bifurcation::Right,
-    > for Bifurcation<'params, T>
+impl<'params, T: Types> Add<<Self as Outputs<bifurcation::Right>>::Sink, bifurcation::Right>
+    for Bifurcation<'params, T>
 {
     fn add(
         &mut self,
-        closeable: Box<dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params>,
+        closeable: Box<<Self as Outputs<bifurcation::Right>>::Sink>,
     ) -> Result<(), Error> {
         self.outputs.right.add(closeable);
         Ok(())

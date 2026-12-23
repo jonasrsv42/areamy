@@ -262,13 +262,8 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params> for 
 /// Implement the [Add] constructor for output [Sink] edge.
 /// This allows users to add [Sink] edges to this node such that it can push data
 /// into them when scheduled, and close them on shutdown.
-impl<'params, T: Types> Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>
-    for Line<'params, T>
-{
-    fn add(
-        &mut self,
-        closeable: Box<dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params>,
-    ) -> Result<(), Error> {
+impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Line<'params, T> {
+    fn add(&mut self, closeable: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.outputs.add(closeable);
         Ok(())
     }

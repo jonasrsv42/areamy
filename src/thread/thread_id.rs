@@ -2,6 +2,7 @@
 use core::fmt::Debug;
 
 /// [`ThreadId`] is used to mark a graph node with what group of threads are allowed to schedule it.
+/// [Threaded](crate::thread::Threaded) says what the mark guarantees.
 pub trait ThreadId: Send + Sync + 'static {
     /// The thread's name: its OS thread's, and the label in diagnostics. The type's name by
     /// default, without its module path or generic arguments (`Per<Camera>` is `Per`): Linux keeps

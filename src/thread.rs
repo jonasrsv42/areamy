@@ -4,7 +4,7 @@
 //! [`crate::work::ThreadStream`] (work) and [`crate::poll::Thread`] (poll).
 //! - [`ThreadBundle`] / [`ThreadBundleHandle`]: collections of threads of either kind
 //! - [`ThreadId`]: thread identity carried by every node
-//! - [`Threaded`]: something that lives on one thread
+//! - [`Threaded`]: a node threaded into the graph, colored by its [`ThreadId`]
 //!
 //! State transitions are enforced at compile time — you cannot start a
 //! running thread or join an idle thread.

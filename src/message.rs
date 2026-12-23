@@ -1,6 +1,6 @@
 //! [Message] is the core struct that traverses the computation graph and gets its [Message::Data] [crate::typing::Composable::compose]ed by nodes.
 
-use crate::signal::Origin;
+use crate::signal::{Origin, Trackable};
 use core::fmt::Debug;
 
 /// A unit of traffic in the computation graph.
@@ -12,7 +12,7 @@ use core::fmt::Debug;
 /// `SignalType` is usually [crate::signal::Trackable], which keeps signals
 /// safe in graphs with cycles.
 #[derive(Debug, PartialEq)]
-pub enum Message<DataType, SignalType>
+pub enum Message<DataType, SignalType = Trackable<&'static str>>
 where
     SignalType: Origin,
 {
@@ -97,7 +97,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
 
     #[test]
     fn message_datas_from_iter() {

@@ -61,10 +61,7 @@ where
 {
 }
 
-/// A builder that can be owned lives on the thread it was minted by: the
-/// [AsyncParent](crate::poll::AsyncParent) states, and only those. One that can't be owned names
-/// no thread, so wiring it into another thread's node reports that it can't be owned, not a
-/// thread mismatch as well.
+/// Only the states that can be owned name a thread.
 impl<'params, T> Threaded for Node<'params, Sync, Sync, Deferred, T>
 where
     T: Types<'params>,
@@ -74,7 +71,6 @@ where
     type ThreadId = T::ThreadId;
 }
 
-/// See the `Sync`, `Sync` input state above.
 impl<'params, T> Threaded for Node<'params, Async, Sync, Deferred, T>
 where
     T: Types<'params>,
@@ -83,7 +79,6 @@ where
     type ThreadId = T::ThreadId;
 }
 
-/// See the `Sync`, `Sync` input state above.
 impl<'params, T> Threaded for Node<'params, Sync, Async, Deferred, T>
 where
     T: Types<'params>,
@@ -92,7 +87,6 @@ where
     type ThreadId = T::ThreadId;
 }
 
-/// See the `Sync`, `Sync` input state above.
 impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
 }

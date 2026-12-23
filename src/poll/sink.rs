@@ -24,23 +24,9 @@ where
     }
 }
 
-/// Anything that is a poll [`Sink`] boxes as one.
-///
-/// The target's data is named through `T`, so it is matched on its own after the bounds
-/// below have settled the signal: a data mismatch reads `expected usize, found String`, once.
-/// Same shape as the work sink's impl. Here it only changes the wording, which
-/// `scripts/diagnostics-check.sh` does not check.
-impl<'params, T, DataType, SignalType>
-    BoxAs<
-        dyn Sink<Message = Message<<T::Message as graph::Message>::Data, SignalType>>
-            + Send
-            + core::marker::Sync
-            + 'params,
-    > for T
+impl<'params, T> BoxAs<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> for T
 where
-    T: Sink<Message: graph::Message<Data = DataType>> + Send + core::marker::Sync + 'params,
-    T: Sink<Message = Message<DataType, SignalType>>,
-    SignalType: Origin,
+    T: Sink + Send + core::marker::Sync + 'params,
 {
     fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> {
         Box::new(self)

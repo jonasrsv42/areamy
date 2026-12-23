@@ -24,23 +24,9 @@ where
     }
 }
 
-/// Anything that is a work [`Sink`] boxes as one.
-///
-/// The target's data is named through `T`, so it is matched on its own after the bounds
-/// below have settled the signal: a data mismatch reads `expected usize, found String`, once.
-/// The shape only changes the wording of the error; the order of the bounds changes nothing
-/// `scripts/diagnostics-check.sh` sees.
-impl<'params, T, DataType, SignalType>
-    BoxAs<
-        dyn Sink<Message = Message<<T::Message as graph::Message>::Data, SignalType>>
-            + Send
-            + Sync
-            + 'params,
-    > for T
+impl<'params, T> BoxAs<dyn Sink<Message = T::Message> + Send + Sync + 'params> for T
 where
-    T: Sink<Message: graph::Message<Data = DataType>> + Send + Sync + 'params,
-    T: Sink<Message = Message<DataType, SignalType>>,
-    SignalType: Origin,
+    T: Sink + Send + Sync + 'params,
 {
     fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + Sync + 'params> {
         Box::new(self)

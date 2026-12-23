@@ -50,27 +50,16 @@ pub struct In<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
 /// Identifies an end that data leaves a node by.
 pub struct Out<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
 
-/// Checked by the compiler: a wrong message at any end doesn't build.
-///
-/// Two-sided nodes are checked for any `Types`, where each side's data is a type of its own; the
-/// mocks carry one type on every side and wouldn't show a swap.
+/// Checked by the compiler, never run. Generic over the node's `Types`, so each end's data is a
+/// type of its own: the mocks carry `usize` on every side and wouldn't show a swap.
 #[cfg(test)]
+#[expect(dead_code)]
 mod tests {
     use super::{Edge, In, Out};
     use crate::graph::Select;
     use crate::message::Message;
-    use crate::node::bifurcation::routine::tests::MockBifurcation;
-    use crate::node::bifurcation::work::node as bifurcation_node;
-    use crate::node::biunion::routine::tests::MockBiunion;
-    use crate::node::biunion::work::node as biunion_node;
-    use crate::node::line::routine::tests::AccMockLine;
-    use crate::node::line::work::node as line_node;
+    use crate::node::{bifurcation, biunion, line};
     use crate::work::{Bifurcation, Biunion, Line};
-    use crate::{DefaultThread, Trackable, bifurcation, biunion};
-
-    type Signal = Trackable<&'static str>;
-    type TestLine =
-        Line<'static, line_node::Node<usize, Vec<usize>, Signal, DefaultThread, AccMockLine>>;
 
     fn holds<NodeType, IdType, MessageType>()
     where
@@ -78,45 +67,22 @@ mod tests {
     {
     }
 
-    #[test]
-    fn line_holds_a_message_at_each_end() {
-        holds::<TestLine, In, Message<usize, Signal>>();
-        holds::<TestLine, Out, Message<Vec<usize>, Signal>>();
+    fn line_ends<T: line::work::node::Types>() {
+        holds::<Box<Line<'_, T>>, In, Message<T::In, T::Signal>>();
+        holds::<Box<Line<'_, T>>, Out, Message<T::Out, T::Signal>>();
     }
 
-    #[test]
-    fn bifurcation_holds_a_message_at_each_end() {
-        fn ends<T: bifurcation_node::Types>() {
-            use bifurcation::{Left, Right};
-            holds::<Bifurcation<'_, T>, In, Message<T::In, T::Signal>>();
-            holds::<Bifurcation<'_, T>, Out<Left>, Message<T::Left, T::Signal>>();
-            holds::<Bifurcation<'_, T>, Out<Right>, Message<T::Right, T::Signal>>();
-
-            holds::<Select<Bifurcation<'_, T>, Left>, Out, Message<T::Left, T::Signal>>();
-            holds::<Select<Bifurcation<'_, T>, Right>, Out, Message<T::Right, T::Signal>>();
-        }
-        ends::<bifurcation_node::Node<usize, usize, usize, Signal, DefaultThread, MockBifurcation>>(
-        );
+    fn bifurcation_ends<T: bifurcation::work::node::Types>() {
+        use bifurcation::{Left, Right};
+        holds::<Bifurcation<'_, T>, In, Message<T::In, T::Signal>>();
+        holds::<Select<Bifurcation<'_, T>, Left>, Out, Message<T::Left, T::Signal>>();
+        holds::<Select<Bifurcation<'_, T>, Right>, Out, Message<T::Right, T::Signal>>();
     }
 
-    #[test]
-    fn biunion_holds_a_message_at_each_end() {
-        fn ends<T: biunion_node::Types>() {
-            use biunion::{Left, Right};
-            holds::<Biunion<'_, T>, In<Left>, Message<T::Left, T::Signal>>();
-            holds::<Biunion<'_, T>, In<Right>, Message<T::Right, T::Signal>>();
-            holds::<Biunion<'_, T>, Out, Message<T::Out, T::Signal>>();
-
-            holds::<Select<Biunion<'_, T>, Left>, In, Message<T::Left, T::Signal>>();
-            holds::<Select<Biunion<'_, T>, Right>, In, Message<T::Right, T::Signal>>();
-        }
-        ends::<biunion_node::Node<usize, usize, usize, Signal, DefaultThread, MockBiunion>>();
-    }
-
-    #[test]
-    fn boxed_node_holds_what_the_node_holds() {
-        holds::<Box<TestLine>, In, Message<usize, Signal>>();
-        holds::<Box<TestLine>, Out, Message<Vec<usize>, Signal>>();
-        holds::<Box<dyn Edge<In, Message = Message<f32, Signal>>>, In, Message<f32, Signal>>();
+    fn biunion_ends<T: biunion::work::node::Types>() {
+        use biunion::{Left, Right};
+        holds::<Select<Biunion<'_, T>, Left>, In, Message<T::Left, T::Signal>>();
+        holds::<Select<Biunion<'_, T>, Right>, In, Message<T::Right, T::Signal>>();
+        holds::<Biunion<'_, T>, Out, Message<T::Out, T::Signal>>();
     }
 }

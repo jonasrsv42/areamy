@@ -1,4 +1,4 @@
-//! [LineTrait] and default implementation for running [LineRoutine].
+//! [Line], the work node that runs a [LineRoutine].
 use crate::closed;
 use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
@@ -10,58 +10,12 @@ use crate::node::line::routine::LineRoutine;
 use crate::node::line::work::builder::LineBuilder;
 use crate::node::routine::{Flush as _, Next as _, Send as _};
 use crate::node::work::Incoming;
-use crate::poll;
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
 use crate::work::{DynSink, Sink};
 use crate::work::{Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
-
-// The contract of a `Sync` node forming a line.
-/// [`LineTrait`] describes the contract of a line node.
-///
-/// - The node is [Workable]
-/// - We can [Add] a [Workable] to it.
-/// - We can [Add] [Sink] to it, outbound connections to send data.
-/// - We can [Get] a [Sink] or a [poll::Sink] from it. Inbound connection to recieve data.
-///
-/// It forms the basis if a node that recieves one input stream of data and
-/// produces one output stream of data.
-///
-/// Every node with these capabilities is a [LineTrait]; there is nothing to implement. Areamy
-/// provides a default implementation [Line], but users are encouraged to write their own node
-/// whenever [Line] does not suit their needs.
-pub trait LineTrait<'params, In, Out, Signal>:
-    // We can work on the line to produce output.
-    Workable
-    // The message at each end.
-    + Edge<graph::In, Message = Message<In, Signal>>
-    + Edge<graph::Out, Message = Message<Out, Signal>>
-    // Upstreams it schedules.
-    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params>
-    // Edges it pushes into (`pushes` / `via` downstreams).
-    + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
-    // We can retrieve its edge for others to push into, work or poll.
-    + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-    + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-where
-    Signal: Origin,
-{
-}
-
-impl<'params, In, Out, Signal, LineType> LineTrait<'params, In, Out, Signal> for LineType
-where
-    Signal: Origin,
-    LineType: Workable
-        + Edge<graph::In, Message = Message<In, Signal>>
-        + Edge<graph::Out, Message = Message<Out, Signal>>
-        + Add<dyn Workable<ThreadId = LineType::ThreadId> + 'params>
-        + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
-        + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-        + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
-{
-}
 
 /// The types a [Line] is built from. Bounds live here once, so impls take a single `T: Types`.
 pub trait Types {
@@ -93,11 +47,9 @@ where
     type Routine = RoutineType;
 }
 
-/// [`Line`] is a default implementation of [LineTrait]. See [Line::work]
-/// for implementation details on how it works.
+/// A work node with one input and one output. See [Line::work] for how it runs.
 ///
-/// If the implementation is not suitable for a usecase then any node with
-/// the [LineTrait] capabilities can be used as a drop-in replacement for [Line].
+/// Where it doesn't suit, write your own: the wiring verbs take any node with the same impls.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Line<'params, T: Types> {
     /// Worker or `Coroutine` associated with the current node.
@@ -331,14 +283,6 @@ pub mod tests {
         Line::builder()
             .bounded(NonZeroUsize::MIN)
             .build(MockWaitLine::new(1))
-    }
-
-    /// [Line] meets the [LineTrait] contract.
-    #[test]
-    fn line_meets_line_trait() {
-        fn contract<'params, L: LineTrait<'params, usize, usize, TestSignal>>(_: &L) {}
-        let line: TestLine<MockLine> = Line::of(MockLine::new());
-        contract(&line);
     }
 
     #[test]

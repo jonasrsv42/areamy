@@ -1,5 +1,3 @@
-// `up.via(node.at::<Side>())` on every state with that side Deferred
-
 use super::node::{BuilderInput, Node};
 use super::types::Types;
 use crate::error::Error;

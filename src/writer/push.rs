@@ -30,14 +30,12 @@ pub trait Writes<'params> {
     /// Opens a [Writer] into this node's input.
     fn writer<DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
     where
-        DataType: Send + Sync + 'static,
         Self: Get<DynSink<'params, Message<DataType>>, Unary>;
 }
 
 impl<'params, NodeType: Connection> Writes<'params> for NodeType {
     fn writer<DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
     where
-        DataType: Send + Sync + 'static,
         Self: Get<DynSink<'params, Message<DataType>>, Unary>,
     {
         Writer::of(self)

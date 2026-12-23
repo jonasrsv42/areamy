@@ -96,7 +96,7 @@ fn a_parked_node_leaves_its_thread_running() -> Result<(), Error> {
     })
 }
 
-/// Node<Sync, Async> → Node<Async, Sync> via a local `via` edge.
+/// Node<Sync, Deferred> → Node<Async, Sync> via a local `via` edge.
 /// Both async nodes use poll() to process data.
 #[test]
 fn async_chain_with_local_edges() -> Result<(), Error> {

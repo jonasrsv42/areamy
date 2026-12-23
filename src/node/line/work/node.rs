@@ -4,7 +4,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Closeable, Get, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::node::line::work::builder::LineBuilder;
@@ -118,6 +118,14 @@ impl<T: Types> Connection for Line<'_, T> {}
 
 impl<T: Types> Threaded for Line<'_, T> {
     type ThreadId = T::ThreadId;
+}
+
+impl<T: Types> Edge<graph::In> for Line<'_, T> {
+    type Message = Message<T::In, T::Signal>;
+}
+
+impl<T: Types> Edge<graph::Out> for Line<'_, T> {
+    type Message = Message<T::Out, T::Signal>;
 }
 
 impl<T: Types> Workable for Line<'_, T> {

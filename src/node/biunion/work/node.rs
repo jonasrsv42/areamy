@@ -3,7 +3,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::waking;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity};
-use crate::graph::{Add, Closeable, Get, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
 use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::routine::BiunionRoutine;
@@ -151,6 +151,18 @@ impl<T: Types> Connection for Biunion<'_, T> {}
 
 impl<T: Types> Threaded for Biunion<'_, T> {
     type ThreadId = T::ThreadId;
+}
+
+impl<T: Types> Edge<graph::In<biunion::Left>> for Biunion<'_, T> {
+    type Message = Message<T::Left, T::Signal>;
+}
+
+impl<T: Types> Edge<graph::In<biunion::Right>> for Biunion<'_, T> {
+    type Message = Message<T::Right, T::Signal>;
+}
+
+impl<T: Types> Edge<graph::Out> for Biunion<'_, T> {
+    type Message = Message<T::Out, T::Signal>;
 }
 
 impl<T: Types> Workable for Biunion<'_, T> {

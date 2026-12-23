@@ -11,27 +11,32 @@
 
 use super::node::{BuilderInput, Node};
 use super::types::Types;
-use crate::message::Message;
+use crate::graph::marker::Multiplicity;
+use crate::graph::{Edge, In};
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::edge::{Deferred, Kind, Sync};
 use crate::poll::input::sync::{Input, Receiver};
 use crate::poll::traits::Upstream;
-use crate::signal::Origin;
-use crate::thread::ThreadId;
 use core::marker::PhantomData;
 
 /// Resolve one input to Async via a parent node.
-pub trait ResolveParent<'params, Node, SignalType: Origin, ThreadIdType: ThreadId> {
-    type Data;
+pub trait ResolveParent<'params, LeftEdge, RightEdge, OutEdge, T>: Multiplicity + Sized
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+    Node<'params, LeftEdge, RightEdge, OutEdge, T>: Edge<In<Self>>,
+{
     type Resolved;
     fn resolve(
-        node: Node,
+        node: Node<'params, LeftEdge, RightEdge, OutEdge, T>,
         parent: Box<
             dyn Upstream<
                     'params,
-                    Message = Message<Self::Data, SignalType>,
-                    ThreadId = ThreadIdType,
+                    Message = <Node<'params, LeftEdge, RightEdge, OutEdge, T> as Edge<In<Self>>>::Message,
+                    ThreadId = T::ThreadId,
                 > + 'params,
         >,
     ) -> Self::Resolved;

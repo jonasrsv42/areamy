@@ -6,7 +6,7 @@ use super::node::{BuilderInput, Node};
 use super::traits::ResolveParent;
 use super::types::Types;
 use crate::error::Error;
-use crate::graph::{Downstream, Edge, In, Select};
+use crate::graph::{self, Downstream, Edge, In, Select};
 use crate::message::Message;
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Kind};
@@ -15,15 +15,13 @@ use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
-impl<'params, RightEdge, OutEdge, T>
-    ResolveParent<'params, Node<'params, Deferred, RightEdge, OutEdge, T>, T::Signal, T::ThreadId>
+impl<'params, RightEdge, OutEdge, T> ResolveParent<'params, Deferred, RightEdge, OutEdge, T>
     for biunion::Left
 where
     RightEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
 {
-    type Data = T::Left;
     type Resolved = Node<'params, Async, RightEdge, OutEdge, T>;
     fn resolve(
         node: Node<'params, Deferred, RightEdge, OutEdge, T>,
@@ -49,15 +47,13 @@ where
 }
 
 /// `up.via(node.at::<Right>())`: right Deferred → Async, keeping its reserved node.
-impl<'params, LeftEdge, OutEdge, T>
-    ResolveParent<'params, Node<'params, LeftEdge, Deferred, OutEdge, T>, T::Signal, T::ThreadId>
+impl<'params, LeftEdge, OutEdge, T> ResolveParent<'params, LeftEdge, Deferred, OutEdge, T>
     for biunion::Right
 where
     LeftEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
 {
-    type Data = T::Right;
     type Resolved = Node<'params, LeftEdge, Async, OutEdge, T>;
     fn resolve(
         node: Node<'params, LeftEdge, Deferred, OutEdge, T>,
@@ -85,20 +81,15 @@ where
 // --- `up.via(node.at::<Side>())` on every state with that side Deferred ---
 
 impl<'params, LeftEdge, RightEdge, OutEdge, T, MultiplicityType, UpstreamType>
-    Downstream<UpstreamType, MultiplicityType::Data>
+    Downstream<UpstreamType, <<Self as Edge<In>>::Message as graph::Message>::Data>
     for Select<Node<'params, LeftEdge, RightEdge, OutEdge, T>, MultiplicityType>
 where
     LeftEdge: Kind,
     RightEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
-    MultiplicityType: ResolveParent<
-            'params,
-            Node<'params, LeftEdge, RightEdge, OutEdge, T>,
-            T::Signal,
-            T::ThreadId,
-        >,
-    Self: Edge<In, Message = Message<MultiplicityType::Data, T::Signal>>,
+    MultiplicityType: ResolveParent<'params, LeftEdge, RightEdge, OutEdge, T>,
+    Node<'params, LeftEdge, RightEdge, OutEdge, T>: Edge<In<MultiplicityType>>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = MultiplicityType::Resolved;

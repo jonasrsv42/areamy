@@ -3,6 +3,7 @@ use crate::graph::marker::Multiplicity;
 use crate::graph::{Add, Downstream, Edge, Get, In, Select};
 use crate::node::bifurcation::work::node::{Bifurcation, Types as BifurcationTypes};
 use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
+use crate::node::biunion::{Left, Right};
 use crate::node::line::work::node::{Line, Types as LineTypes};
 use crate::work::{Sink, Workable};
 
@@ -10,7 +11,7 @@ mod upstream;
 
 pub use upstream::Upstream;
 
-// Owning work edges ([crate::Via]): one impl per downstream type; the upstream is a whole node
+// Owning work edges ([crate::Via]): one impl per downstream input; the upstream is a whole node
 // or one moved at a side, either way an [Upstream]. A concrete `Self` per impl keeps rustc to one
 // candidate, so a data mismatch reads `expected .., found ..`.
 
@@ -59,20 +60,29 @@ where
     }
 }
 
-impl<'params, T, MultiplicityType, UpstreamType> Downstream<UpstreamType>
-    for Select<Biunion<'params, T>, MultiplicityType>
+impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Left>
 where
     T: BiunionTypes,
-    MultiplicityType: Multiplicity,
-    Biunion<'params, T>: Edge<In<MultiplicityType>>
-        + Add<dyn Workable<ThreadId = T::ThreadId> + 'params, MultiplicityType>
-        + Get<UpstreamSink<'params, <Self as Edge<In>>::Message>, MultiplicityType>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Biunion<'params, T>;
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let mut node = self.into_node();
-        adopt(upstream, &mut node)?;
+        // The side is named: inferred, a wrong `Edge<In<Left>>` would pick the other side.
+        adopt::<_, _, Left>(upstream, &mut node)?;
+        Ok(node)
+    }
+}
+
+impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Right>
+where
+    T: BiunionTypes,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
+{
+    type Out = Biunion<'params, T>;
+    fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
+        let mut node = self.into_node();
+        adopt::<_, _, Right>(upstream, &mut node)?;
         Ok(node)
     }
 }

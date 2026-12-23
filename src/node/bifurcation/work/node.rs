@@ -13,8 +13,7 @@ use crate::node::work::Incoming;
 use crate::node::{bifurcation, routine};
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
-use crate::work::{DynSink, Sink};
-use crate::work::{Workable, work_each};
+use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
@@ -55,8 +54,8 @@ where
 /// Output edges by side. Each side holds its own refused message; a side suspended on `Full`
 /// doesn't stop the other from delivering what the routine already made for it.
 pub type Fanouts<'params, T> = Sides<
-    Fanout<DynSink<'params, <T as Types>::Left, <T as Types>::Signal>>,
-    Fanout<DynSink<'params, <T as Types>::Right, <T as Types>::Signal>>,
+    Fanout<Box<DynSink<'params, Message<<T as Types>::Left, <T as Types>::Signal>>>>,
+    Fanout<Box<DynSink<'params, Message<<T as Types>::Right, <T as Types>::Signal>>>>,
 >;
 
 /// A Flush or Marker per side, held until that side's routine outputs are out.
@@ -184,7 +183,7 @@ where
 /// inferred.
 fn side_round<OutType, Side, SignalType, RoutineType>(
     routine: &mut RoutineType,
-    outputs: &mut Fanout<DynSink<'_, OutType, SignalType>>,
+    outputs: &mut Fanout<Box<DynSink<'_, Message<OutType, SignalType>>>>,
     pending: &mut Option<Message<OutType, SignalType>>,
     _side: Side,
 ) -> Result<bool, Error>
@@ -302,11 +301,11 @@ impl<'params, T: Types> Add<<Self as Outputs<bifurcation::Right>>::Sink, bifurca
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Left> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Right> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params>
@@ -341,7 +340,7 @@ pub mod tests {
     type TestSignal = Trackable<&'static str>;
     type Hold =
         Bifurcation<'static, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>>;
-    type Edge = Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync>;
+    type Edge = Box<DynSink<'static, Message<usize>>>;
 
     fn receiver(bound: Option<NonZeroUsize>) -> Receiver<usize, TestSignal> {
         match bound {
@@ -578,15 +577,15 @@ pub mod tests {
         let left_output = Receiver::<usize, Trackable<&'static str>>::new();
         let right_output = Receiver::<usize, Trackable<&'static str>>::new();
 
-        Add::<
-            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            bifurcation::Left,
-        >::add(&mut bifur, Box::new(left_output.sender()))
+        Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
+            &mut bifur,
+            Box::new(left_output.sender()),
+        )
         .unwrap();
-        Add::<
-            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            bifurcation::Right,
-        >::add(&mut bifur, Box::new(right_output.sender()))
+        Add::<DynSink<'static, Message<usize>>, bifurcation::Right>::add(
+            &mut bifur,
+            Box::new(right_output.sender()),
+        )
         .unwrap();
 
         bifur.input.close().unwrap();
@@ -629,15 +628,15 @@ pub mod tests {
         let left_output = Receiver::<usize, Trackable<&'static str>>::new();
         let right_output = Receiver::<usize, Trackable<&'static str>>::new();
 
-        Add::<
-            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            bifurcation::Left,
-        >::add(&mut bifur, Box::new(left_output.sender()))
+        Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
+            &mut bifur,
+            Box::new(left_output.sender()),
+        )
         .unwrap();
-        Add::<
-            dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            bifurcation::Right,
-        >::add(&mut bifur, Box::new(right_output.sender()))
+        Add::<DynSink<'static, Message<usize>>, bifurcation::Right>::add(
+            &mut bifur,
+            Box::new(right_output.sender()),
+        )
         .unwrap();
 
         let result = bifur.work();

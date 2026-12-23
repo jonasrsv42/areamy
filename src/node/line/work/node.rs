@@ -12,8 +12,7 @@ use crate::node::routine::{Flush as _, Next as _, Send as _};
 use crate::node::work::Incoming;
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
-use crate::work::{DynSink, Sink};
-use crate::work::{Workable, work_each};
+use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
@@ -61,7 +60,7 @@ pub struct Line<'params, T: Types> {
 
     /// Edges that we push output into. A refused message waits here, and nothing new leaves the
     /// routine until it is delivered.
-    pub outputs: Fanout<DynSink<'params, T::Out, T::Signal>>,
+    pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
     /// Input to our current node that upstreams push into.
     pub input: Receiver<T::In, T::Signal>,
@@ -213,8 +212,8 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params> for 
     }
 }
 
-/// Implement the [Add] constructor for output [Sink] edge.
-/// This allows users to add [Sink] edges to this node such that it can push data
+/// Implement the [Add] constructor for output [DynSink] edge.
+/// This allows users to add [DynSink] edges to this node such that it can push data
 /// into them when scheduled, and close them on shutdown.
 impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Line<'params, T> {
     fn add(&mut self, closeable: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
@@ -224,7 +223,7 @@ impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Line<'params, T> {
 }
 
 impl<'params, T: Types> Outputs for Line<'params, T> {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 #[cfg(test)]
@@ -457,8 +456,7 @@ pub mod tests {
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut line: TestLine<MockWaitLine> = Line::of(MockWaitLine::new(1));
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Box::new(side.sender());
+        let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut line, edge).unwrap();
         let mut writer = line.writer().unwrap();
         for value in 0..3 {

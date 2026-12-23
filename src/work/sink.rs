@@ -9,12 +9,10 @@ use crate::signal::Origin;
 pub trait Sink: graph::Sink + Pushable {}
 impl<T: graph::Sink + Pushable> Sink for T {}
 
-/// A boxed work [`Sink`], as nodes hold their outputs.
-pub type DynSink<'params, DataType, SignalType> =
-    Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params>;
+/// The `dyn` [`Sink`] a work edge is boxed as.
+pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
-impl<'params, DataType, SignalType> FollowsData
-    for dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params
+impl<'params, DataType, SignalType> FollowsData for DynSink<'params, Message<DataType, SignalType>>
 where
     DataType: 'params,
     SignalType: Origin + 'params,
@@ -24,11 +22,11 @@ where
     }
 }
 
-impl<'params, T> BoxAs<dyn Sink<Message = T::Message> + Send + Sync + 'params> for T
+impl<'params, T> BoxAs<DynSink<'params, T::Message>> for T
 where
     T: Sink + Send + Sync + 'params,
 {
-    fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + Sync + 'params> {
+    fn box_as(self) -> Box<DynSink<'params, T::Message>> {
         Box::new(self)
     }
 }

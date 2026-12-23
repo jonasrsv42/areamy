@@ -42,7 +42,7 @@ const PUBLISH: u64 = 64;
 /// Fail instead of hanging when an iteration doesn't finish.
 const STALL: Duration = Duration::from_secs(5);
 
-type Writer = work::DynSink<'static, usize, Signal>;
+type Writer = Box<work::DynSink<'static, Message<usize>>>;
 
 /// An input that closes when dropped: dropping a graph's inputs ends it.
 struct Closing(Writer);

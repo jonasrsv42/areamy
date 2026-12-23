@@ -304,6 +304,10 @@ pub mod tests {
         type ThreadId = W::ThreadId;
     }
 
+    impl<IdType, W: Edge<IdType>> Edge<IdType> for Counting<W> {
+        type Message = W::Message;
+    }
+
     impl<W: Workable> Workable for Counting<W> {
         fn work(&mut self) -> Result<(), Error> {
             self.calls.fetch_add(1, Ordering::Relaxed);

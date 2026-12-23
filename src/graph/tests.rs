@@ -5,7 +5,9 @@ use crate::error::Error;
 use crate::fatal;
 use crate::graph::Downstream;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Closeable, Get, Outlet, Outputs, Pushable, TryPush, TryPushable};
+use crate::graph::{
+    Add, Closeable, Edge, Get, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
+};
 use crate::message::Message;
 #[cfg(test)]
 use crate::poll::context::mock::noop_context;
@@ -191,6 +193,10 @@ impl Connection for Node {}
 
 impl Threaded for Node {
     type ThreadId = DefaultThread;
+}
+
+impl Edge<Out> for Node {
+    type Message = Message<usize, Trackable<&'static str>>;
 }
 
 /// Let's make our Node capable of being part of a `push`, `pull` graph by implementing

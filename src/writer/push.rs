@@ -44,8 +44,8 @@ impl<'params, NodeType: Connection> Writes<'params> for NodeType {
     }
 }
 
-/// [`Expects`] pins the data type of an input nothing connects to here: `node.expects::<Frame>()`.
-/// A type annotation only; it connects nothing.
+/// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer] can
+/// feed: `node.expects::<Frame>()`. A type annotation only; it connects nothing.
 ///
 /// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().expects::<Frame>()`.
 pub trait Expects: Edge<In> {
@@ -53,6 +53,7 @@ pub trait Expects: Edge<In> {
     fn expects<DataType>(&self)
     where
         Self::Message: graph::Message<Data = DataType>,
+        Self: Get<DynSink<'static, Self::Message>, Unary>,
     {
     }
 }

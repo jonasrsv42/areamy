@@ -238,7 +238,7 @@ where
     /// consumer: pushes move into the sink, never cloned.
     pub fn sink(
         self,
-        sink: impl Sink<Message = Message<T::Out, T::Signal>> + Send + 'params,
+        sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
     ) -> Node<'params, Sync, Direct, T> {
         Node {
             reservation: (),
@@ -257,7 +257,7 @@ impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
     /// consumer: pushes move into the sink, never cloned.
     pub fn sink(
         self,
-        sink: impl Sink<Message = Message<T::Out, T::Signal>> + Send + 'params,
+        sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
     ) -> Node<'params, Async, Direct, T> {
         Node {
             reservation: self.reservation,
@@ -508,7 +508,7 @@ where
 {
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<Message<T::Out, T::Signal>>,
+        edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let input = self.input.ready(graph);
@@ -522,7 +522,7 @@ where
 impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Deferred, T> {
     fn build(
         self: Box<Self>,
-        output_edge: edge::Sender<Message<T::Out, T::Signal>>,
+        output_edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let input = self

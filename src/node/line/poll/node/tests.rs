@@ -27,7 +27,7 @@ use core::task;
 
 type Signal = Trackable<&'static str>;
 type Inlet = input::sync::Receiver<usize, Signal>;
-type Outlet = edge::sync::Sender<usize, Signal>;
+type Outlet = edge::sync::Sender<Message<usize>>;
 type Node<R> = node::Node<usize, usize, Signal, DefaultThread, R, Inlet, Fanout<Outlet>>;
 
 /// A fan-out over one edge, so these tests run the `Fanout` output; the biunion's run `Single`.
@@ -43,7 +43,7 @@ struct Line<R: LineRoutine<usize, usize>> {
     work: Work<Node<R>>,
     output: Output<Node<R>>,
     upstream: input::sync::Sender<usize, Signal>,
-    downstream: edge::sync::Receiver<usize, Signal>,
+    downstream: edge::sync::Receiver<Message<usize>>,
     /// Whether Output's waker fired.
     output_woken: Rc<Cell<bool>>,
     /// Whether Work's waker fired.
@@ -291,7 +291,7 @@ impl<R: LineRoutine<usize, usize>> Parked<R> {
 }
 
 /// One downstream edge holding at most one message, and a node draining into it.
-fn parked() -> (Parked, edge::sync::Receiver<usize, Signal>) {
+fn parked() -> (Parked, edge::sync::Receiver<Message<usize>>) {
     let downstream = edge::sync::Receiver::bounded(NonZeroUsize::MIN);
     (
         Parked::draining_into(fanout(downstream.sender())),
@@ -303,7 +303,7 @@ fn parked() -> (Parked, edge::sync::Receiver<usize, Signal>) {
 fn ready_to_emit(
     count: usize,
     signal: Option<Message<usize, Signal>>,
-) -> (Parked, edge::sync::Receiver<usize, Signal>) {
+) -> (Parked, edge::sync::Receiver<Message<usize>>) {
     let downstream = edge::sync::Receiver::new();
     let mut node = Parked::draining_into(fanout(downstream.sender()));
     for value in 0..count {
@@ -419,7 +419,7 @@ fn output_parks_on_a_later_edge_and_resumes_there() {
     let mut outputs = fanout(first.sender());
     outputs.add(second.sender());
     let mut node = Parked::draining_into(outputs);
-    let drained = |edge: &edge::sync::Receiver<usize, Signal>| {
+    let drained = |edge: &edge::sync::Receiver<Message<usize>>| {
         core::iter::from_fn(|| edge.poll().unwrap()).collect::<Vec<_>>()
     };
 

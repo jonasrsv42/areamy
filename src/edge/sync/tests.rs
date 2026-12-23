@@ -22,7 +22,7 @@ type TestSignal = Trackable<&'static str>;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-fn bounded(bound: usize) -> Receiver<usize, TestSignal> {
+fn bounded(bound: usize) -> Receiver<Message<usize>> {
     Receiver::bounded(NonZeroUsize::new(bound).unwrap())
 }
 
@@ -104,7 +104,7 @@ fn refused_again_without_pop_is_stuck() {
 
 /// Refused, then `pop` frees a slot that another producer refills: the retry must be `Full`
 /// (something drained), and a further retry `Stuck` (nothing drained since).
-fn pop_between_refusals_gives_full(pop: impl Fn(&Receiver<usize, TestSignal>)) {
+fn pop_between_refusals_gives_full(pop: impl Fn(&Receiver<Message<usize>>)) {
     let rx = bounded(1);
     let mut tx = rx.sender();
     let other = rx.sender();
@@ -301,7 +301,7 @@ fn sender_close_leaves_other_producers_open() {
 #[test]
 fn release_accounting_holds_under_races() {
     for _ in 0..500 {
-        let rx = Receiver::<usize, TestSignal>::new();
+        let rx = Receiver::<Message<usize>>::new();
         let mut a = rx.sender();
         let b = rx.sender();
         let mut c = a.clone();
@@ -327,7 +327,7 @@ fn release_accounting_holds_under_races() {
 #[test]
 fn a_closed_sender_and_its_clones_are_done() {
     let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     let other = rx.sender();
     tx.close().unwrap();
@@ -383,7 +383,7 @@ fn bound_holds_under_concurrent_producers() {
 
 #[test]
 fn unbounded_never_full() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     for value in 0..10_000 {
         assert_eq!(
@@ -396,7 +396,7 @@ fn unbounded_never_full() {
 
 #[test]
 fn unbounded_sender_always_pushes() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     assert_eq!(tx.try_push(Message::Data(5)).unwrap(), TryPush::Pushed);
     assert_eq!(rx.read_all().unwrap(), vec![Message::Data(5)]);
@@ -404,17 +404,17 @@ fn unbounded_sender_always_pushes() {
 
 fn _assert_sender_send_sync() {
     fn require_send_sync<T: Send + Sync>() {}
-    require_send_sync::<Sender<usize, TestSignal>>();
+    require_send_sync::<Sender<Message<usize>>>();
 }
 
 fn _assert_receiver_send() {
     fn require_send<T: Send>() {}
-    require_send::<Receiver<usize, TestSignal>>();
+    require_send::<Receiver<Message<usize>>>();
 }
 
 #[test]
 fn roundtrip() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     tx.push_back(Message::Data(42)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(42));
@@ -422,7 +422,7 @@ fn roundtrip() {
 
 #[test]
 fn dropping_last_sender_closes_receiver() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(tx);
     assert!(matches!(
@@ -434,7 +434,7 @@ fn dropping_last_sender_closes_receiver() {
 #[test]
 fn dropping_last_sender_unblocks_waiting_receiver() {
     let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
 
     let received = Arc::new(AtomicBool::new(false));
@@ -457,7 +457,7 @@ fn dropping_last_sender_unblocks_waiting_receiver() {
 
 #[test]
 fn dropping_receiver_closes_sender() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(rx);
     assert!(matches!(
@@ -468,7 +468,7 @@ fn dropping_receiver_closes_sender() {
 
 #[test]
 fn multi_sender_only_closes_on_last_drop() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let tx2 = tx.clone();
     let tx3 = tx.clone();
@@ -489,7 +489,7 @@ fn multi_sender_only_closes_on_last_drop() {
 
 #[test]
 fn clone_does_not_close_prematurely() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     for _ in 0..10 {
         let cloned = tx.clone();
@@ -501,7 +501,7 @@ fn clone_does_not_close_prematurely() {
 
 #[test]
 fn explicit_close_on_sender() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.close().unwrap();
     assert!(matches!(
@@ -513,7 +513,7 @@ fn explicit_close_on_sender() {
 
 #[test]
 fn explicit_close_on_receiver() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     rx.close().unwrap();
     assert!(matches!(
@@ -525,7 +525,7 @@ fn explicit_close_on_receiver() {
 
 #[test]
 fn buffered_data_readable_after_sender_drop() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     tx.push_back(Message::Data(1)).unwrap();
     tx.push_back(Message::Data(2)).unwrap();
@@ -541,14 +541,14 @@ fn buffered_data_readable_after_sender_drop() {
 
 #[test]
 fn poll_returns_none_when_open_and_empty() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let _tx = rx.sender();
     assert_eq!(rx.poll().unwrap(), None);
 }
 
 #[test]
 fn poll_returns_closed_after_sender_drop_and_drain() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     tx.push_back(Message::Data(1)).unwrap();
     drop(tx);
@@ -559,7 +559,7 @@ fn poll_returns_closed_after_sender_drop_and_drain() {
 
 #[test]
 fn pushable_trait_round_trips() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let mut pushable: Box<dyn Pushable<Message = Message<usize, TestSignal>>> = Box::new(tx);
     pushable.push(Message::Data(11)).unwrap();
@@ -568,7 +568,7 @@ fn pushable_trait_round_trips() {
 
 #[test]
 fn closeable_trait_closes_edge() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let mut closeable: Box<dyn Sink<Message = Message<usize, TestSignal>>> = Box::new(tx);
     closeable.push(Message::Data(1)).unwrap();
@@ -583,7 +583,7 @@ fn closeable_trait_closes_edge() {
 
 #[test]
 fn get_dyn_pushable_returns_working_handle() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let mut handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     handle.push(Message::Data(3)).unwrap();
@@ -608,7 +608,7 @@ fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
 
 #[test]
 fn get_dyn_closeable_returns_working_handle() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     // Original tx still alive — handle is an additional clone.
@@ -620,7 +620,7 @@ fn get_dyn_closeable_returns_working_handle() {
 
 #[test]
 fn dropping_boxed_pushable_decrements_count() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     drop(tx);
@@ -635,7 +635,7 @@ fn dropping_boxed_pushable_decrements_count() {
 #[test]
 fn wait_front_unblocked_by_last_sender_drop() {
     let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
 
     let reached = Arc::new(AtomicBool::new(false));
@@ -659,7 +659,7 @@ fn wait_front_unblocked_by_last_sender_drop() {
 #[test]
 fn read_all_unblocked_by_last_sender_drop() {
     let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
 
     let reached = Arc::new(AtomicBool::new(false));
@@ -682,7 +682,7 @@ fn read_all_unblocked_by_last_sender_drop() {
 
 #[test]
 fn push_back_after_explicit_sender_close_returns_closed() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.close().unwrap();
     assert!(matches!(
@@ -693,7 +693,7 @@ fn push_back_after_explicit_sender_close_returns_closed() {
 
 #[test]
 fn receiver_moved_cross_thread_reads() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
 
     let reader = thread::spawn(move || {
@@ -719,7 +719,7 @@ fn receiver_moved_cross_thread_reads() {
 
 #[test]
 fn receiver_first_then_last_sender_drop_is_safe() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(rx);
     // Edge already marked closed by receiver drop. The sender's
@@ -730,7 +730,7 @@ fn receiver_first_then_last_sender_drop_is_safe() {
 
 #[test]
 fn drop_both_ends_immediately() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(rx);
     drop(tx);
@@ -740,7 +740,7 @@ fn drop_both_ends_immediately() {
 
 #[test]
 fn get_on_receiver_mints_sender() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut pushable: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     pushable.push(Message::Data(9)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(9));
@@ -753,7 +753,7 @@ fn get_on_receiver_mints_sender() {
 
 #[test]
 fn cross_thread_fan_in() {
-    let rx = Receiver::<usize, TestSignal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     let mut handles = Vec::new();
     for i in 0..5 {
@@ -796,8 +796,8 @@ fn bundle(sync: SyncWaker) -> wake::Waker {
 
 /// A bound sender on a full bound-1 edge, refused once.
 fn refused() -> (
-    Receiver<usize, TestSignal>,
-    Sender<usize, TestSignal>,
+    Receiver<Message<usize>>,
+    Sender<Message<usize>>,
     Arc<AtomicUsize>,
 ) {
     let rx = bounded(1);
@@ -887,7 +887,7 @@ fn read_all_with_refused_senders_wakes_every_blocked_producer() {
 
 #[test]
 fn every_pop_path_wakes_the_refused_sender() {
-    let pops: [fn(&Receiver<usize, TestSignal>); 3] = [
+    let pops: [fn(&Receiver<Message<usize>>); 3] = [
         |rx| drop(rx.read_front().unwrap()),
         |rx| drop(rx.poll().unwrap()),
         |rx| drop(rx.read_all().unwrap()),
@@ -1062,7 +1062,7 @@ fn a_poisoned_edge_still_wakes_on_drop() {
 /// still notify the thread: each pop path, so a single pop's `notify_one` is pinned too.
 #[test]
 fn every_pop_path_wakes_blocked_threads_and_refused_senders() {
-    let pops: [fn(&Receiver<usize, TestSignal>); 3] = [
+    let pops: [fn(&Receiver<Message<usize>>); 3] = [
         |rx| drop(rx.read_front().unwrap()),
         |rx| drop(rx.poll().unwrap()),
         |rx| drop(rx.read_all().unwrap()),
@@ -1080,7 +1080,7 @@ fn every_pop_path_wakes_blocked_threads_and_refused_senders() {
 
 /// Records whether the edge's lock was free when it was woken.
 struct Unlocked {
-    shared: Arc<Shared<usize, TestSignal>>,
+    shared: Arc<Shared<Message<usize>>>,
     free: AtomicUsize,
 }
 
@@ -1095,7 +1095,7 @@ impl Wake for Unlocked {
 /// A woken producer retries at once, so every wake (from a pop or a close) must run unlocked.
 #[test]
 fn wakes_run_after_unlocking() {
-    type Path = fn(Receiver<usize, TestSignal>, Sender<usize, TestSignal>);
+    type Path = fn(Receiver<Message<usize>>, Sender<Message<usize>>);
     let paths: [Path; 7] = [
         |rx, _tx| drop(rx.read_front().unwrap()),
         |rx, _tx| drop(rx.poll().unwrap()),
@@ -1141,7 +1141,7 @@ fn park_or_fail(parker: &Parker) {
 
 /// Push `message`, parking on `parker` while refused. Returns how many refusals were `Full`.
 fn push_parked(
-    tx: &mut Sender<usize, TestSignal>,
+    tx: &mut Sender<Message<usize>>,
     parker: &Parker,
     mut message: Message<usize, TestSignal>,
 ) -> usize {
@@ -1316,7 +1316,7 @@ fn racing_pops_never_lose_a_parked_wake() {
 }
 
 /// A `sync::Sender` is a poll sink: a poll node can push into it without blocking.
-fn _assert_sender_is_a_poll_sink(rx: &Receiver<usize, TestSignal>) {
+fn _assert_sender_is_a_poll_sink(rx: &Receiver<Message<usize>>) {
     let _: Box<dyn PollSink<Message = Message<usize, TestSignal>> + Send + Sync> =
         Box::new(rx.sender());
 }

@@ -6,18 +6,16 @@ compile_error!("benches time with `trace` off: its logs fire on every full edge"
 mod common;
 
 use areamy::pull::WriterBuffer;
-use areamy::{DefaultThread, Message, Pullable, Pushable, Trackable, Writes};
+use areamy::{DefaultThread, Message, Pullable, Pushable, Writes};
 use common::{Pass, frame};
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
-
-type Signal = Trackable<&'static str>;
 
 fn three_lines(c: &mut Criterion) {
     let mut group = c.benchmark_group("pull/three_lines");
     group.throughput(Throughput::Elements(1));
 
-    let source = WriterBuffer::<usize, Signal, DefaultThread>::new();
+    let source = WriterBuffer::<Message<usize>, DefaultThread>::new();
     let mut writer = source.writer().unwrap();
     let mut chain = source.then(Pass::new()).then(Pass::new()).then(Pass::new());
     group.bench_function("payload=usize", |b| {
@@ -27,7 +25,7 @@ fn three_lines(c: &mut Criterion) {
         })
     });
 
-    let source = WriterBuffer::<Vec<f32>, Signal, DefaultThread>::new();
+    let source = WriterBuffer::<Message<Vec<f32>>, DefaultThread>::new();
     let mut writer = source.writer().unwrap();
     let mut chain = source.then(Pass::new()).then(Pass::new()).then(Pass::new());
     group.bench_function("payload=frame", |b| {

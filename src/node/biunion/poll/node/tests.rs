@@ -24,7 +24,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 
 type Signal = Trackable<&'static str>;
 type Inlet = input::sync::Receiver<usize, Signal>;
-type Outlet = edge::sync::Sender<usize, Signal>;
+type Outlet = edge::sync::Sender<Message<usize>>;
 /// One output edge: the node takes a [Single], so these tests run its hold and retry.
 type Node<R> =
     node::Node<usize, usize, usize, Signal, DefaultThread, R, Inlet, Inlet, Single<Outlet>>;
@@ -56,7 +56,7 @@ struct Biunion<R: Routine> {
     work: Work<Node<R>>,
     output: Output<Node<R>>,
     upstream: Inputs<input::sync::Sender<usize, Signal>, input::sync::Sender<usize, Signal>>,
-    downstream: edge::sync::Receiver<usize, Signal>,
+    downstream: edge::sync::Receiver<Message<usize>>,
     woken: Woken,
     /// Output woken by its edges.
     output_wakes: Arc<AtomicUsize>,
@@ -77,7 +77,7 @@ impl<R: Routine> Biunion<R> {
     /// Same, draining into `downstream`.
     fn draining_into(
         routine: impl FnOnce(BiunionInputs) -> R,
-        downstream: edge::sync::Receiver<usize, Signal>,
+        downstream: edge::sync::Receiver<Message<usize>>,
     ) -> Self {
         let left = input::sync::Receiver::new(core::task::Waker::noop().clone(), None);
         let right = input::sync::Receiver::new(core::task::Waker::noop().clone(), None);

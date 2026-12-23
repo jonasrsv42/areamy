@@ -294,9 +294,9 @@ mod tests {
         bounds: &[Option<usize>],
     ) -> (
         Fanout<Box<DynSink<'static, Message<D>>>>,
-        Vec<Receiver<D, Signal>>,
+        Vec<Receiver<Message<D>>>,
     ) {
-        let receivers: Vec<Receiver<D, Signal>> = bounds
+        let receivers: Vec<Receiver<Message<D>>> = bounds
             .iter()
             .map(|bound| match bound.and_then(NonZeroUsize::new) {
                 Some(bound) => Receiver::bounded(bound),
@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn close_closes_every_edge_and_returns_the_first_error() {
-        let receiver = Receiver::<usize, Signal>::new();
+        let receiver = Receiver::<Message<usize>>::new();
         let mut fanout: Fanout<Box<DynSink<'static, Message<usize>>>> = Fanout::new();
         fanout.add(Box::new(FailingClose("first")));
         fanout.add(Box::new(FailingClose("second")));
@@ -618,7 +618,7 @@ mod tests {
     fn retry_on_boxed_poll_sinks() {
         type PollSink = Box<dyn poll::Sink<Message = Message<usize, Signal>> + Send + Sync>;
         let receivers = [
-            Receiver::<usize, Signal>::new(),
+            Receiver::<Message<usize>>::new(),
             Receiver::bounded(NonZeroUsize::MIN),
         ];
         // Kept alive: dropping the last sender would close the edge.

@@ -21,7 +21,7 @@ mod tests {
 
     #[test]
     fn closeable_boxed_dyn_can_close() {
-        let rx = Receiver::<usize, Trackable<&'static str>>::new();
+        let rx = Receiver::<Message<usize>>::new();
         let tx = rx.sender();
 
         let mut closeable: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>>> =
@@ -39,9 +39,9 @@ mod tests {
 
     #[test]
     fn closeable_boxed_concrete_can_close() {
-        let rx = Receiver::<usize, Trackable<&'static str>>::new();
+        let rx = Receiver::<Message<usize>>::new();
         let tx = rx.sender();
-        let mut closeable: Box<Sender<usize, Trackable<&'static str>>> = Box::new(tx);
+        let mut closeable: Box<Sender<Message<usize>>> = Box::new(tx);
 
         closeable.push(Message::Data(5)).unwrap();
         close(&mut closeable);

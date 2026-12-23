@@ -41,7 +41,7 @@ fn push(writer: &mut Writer<'_, Message<usize>>, mut message: Msg) {
 }
 
 /// The next message, or `None` once the edge is closed and empty.
-fn read(output: &Receiver<usize, Signal>) -> Option<Msg> {
+fn read(output: &Receiver<Message<usize>>) -> Option<Msg> {
     let deadline = Instant::now() + TIMEOUT;
     loop {
         match output.poll() {
@@ -55,7 +55,7 @@ fn read(output: &Receiver<usize, Signal>) -> Option<Msg> {
     }
 }
 
-fn read_n(output: &Receiver<usize, Signal>, count: usize) -> Vec<Msg> {
+fn read_n(output: &Receiver<Message<usize>>, count: usize) -> Vec<Msg> {
     (0..count)
         .map(|_| read(output).expect("closed before all arrived"))
         .collect()

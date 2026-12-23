@@ -7,9 +7,7 @@ mod common;
 
 use areamy::sync::Receiver;
 use areamy::work::{Biunion, Line, Reader, Writer};
-use areamy::{
-    At, Closeable, Message, Pushable, Pushes, Reads, Streams, Trackable, Via, Writes, biunion,
-};
+use areamy::{At, Closeable, Message, Pushable, Pushes, Reads, Streams, Via, Writes, biunion};
 use common::{Merge, Pass, frame};
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use std::array;
@@ -19,11 +17,9 @@ use std::time::Instant;
 
 areamy::thread_id!(Helper);
 
-type Signal = Trackable<&'static str>;
-
 /// Three pass-through lines chained with `via` on one thread.
 fn three_lines<T: Clone + Send + Sync + 'static>()
--> (Writer<'static, Message<T>>, Reader<'static, T>) {
+-> (Writer<'static, Message<T>>, Reader<'static, Message<T>>) {
     let first = Line::of(Pass::<T>::new());
     let writer = first.writer().unwrap();
     let third = first
@@ -70,7 +66,7 @@ fn fan_out(c: &mut Criterion) {
     for outputs in [1usize, 3] {
         let mut source = Line::of(Pass::<Vec<f32>>::new());
         let mut writer = source.writer().unwrap();
-        let extras: Vec<Receiver<Vec<f32>, Signal>> =
+        let extras: Vec<Receiver<Message<Vec<f32>>>> =
             (1..outputs).map(|_| Receiver::new()).collect();
         for extra in &extras {
             source.pushes(extra).unwrap();

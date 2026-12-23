@@ -4,9 +4,7 @@ use super::sender::Sender;
 use super::shared::{Freed, Inner, Shared, State, close, close_infallible, wake_all};
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{BoxAs, Get, Inlet};
-use crate::message::Message;
-use crate::signal::Origin;
+use crate::graph::{self, BoxAs, Get, Inlet};
 use crate::{closed, fatal};
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -24,15 +22,15 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 ///
 /// ```compile_fail,E0277
 /// fn require_clone<T: Clone>() {}
-/// require_clone::<areamy::edge::sync::Receiver<usize, areamy::Trackable<&'static str>>>();
+/// require_clone::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
 /// ```
 ///
 /// ```compile_fail,E0277
 /// fn require_sync<T: Sync>() {}
-/// require_sync::<areamy::edge::sync::Receiver<usize, areamy::Trackable<&'static str>>>();
+/// require_sync::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
 /// ```
-pub struct Receiver<DataType, SignalType: Origin> {
-    shared: Arc<Shared<DataType, SignalType>>,
+pub struct Receiver<MessageType> {
+    shared: Arc<Shared<MessageType>>,
     /// Empty spare traded with the edge's refused list when a drain takes it, so neither
     /// reallocates. Out of the cell while waking: a re-entrant drain finds it empty.
     scratch: Cell<Vec<Waker>>,
@@ -41,11 +39,8 @@ pub struct Receiver<DataType, SignalType: Origin> {
     _single_consumer: PhantomData<Cell<()>>,
 }
 
-impl<DataType, SignalType> Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+// Every handle comes from these, so bounding the message here is enough.
+impl<MessageType: graph::Message + Send + Sync> Receiver<MessageType> {
     /// Create a receiver with no senders attached. Mint senders via
     /// [`Receiver::sender`]. The edge auto-closes when all minted
     /// senders are dropped.
@@ -87,10 +82,24 @@ where
             _single_consumer: PhantomData,
         }
     }
+}
 
+impl<MessageType: graph::Message + Send + Sync> Default for Receiver<MessageType> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<MessageType> Drop for Receiver<MessageType> {
+    fn drop(&mut self) {
+        close_infallible(&self.shared);
+    }
+}
+
+impl<MessageType> Receiver<MessageType> {
     /// Mint a new [`Sender`] connected to this receiver. Each call
     /// increments the producer refcount.
-    pub fn sender(&self) -> Sender<DataType, SignalType> {
+    pub fn sender(&self) -> Sender<MessageType> {
         self.shared.producer_count.fetch_add(1, Ordering::Relaxed);
         Sender {
             shared: self.shared.clone(),
@@ -99,29 +108,7 @@ where
             released: false,
         }
     }
-}
 
-impl<DataType, SignalType> Default for Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<DataType, SignalType: Origin> Drop for Receiver<DataType, SignalType> {
-    fn drop(&mut self) {
-        close_infallible(&self.shared);
-    }
-}
-
-impl<DataType, SignalType> Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
     /// One-lock readout of what a waiter can do with this edge.
     pub(crate) fn state(&self) -> Result<State, Error> {
         let inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
@@ -136,7 +123,7 @@ where
 
     /// Block until the buffer is non-empty. `Closed` if nothing could
     /// ever wake us.
-    fn wait_nonempty(&self) -> Result<MutexGuard<'_, Inner<DataType, SignalType>>, Error> {
+    fn wait_nonempty(&self) -> Result<MutexGuard<'_, Inner<MessageType>>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
         while inner.buffer.is_empty() {
             if inner.closed || self.shared.producer_count.load(Ordering::Acquire) == 0 {
@@ -151,7 +138,7 @@ where
 
     /// Block until a message is available, then pop it. `Closed` if
     /// nothing could ever wake us: closed and empty, or no producer.
-    pub fn read_front(&self) -> Result<Message<DataType, SignalType>, Error> {
+    pub fn read_front(&self) -> Result<MessageType, Error> {
         let mut inner = self.wait_nonempty()?;
         let Some(msg) = inner.buffer.pop_front() else {
             return fatal!("non-empty queue with no element").into();
@@ -163,7 +150,7 @@ where
     /// Block until at least one message is available, then drain the
     /// whole buffer. `Closed` if nothing could ever wake us: closed and
     /// empty, or no producer.
-    pub fn read_all(&self) -> Result<Vec<Message<DataType, SignalType>>, Error> {
+    pub fn read_all(&self) -> Result<Vec<MessageType>, Error> {
         let mut inner = self.wait_nonempty()?;
         let messages = inner.buffer.drain(..).collect();
         // One drain, one bump: `Stuck` only asks whether anything drained.
@@ -174,7 +161,7 @@ where
     /// Non-blocking pop. `Ok(None)` when open and empty, `Err(Closed)`
     /// when closed and empty. Unlike the blocking reads this ignores
     /// the producer count, so an unconnected edge stays `Ok(None)`.
-    pub fn poll(&self) -> Result<Option<Message<DataType, SignalType>>, Error> {
+    pub fn poll(&self) -> Result<Option<MessageType>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
         match inner.buffer.pop_front() {
             Some(msg) => {
@@ -189,7 +176,7 @@ where
     /// Non-blocking pop that, like the blocking reads, reports `Closed` once the edge is empty
     /// with no producer left: nothing can ever arrive. For consumers that only poll, where an
     /// input nobody writes to must still count as done.
-    pub(crate) fn try_pop(&self) -> Result<Option<Message<DataType, SignalType>>, Error> {
+    pub(crate) fn try_pop(&self) -> Result<Option<MessageType>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
         match inner.buffer.pop_front() {
             Some(msg) => {
@@ -212,7 +199,7 @@ where
     /// only asks, so a slot handed to one could strand. Not wake-one plus wake-all once empty: a
     /// consumer that keeps a backlog never pops it empty. No low watermark either: backpressure
     /// is rare, so a wake per pop beats batching.
-    fn drained(&self, mut inner: MutexGuard<'_, Inner<DataType, SignalType>>, freed: Freed) {
+    fn drained(&self, mut inner: MutexGuard<'_, Inner<MessageType>>, freed: Freed) {
         inner.progress = inner.progress.wrapping_add(1);
         // Read under the lock: producers count themselves in under the same lock before waiting,
         // so a parked producer is never missed.
@@ -232,7 +219,7 @@ where
     #[inline(never)]
     fn drained_refused(
         &self,
-        mut inner: MutexGuard<'_, Inner<DataType, SignalType>>,
+        mut inner: MutexGuard<'_, Inner<MessageType>>,
         producers_waiting: bool,
         freed: Freed,
     ) {
@@ -280,29 +267,18 @@ where
     }
 }
 
-impl<DataType, SignalType> Connection for Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-}
+impl<MessageType> Connection for Receiver<MessageType> {}
 
-impl<DataType, SignalType> Inlet for Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
+    type Message = MessageType;
 }
 
 // Receiver acts as a connection point in the graph: `Get::get(&receiver)`
 // mints a fresh Sender so upstream nodes can push into it.
-impl<ConnectionType, DataType, SignalType> Get<ConnectionType> for Receiver<DataType, SignalType>
+impl<ConnectionType, MessageType> Get<ConnectionType> for Receiver<MessageType>
 where
     ConnectionType: Connection + ?Sized,
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    Sender<DataType, SignalType>: BoxAs<ConnectionType>,
+    Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Ok(self.sender().box_as())
@@ -310,11 +286,7 @@ where
 }
 
 #[cfg(test)]
-impl<DataType, SignalType> Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Receiver<MessageType> {
     /// Producers currently parked on a full edge; lets tests wait for a real block.
     pub(crate) fn producers_waiting(&self) -> usize {
         self.shared

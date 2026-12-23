@@ -12,7 +12,7 @@ use crate::thread::Join;
 use crate::work;
 use crate::{
     At, BifurcationRoutine, Flush, LineIo, LineRoutine, Next, Pushes, Reads, Streams, ThreadBundle,
-    Trackable, Writes, bifurcation, fatal,
+    Writes, bifurcation, fatal,
 };
 use crate::{Closeable, Message, Pushable};
 use alloc::collections::VecDeque;
@@ -223,8 +223,8 @@ fn fan_out_bifurcation_into_two_consumer_threads() {
         .pushes(&consumer_b)
         .unwrap();
 
-    let output_a: Receiver<usize, Trackable<&'static str>> = Receiver::new();
-    let output_b: Receiver<usize, Trackable<&'static str>> = Receiver::new();
+    let output_a: Receiver<Message<usize>> = Receiver::new();
+    let output_b: Receiver<Message<usize>> = Receiver::new();
     consumer_a.pushes(&output_a).unwrap();
     consumer_b.pushes(&output_b).unwrap();
 
@@ -246,7 +246,7 @@ fn fan_out_bifurcation_into_two_consumer_threads() {
         }
         writer.close().unwrap();
 
-        let drain = |rx: Receiver<usize, Trackable<&'static str>>| -> Vec<usize> {
+        let drain = |rx: Receiver<Message<usize>>| -> Vec<usize> {
             let mut got = Vec::new();
             loop {
                 match rx.read_front() {

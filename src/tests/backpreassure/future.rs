@@ -4,7 +4,7 @@
 //!
 //! Every read and write polls with a deadline, so a lost wake fails instead of hanging.
 
-use super::{Msg, Signal, data, one, push, read_n, settled, stopped};
+use super::{Msg, data, one, push, read_n, settled, stopped};
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
@@ -53,7 +53,7 @@ fn bounded_line<F>(
 ) -> (
     poll::Thread<'static, FutureThread>,
     Writer<'static, Message<usize>>,
-    Receiver<usize, Signal>,
+    Receiver<Message<usize>>,
 )
 where
     F: FnMut(
@@ -275,7 +275,7 @@ fn bounded_biunion() -> (
     poll::Thread<'static, FutureThread>,
     Writer<'static, Message<usize>>,
     Writer<'static, Message<usize>>,
-    Receiver<usize, Signal>,
+    Receiver<Message<usize>>,
 ) {
     let mut thread = poll::Thread::<FutureThread>::new();
     let mut node = thread

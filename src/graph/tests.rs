@@ -147,7 +147,7 @@ impl Routine {
 ///
 pub struct Node {
     /// Incoming data connection(s), `Pushable`(s).
-    pub input: Receiver<usize, Trackable<&'static str>>,
+    pub input: Receiver<Message<usize>>,
     /// The underlying routine of the node.
     pub routine: Routine,
 
@@ -425,7 +425,7 @@ fn pull_chain() {
 /// A simple async node that processes input via `Pollable`.
 /// It polls its input edge non-blockingly and processes data.
 struct AsyncNode {
-    input: Receiver<usize, Trackable<&'static str>>,
+    input: Receiver<Message<usize>>,
     routine: Routine,
     outputs: Vec<usize>,
 }
@@ -494,7 +494,7 @@ fn pollable_processes_available_input() {
 
 /// A `Pollable` node that returns `Ready` when closed.
 struct ClosingAsyncNode {
-    input: Receiver<usize, Trackable<&'static str>>,
+    input: Receiver<Message<usize>>,
 }
 
 impl Connection for ClosingAsyncNode {}

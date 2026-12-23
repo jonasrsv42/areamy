@@ -125,7 +125,7 @@ pub struct PushFromSharedSide;
 
 /// `at_ref` only gets from a node: it can't take a tee.
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
 /// # use areamy::work::{Bifurcation, Line};
 /// # use areamy::{At, Tees, Via, Writes, bifurcation};

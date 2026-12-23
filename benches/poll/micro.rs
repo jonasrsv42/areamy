@@ -9,15 +9,13 @@ use areamy::graph::Get;
 use areamy::poll::future::line::FutureRoutine;
 use areamy::poll::future::{Input, input, output};
 use areamy::sync::Receiver;
-use areamy::{Closeable, Message, Pushable, Pushes, Trackable, poll, work};
+use areamy::{Closeable, Message, Pushable, Pushes, poll, work};
 use criterion::{Criterion, Throughput};
 use std::hint::black_box;
 use std::thread;
 use std::time::Instant;
 
 areamy::thread_id!(IoThread);
-
-type Signal = Trackable<&'static str>;
 
 pub fn future_line(c: &mut Criterion) {
     let mut group = c.benchmark_group("poll/micro/future_line");
@@ -36,7 +34,7 @@ pub fn future_line(c: &mut Criterion) {
     );
     let mut node = io_thread.line(routine).input().output();
     let mut writer: Box<work::DynSink<'static, Message<usize>>> = Get::get(&node).unwrap();
-    let output = Receiver::<usize, Signal>::new();
+    let output = Receiver::<Message<usize>>::new();
     node.pushes(&output).unwrap();
     io_thread.add(node);
 

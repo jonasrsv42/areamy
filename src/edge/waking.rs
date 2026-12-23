@@ -24,7 +24,7 @@ impl Drop for WakeOnDrop {
 /// Producer handle. `Send + Sync`. Wakes the consumer after each landed message, on close and
 /// on drop.
 pub struct Sender<DataType, SignalType: Origin> {
-    inner: sync::Sender<DataType, SignalType>,
+    inner: sync::Sender<Message<DataType, SignalType>>,
     waker: WakeOnDrop,
 }
 
@@ -40,7 +40,7 @@ pub struct Sender<DataType, SignalType: Origin> {
 /// require_sync::<areamy::edge::waking::Receiver<usize, areamy::Trackable<&'static str>>>();
 /// ```
 pub struct Receiver<DataType, SignalType: Origin> {
-    inner: sync::Receiver<DataType, SignalType>,
+    inner: sync::Receiver<Message<DataType, SignalType>>,
     /// The consumer's waker, cloned into every sender.
     waker: Waker,
 }

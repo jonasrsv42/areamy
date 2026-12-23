@@ -347,7 +347,7 @@ where
 }
 
 /// Read a raw edge until Closed, collecting what came out.
-pub fn drain_edge(receiver: Receiver<usize, Signal>) -> Result<Vec<Msg>, Error> {
+pub fn drain_edge(receiver: Receiver<Message<usize>>) -> Result<Vec<Msg>, Error> {
     join_within(thread::spawn(move || collect(|| receiver.read_front())))
 }
 

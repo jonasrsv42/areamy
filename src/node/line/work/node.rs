@@ -49,7 +49,8 @@ where
 
 /// A work node with one input and one output. See [Line::work] for how it runs.
 ///
-/// Where it doesn't suit, write your own: the wiring verbs take any node with the same impls.
+/// Where it doesn't suit, write your own: the wiring verbs take any node with the impls they
+/// need. Start from [Downstream](crate::graph::Downstream), which lets it own upstreams.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Line<'params, T: Types> {
     /// Worker or `Coroutine` associated with the current node.

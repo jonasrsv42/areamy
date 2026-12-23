@@ -1,13 +1,9 @@
-// ============================================================
-// Resolve — `up.via(node.at::<Side>())` dispatches via `ResolveParent`
-// ============================================================
+// `up.via(node.at::<Side>())` on every state with that side Deferred
 
 use super::node::{BuilderInput, Node};
-use super::traits::ResolveParent;
 use super::types::Types;
 use crate::error::Error;
-use crate::graph::{self, Downstream, Edge, In, Select};
-use crate::message::Message;
+use crate::graph::{Downstream, Edge, In, Select};
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Kind};
 use crate::poll::input;
@@ -15,89 +11,59 @@ use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
-impl<'params, RightEdge, OutEdge, T> ResolveParent<'params, Deferred, RightEdge, OutEdge, T>
-    for biunion::Left
+impl<'params, RightEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType, T::Left>
+    for Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
 where
     RightEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
-    type Resolved = Node<'params, Async, RightEdge, OutEdge, T>;
-    fn resolve(
-        node: Node<'params, Deferred, RightEdge, OutEdge, T>,
-        parent: Box<
-            dyn Upstream<'params, Message = Message<T::Left, T::Signal>, ThreadId = T::ThreadId>
-                + 'params,
-        >,
-    ) -> Self::Resolved {
-        Node {
+    type Out = Node<'params, Async, RightEdge, OutEdge, T>;
+
+    fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
+        let node = self.into_node();
+        Ok(Node {
             reservation: node.reservation,
             factory: node.factory,
             options: node.options,
             input: BuilderInput {
                 left: input::r#async::Input {
-                    parents: vec![parent],
+                    parents: vec![Box::new(upstream)],
                 },
                 right: node.input.right,
             },
             output: node.output,
             _phantom: PhantomData,
-        }
+        })
     }
 }
 
 /// `up.via(node.at::<Right>())`: right Deferred → Async, keeping its reserved node.
-impl<'params, LeftEdge, OutEdge, T> ResolveParent<'params, LeftEdge, Deferred, OutEdge, T>
-    for biunion::Right
+impl<'params, LeftEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType, T::Right>
+    for Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
 where
     LeftEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
-    type Resolved = Node<'params, LeftEdge, Async, OutEdge, T>;
-    fn resolve(
-        node: Node<'params, LeftEdge, Deferred, OutEdge, T>,
-        parent: Box<
-            dyn Upstream<'params, Message = Message<T::Right, T::Signal>, ThreadId = T::ThreadId>
-                + 'params,
-        >,
-    ) -> Self::Resolved {
-        Node {
+    type Out = Node<'params, LeftEdge, Async, OutEdge, T>;
+
+    fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
+        let node = self.into_node();
+        Ok(Node {
             reservation: node.reservation,
             factory: node.factory,
             options: node.options,
             input: BuilderInput {
                 left: node.input.left,
                 right: input::r#async::Input {
-                    parents: vec![parent],
+                    parents: vec![Box::new(upstream)],
                 },
             },
             output: node.output,
             _phantom: PhantomData,
-        }
-    }
-}
-
-// --- `up.via(node.at::<Side>())` on every state with that side Deferred ---
-
-impl<'params, LeftEdge, RightEdge, OutEdge, T, MultiplicityType, UpstreamType>
-    Downstream<UpstreamType, <<Self as Edge<In>>::Message as graph::Message>::Data>
-    for Select<Node<'params, LeftEdge, RightEdge, OutEdge, T>, MultiplicityType>
-where
-    LeftEdge: Kind,
-    RightEdge: Kind,
-    OutEdge: Kind,
-    T: Types<'params>,
-    MultiplicityType: ResolveParent<'params, LeftEdge, RightEdge, OutEdge, T>,
-    Node<'params, LeftEdge, RightEdge, OutEdge, T>: Edge<In<MultiplicityType>>,
-    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
-{
-    type Out = MultiplicityType::Resolved;
-
-    fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
-        Ok(MultiplicityType::resolve(
-            self.into_node(),
-            Box::new(upstream),
-        ))
+        })
     }
 }

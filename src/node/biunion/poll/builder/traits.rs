@@ -1,8 +1,5 @@
 //! Dispatch traits for biunion builder methods.
 //!
-//! [`ResolveParent`] dispatches `up.via(node.at::<Side>())` to resolve
-//! left or right input to Async based on the side marker.
-//!
 //! [`ResolveInput`] dispatches `.input::<Side>()` to resolve
 //! left or right input to Sync based on the side marker.
 //!
@@ -11,36 +8,11 @@
 
 use super::node::{BuilderInput, Node};
 use super::types::Types;
-use crate::graph::marker::Multiplicity;
-use crate::graph::{Edge, In};
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::edge::{Deferred, Kind, Sync};
 use crate::poll::input::sync::{Input, Receiver};
-use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
-
-/// Resolve one input to Async via a parent node.
-pub trait ResolveParent<'params, LeftEdge, RightEdge, OutEdge, T>: Multiplicity + Sized
-where
-    LeftEdge: Kind,
-    RightEdge: Kind,
-    OutEdge: Kind,
-    T: Types<'params>,
-    Node<'params, LeftEdge, RightEdge, OutEdge, T>: Edge<In<Self>>,
-{
-    type Resolved;
-    fn resolve(
-        node: Node<'params, LeftEdge, RightEdge, OutEdge, T>,
-        parent: Box<
-            dyn Upstream<
-                    'params,
-                    Message = <Node<'params, LeftEdge, RightEdge, OutEdge, T> as Edge<In<Self>>>::Message,
-                    ThreadId = T::ThreadId,
-                > + 'params,
-        >,
-    ) -> Self::Resolved;
-}
 
 /// Resolve one input to Sync via `.input::<Side>()`.
 pub trait ResolveInput<Edge, Node> {

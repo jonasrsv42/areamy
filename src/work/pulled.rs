@@ -1,7 +1,7 @@
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Outputs};
+use crate::graph::{Add, Edge, Out, Outputs};
 use crate::pull::Pullable;
 use crate::thread::Threaded;
 use crate::work::Sink;
@@ -42,6 +42,10 @@ impl<PullableType: Pullable> Connection for Pulled<'_, PullableType> {}
 
 impl<PullableType: Pullable> Threaded for Pulled<'_, PullableType> {
     type ThreadId = PullableType::ThreadId;
+}
+
+impl<PullableType: Pullable> Edge<Out> for Pulled<'_, PullableType> {
+    type Message = PullableType::Message;
 }
 
 impl<PullableType> Workable for Pulled<'_, PullableType>

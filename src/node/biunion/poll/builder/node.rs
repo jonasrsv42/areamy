@@ -15,7 +15,7 @@ use super::traits::{ResolveInput, ResolveOutput};
 use super::types::{PollBiunion, Types};
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Get, Outputs};
+use crate::graph::{self, Add, Edge, Get, Outputs};
 use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
@@ -74,6 +74,39 @@ impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Sync, Deferre
 }
 impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
+}
+
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::In<biunion::Left>>
+    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Left, T::Signal>;
+}
+
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::In<biunion::Right>>
+    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Right, T::Signal>;
+}
+
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::Out>
+    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Out, T::Signal>;
 }
 
 // ============================================================

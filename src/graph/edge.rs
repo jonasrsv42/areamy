@@ -59,7 +59,9 @@ mod tests {
     use crate::graph::Select;
     use crate::message::Message;
     use crate::node::{bifurcation, biunion, line};
-    use crate::work::{Bifurcation, Biunion, Line};
+    use crate::poll::edge::Kind;
+    use crate::pull::Pullable;
+    use crate::work::{Bifurcation, Biunion, Line, Pulled};
 
     fn holds<NodeType, IdType, MessageType>()
     where
@@ -84,5 +86,29 @@ mod tests {
         holds::<Select<Biunion<'_, T>, Left>, In, Message<T::Left, T::Signal>>();
         holds::<Select<Biunion<'_, T>, Right>, In, Message<T::Right, T::Signal>>();
         holds::<Biunion<'_, T>, Out, Message<T::Out, T::Signal>>();
+    }
+
+    fn poll_line_ends<'params, I: Kind, O: Kind, T>()
+    where
+        T: line::poll::builder::types::Types<'params>,
+    {
+        use line::poll::builder::node::Node;
+        holds::<Node<'params, I, O, T>, In, Message<T::In, T::Signal>>();
+        holds::<Node<'params, I, O, T>, Out, Message<T::Out, T::Signal>>();
+    }
+
+    fn poll_biunion_ends<'params, L: Kind, R: Kind, O: Kind, T>()
+    where
+        T: biunion::poll::builder::types::Types<'params>,
+    {
+        use biunion::poll::builder::node::Node;
+        use biunion::{Left, Right};
+        holds::<Select<Node<'params, L, R, O, T>, Left>, In, Message<T::Left, T::Signal>>();
+        holds::<Select<Node<'params, L, R, O, T>, Right>, In, Message<T::Right, T::Signal>>();
+        holds::<Node<'params, L, R, O, T>, Out, Message<T::Out, T::Signal>>();
+    }
+
+    fn pulled_end<PullableType: Pullable>() {
+        holds::<Pulled<'_, PullableType>, Out, PullableType::Message>();
     }
 }

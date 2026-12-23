@@ -33,7 +33,7 @@ use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Downstream, Get, Outputs, Receivable};
+use crate::graph::{Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
@@ -81,6 +81,24 @@ impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Deferred, T> {
 }
 impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
+}
+
+impl<'params, InEdgeType, OutEdgeType, T> Edge<In> for Node<'params, InEdgeType, OutEdgeType, T>
+where
+    InEdgeType: Kind,
+    OutEdgeType: Kind,
+    T: Types<'params>,
+{
+    type Message = Message<T::In, T::Signal>;
+}
+
+impl<'params, InEdgeType, OutEdgeType, T> Edge<Out> for Node<'params, InEdgeType, OutEdgeType, T>
+where
+    InEdgeType: Kind,
+    OutEdgeType: Kind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Out, T::Signal>;
 }
 
 // ============================================================

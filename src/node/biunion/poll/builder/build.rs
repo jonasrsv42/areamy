@@ -118,8 +118,6 @@ where
     T::Left: Send + core::marker::Sync,
     T::Right: Send + core::marker::Sync,
 {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Message<T::Out, T::Signal>>,
@@ -188,8 +186,6 @@ where
     T: Types<'params>,
     T::Right: Send + core::marker::Sync,
 {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Message<T::Out, T::Signal>>,
@@ -261,8 +257,6 @@ where
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
 {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Message<T::Out, T::Signal>>,
@@ -333,8 +327,6 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 
 /// Async, Async → Deferred output (consumed as parent)
 impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Async, Deferred, T> {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Message<T::Out, T::Signal>>,

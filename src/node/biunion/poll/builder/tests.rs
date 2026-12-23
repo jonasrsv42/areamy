@@ -6,7 +6,7 @@ use super::types::PollBiunion;
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Get, TryPushable};
+use crate::graph::{Edge, Get, Out, TryPushable};
 use crate::message::Message;
 use crate::node::biunion::poll::routine::tests::MockBiunion;
 use crate::poll::Budget;
@@ -70,9 +70,11 @@ impl Threaded for MockParent {
     type ThreadId = TestThread;
 }
 
-impl Upstream<'static> for MockParent {
+impl Edge<Out> for MockParent {
     type Message = Message<usize, Trackable<&'static str>>;
+}
 
+impl Upstream<'static> for MockParent {
     fn build(
         self: Box<Self>,
         _edge: edge::Sender<Message<usize, Trackable<&'static str>>>,
@@ -348,9 +350,11 @@ impl Threaded for PushingParent {
     type ThreadId = TestThread;
 }
 
-impl Upstream<'static> for PushingParent {
+impl Edge<Out> for PushingParent {
     type Message = Message<usize, Trackable<&'static str>>;
+}
 
+impl Upstream<'static> for PushingParent {
     fn build(
         self: Box<Self>,
         mut edge: edge::Sender<Message<usize, Trackable<&'static str>>>,

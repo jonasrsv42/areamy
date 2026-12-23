@@ -1,4 +1,5 @@
 use crate::error::Error;
+use crate::graph::{Edge, Message, Out};
 
 mod downstream;
 
@@ -11,17 +12,19 @@ pub use downstream::Downstream;
 /// optional annotation: `up.via::<Frame>(down)?`.
 ///
 /// Scheduling can't cycle: `up` is moved. Signals pass as-is, which is safe for the same reason.
-pub trait Via<DownstreamType>: Sized {
+pub trait Via<DownstreamType>: Edge<Out> + Sized {
     /// Moves this node into `downstream`, which schedules it and takes its output.
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType>;
+        Self::Message: Message<Data = DataType>,
+        DownstreamType: Downstream<Self>;
 }
 
-impl<UpstreamType, DownstreamType> Via<DownstreamType> for UpstreamType {
+impl<UpstreamType: Edge<Out>, DownstreamType> Via<DownstreamType> for UpstreamType {
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType>,
+        Self::Message: Message<Data = DataType>,
+        DownstreamType: Downstream<Self>,
     {
         downstream.own(self)
     }

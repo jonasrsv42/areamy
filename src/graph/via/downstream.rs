@@ -8,10 +8,10 @@ use crate::error::Error;
 /// node's input, and own it:
 ///
 /// ```ignore
-/// impl<Up> Downstream<Up, Frame> for MyNode
+/// impl<Up> Downstream<Up> for MyNode
 /// where
-///     // MyNode: Get<sink> + Add<Workable>
-///     Up: Upstream<'static, Frame, Signal, ThreadId = Thread>,
+///     // MyNode: Edge<In> + Get<sink> + Add<Workable>
+///     Up: Upstream<'static, Message = <Self as Edge<In>>::Message, ThreadId = Thread>,
 /// {
 ///     type Out = Self;
 ///     fn own(mut self, upstream: Up) -> Result<Self, Error> {
@@ -22,12 +22,10 @@ use crate::error::Error;
 /// }
 /// ```
 ///
-/// The signal and thread come from the node's own types: for one data type, a node takes one
-/// upstream signal, one thread and one runtime.
+/// The message and thread come from the node's own types: an end takes upstreams of one message,
+/// one thread and one runtime.
 ///
 /// Poll builders take an [crate::poll::Upstream] instead.
-///
-/// `DataType` is a trait parameter so the caller may state it.
 #[diagnostic::on_unimplemented(
     message = "`{UpstreamType}` cannot be an owning upstream of `{Self}`",
     label = "no owning edge from `{UpstreamType}` into this",
@@ -35,7 +33,7 @@ use crate::error::Error;
     note = "an owning edge moves its ends: `at` moves a side, `at_mut` / `at_ref` only borrow",
     note = "a work node cannot own a poll builder and a poll node cannot own a work node: bridge with a Sync input (`.input()` + `pushes`)"
 )]
-pub trait Downstream<UpstreamType, DataType> {
+pub trait Downstream<UpstreamType> {
     /// What `via` returns: this node, or the resolved builder.
     type Out;
     /// Owns `upstream`: `down.own(up)` is `up.via(down)`.
@@ -43,10 +41,9 @@ pub trait Downstream<UpstreamType, DataType> {
 }
 
 /// A boxed downstream takes its upstream like the node inside, and stays boxed.
-impl<UpstreamType, DataType, DownstreamType> Downstream<UpstreamType, DataType>
-    for Box<DownstreamType>
+impl<UpstreamType, DownstreamType> Downstream<UpstreamType> for Box<DownstreamType>
 where
-    DownstreamType: Downstream<UpstreamType, DataType>,
+    DownstreamType: Downstream<UpstreamType>,
 {
     type Out = Box<DownstreamType::Out>;
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {

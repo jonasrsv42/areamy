@@ -62,7 +62,7 @@ pub struct SideOwnedTwice;
 
 /// A two-sided upstream needs its side named; no guessing by data type.
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
 /// # use areamy::work::{Bifurcation, Line};
 /// # use areamy::{Reads, Via, Writes};

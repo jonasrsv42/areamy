@@ -37,6 +37,7 @@ use core::marker::PhantomData;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` holds no message at `{IdType}`",
+    note = "a node with several sides holds one per side: name it, `node.at::<Side>()`",
     note = "a node type of your own names it: `impl Edge<{IdType}> for MyNode {{ type Message = ..; }}`"
 )]
 pub trait Edge<IdType> {

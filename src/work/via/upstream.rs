@@ -1,8 +1,7 @@
 use super::UpstreamSink;
 use crate::error::Error;
 use crate::graph::marker::{Multiplicity, Unary};
-use crate::graph::{Add, Select};
-use crate::signal::Origin;
+use crate::graph::{Add, Edge, Out, Select};
 use crate::thread::Threaded;
 use crate::work::Workable;
 
@@ -13,24 +12,27 @@ use crate::work::Workable;
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
     note = "to read without owning, use `tee`",
-    note = "its signal must be the owner's: on a mismatch, a `help` below names both"
+    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"
 )]
-pub trait Upstream<'params, DataType, SignalType: Origin>: Threaded {
+pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.
     fn feed(
         self,
-        sink: Box<UpstreamSink<'params, DataType, SignalType>>,
+        sink: Box<UpstreamSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error>;
 }
 
-impl<'params, NodeType, DataType, SignalType> Upstream<'params, DataType, SignalType> for NodeType
+#[diagnostic::do_not_recommend]
+impl<'params, NodeType> Upstream<'params> for NodeType
 where
-    NodeType: Workable + Add<UpstreamSink<'params, DataType, SignalType>, Unary> + 'params,
-    SignalType: Origin,
+    NodeType: Workable
+        + Edge<Out>
+        + Add<UpstreamSink<'params, <NodeType as Edge<Out>>::Message>, Unary>
+        + 'params,
 {
     fn feed(
         mut self,
-        sink: Box<UpstreamSink<'params, DataType, SignalType>>,
+        sink: Box<UpstreamSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error> {
         Add::add(&mut self, sink)?;
         Ok(Box::new(self))
@@ -41,17 +43,20 @@ impl<NodeType: Threaded, MultiplicityType> Threaded for Select<NodeType, Multipl
     type ThreadId = NodeType::ThreadId;
 }
 
-impl<'params, NodeType, MultiplicityType, DataType, SignalType>
-    Upstream<'params, DataType, SignalType> for Select<NodeType, MultiplicityType>
+#[diagnostic::do_not_recommend]
+impl<'params, NodeType, MultiplicityType> Upstream<'params> for Select<NodeType, MultiplicityType>
 where
-    NodeType:
-        Workable + Add<UpstreamSink<'params, DataType, SignalType>, MultiplicityType> + 'params,
+    NodeType: Workable
+        + Edge<Out<MultiplicityType>>
+        + Add<
+            UpstreamSink<'params, <NodeType as Edge<Out<MultiplicityType>>>::Message>,
+            MultiplicityType,
+        > + 'params,
     MultiplicityType: Multiplicity,
-    SignalType: Origin,
 {
     fn feed(
         self,
-        sink: Box<UpstreamSink<'params, DataType, SignalType>>,
+        sink: Box<UpstreamSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error> {
         let mut node = self.into_node();
         Add::add(&mut node, sink)?;

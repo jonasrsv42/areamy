@@ -11,7 +11,8 @@ use crate::work::Workable;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
-    note = "to read without owning, use `tee`"
+    note = "to read without owning, use `tee`",
+    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.
@@ -21,6 +22,7 @@ pub trait Upstream<'params>: Threaded + Edge<Out> {
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error>;
 }
 
+#[diagnostic::do_not_recommend]
 impl<'params, NodeType> Upstream<'params> for NodeType
 where
     NodeType: Workable
@@ -41,6 +43,7 @@ impl<NodeType: Threaded, MultiplicityType> Threaded for Select<NodeType, Multipl
     type ThreadId = NodeType::ThreadId;
 }
 
+#[diagnostic::do_not_recommend]
 impl<'params, NodeType, MultiplicityType> Upstream<'params> for Select<NodeType, MultiplicityType>
 where
     NodeType: Workable

@@ -35,6 +35,9 @@ use core::marker::PhantomData;
 pub trait LineTrait<'params, In, Out, Signal>:
     // We can work on the line to produce output.
     Workable
+    // The message at each end.
+    + Edge<graph::In, Message = Message<In, Signal>>
+    + Edge<graph::Out, Message = Message<Out, Signal>>
     // Upstreams it schedules.
     + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params>
     // Edges it pushes into (`pushes` / `via` downstreams).
@@ -51,6 +54,8 @@ impl<'params, In, Out, Signal, LineType> LineTrait<'params, In, Out, Signal> for
 where
     Signal: Origin,
     LineType: Workable
+        + Edge<graph::In, Message = Message<In, Signal>>
+        + Edge<graph::Out, Message = Message<Out, Signal>>
         + Add<dyn Workable<ThreadId = LineType::ThreadId> + 'params>
         + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
         + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>

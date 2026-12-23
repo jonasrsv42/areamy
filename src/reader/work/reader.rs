@@ -1,6 +1,6 @@
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Edge, Out};
+use crate::graph::marker::Connection;
 use crate::message::Message;
 use crate::signal::{Origin, Trackable};
 use crate::thread::{DefaultThread, ThreadId};
@@ -30,7 +30,7 @@ pub struct Reader<
 /// `bifurcation.at::<Right>().reader()?`. The data type is an optional annotation:
 /// `node.reader::<Frame>()?`. The thread is [DefaultThread]; for another, use [Reader::of]. To
 /// read a node something else owns, use [crate::Tees::tee].
-pub trait Reads<'params, SignalType>: Edge<Out> + Sized {
+pub trait Reads<'params, SignalType>: Sized {
     /// Owns this node and reads its output.
     fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
     where
@@ -39,7 +39,7 @@ pub trait Reads<'params, SignalType>: Edge<Out> + Sized {
         Self: Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = DefaultThread>;
 }
 
-impl<'params, NodeType: Edge<Out>, SignalType> Reads<'params, SignalType> for NodeType {
+impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for NodeType {
     fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,
@@ -102,8 +102,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::marker::Connection;
-    use crate::graph::{Add, Pushable};
+    use crate::graph::{Add, Edge, Out, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;

@@ -27,6 +27,10 @@ use core::marker::PhantomData;
 pub trait BifurcationTrait<'params, In, Left, Right, Signal>:
     // We can work on the line to produce output.
     Workable
+    // The message at each end.
+    + Edge<graph::In, Message = Message<In, Signal>>
+    + Edge<graph::Out<bifurcation::Left>, Message = Message<Left, Signal>>
+    + Edge<graph::Out<bifurcation::Right>, Message = Message<Right, Signal>>
     // Edges it pushes into, per side (`pushes` / `via` downstreams).
     + Outputs<
         bifurcation::Left,
@@ -53,6 +57,9 @@ impl<'params, In, Left, Right, Signal, BifurcationType>
 where
     Signal: Origin,
     BifurcationType: Workable
+        + Edge<graph::In, Message = Message<In, Signal>>
+        + Edge<graph::Out<bifurcation::Left>, Message = Message<Left, Signal>>
+        + Edge<graph::Out<bifurcation::Right>, Message = Message<Right, Signal>>
         + Outputs<
             bifurcation::Left,
             Sink = dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params,

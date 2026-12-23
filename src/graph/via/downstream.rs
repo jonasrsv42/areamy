@@ -22,7 +22,7 @@ use crate::error::Error;
 /// }
 /// ```
 ///
-/// The message and thread come from the node's own types: a node takes upstreams of one message,
+/// The message and thread come from the node's own types: an end takes upstreams of one message,
 /// one thread and one runtime.
 ///
 /// Poll builders take an [crate::poll::Upstream] instead.

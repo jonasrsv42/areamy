@@ -30,6 +30,10 @@ use core::num::NonZeroUsize;
 pub trait BiunionTrait<'params, Left, Right, Out, Signal>:
     // We can work on the line to produce output.
     Workable
+    // The message at each end.
+    + Edge<graph::In<biunion::Left>, Message = Message<Left, Signal>>
+    + Edge<graph::In<biunion::Right>, Message = Message<Right, Signal>>
+    + Edge<graph::Out, Message = Message<Out, Signal>>
     // Edges it pushes into (`pushes` / `via` downstreams).
     + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
 
@@ -54,6 +58,9 @@ impl<'params, Left, Right, Out, Signal, BiunionType> BiunionTrait<'params, Left,
 where
     Signal: Origin,
     BiunionType: Workable
+        + Edge<graph::In<biunion::Left>, Message = Message<Left, Signal>>
+        + Edge<graph::In<biunion::Right>, Message = Message<Right, Signal>>
+        + Edge<graph::Out, Message = Message<Out, Signal>>
         + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
         + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Left>
         + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Right>

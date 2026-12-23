@@ -4,7 +4,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
+use crate::graph::{Add, Closeable, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::node::line::work::builder::LineBuilder;
@@ -27,21 +27,21 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Line::of] infers them from the routine and the wiring.
-pub struct Node<In, Out, SignalType, ThreadIdType, RoutineType>(
-    PhantomData<fn() -> (In, Out, SignalType, ThreadIdType, RoutineType)>,
+pub struct Node<InType, OutType, SignalType, ThreadIdType, RoutineType>(
+    PhantomData<fn() -> (InType, OutType, SignalType, ThreadIdType, RoutineType)>,
 );
 
-impl<In, Out, SignalType, ThreadIdType, RoutineType> Types
-    for Node<In, Out, SignalType, ThreadIdType, RoutineType>
+impl<InType, OutType, SignalType, ThreadIdType, RoutineType> Types
+    for Node<InType, OutType, SignalType, ThreadIdType, RoutineType>
 where
-    In: Send + Sync,
-    Out: Clone + Send + Sync,
+    InType: Send + Sync,
+    OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: LineRoutine<In, Out>,
+    RoutineType: LineRoutine<InType, OutType>,
 {
-    type In = In;
-    type Out = Out;
+    type In = InType;
+    type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
     type Routine = RoutineType;
@@ -78,11 +78,11 @@ impl<T: Types> Threaded for Line<'_, T> {
     type ThreadId = T::ThreadId;
 }
 
-impl<T: Types> Edge<graph::In> for Line<'_, T> {
+impl<T: Types> Edge<In> for Line<'_, T> {
     type Message = Message<T::In, T::Signal>;
 }
 
-impl<T: Types> Edge<graph::Out> for Line<'_, T> {
+impl<T: Types> Edge<Out> for Line<'_, T> {
     type Message = Message<T::Out, T::Signal>;
 }
 
@@ -122,14 +122,14 @@ impl<T: Types> Workable for Line<'_, T> {
     }
 }
 
-impl<'params, In, Out, SignalType, ThreadIdType, RoutineType>
-    Line<'params, Node<In, Out, SignalType, ThreadIdType, RoutineType>>
+impl<'params, InType, OutType, SignalType, ThreadIdType, RoutineType>
+    Line<'params, Node<InType, OutType, SignalType, ThreadIdType, RoutineType>>
 where
-    In: Send + Sync,
-    Out: Clone + Send + Sync,
+    InType: Send + Sync,
+    OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: LineRoutine<In, Out>,
+    RoutineType: LineRoutine<InType, OutType>,
 {
     /// Create a [Line] with routine [LineRoutine]. Wire it with [crate::Pushes],
     /// [crate::Via] and [crate::Schedules]; the owning ones infer its thread.
@@ -140,7 +140,8 @@ where
     }
 
     /// Options for a line, such as [LineBuilder::bounded]; finish with [LineBuilder::build].
-    pub fn builder() -> LineBuilder<'params, Node<In, Out, SignalType, ThreadIdType, RoutineType>> {
+    pub fn builder()
+    -> LineBuilder<'params, Node<InType, OutType, SignalType, ThreadIdType, RoutineType>> {
         LineBuilder::new()
     }
 }

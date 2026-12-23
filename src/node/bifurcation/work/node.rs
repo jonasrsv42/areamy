@@ -3,7 +3,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity};
-use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
+use crate::graph::{Add, Closeable, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::bifurcation::Sides;
 use crate::node::bifurcation::routine::BifurcationRoutine;
@@ -30,21 +30,21 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
-pub struct Node<In, Left, Right, SignalType, ThreadIdType, RoutineType>(
-    PhantomData<fn() -> (In, Left, Right, SignalType, ThreadIdType, RoutineType)>,
+pub struct Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>(
+    PhantomData<fn() -> (InType, Left, Right, SignalType, ThreadIdType, RoutineType)>,
 );
 
-impl<In, Left, Right, SignalType, ThreadIdType, RoutineType> Types
-    for Node<In, Left, Right, SignalType, ThreadIdType, RoutineType>
+impl<InType, Left, Right, SignalType, ThreadIdType, RoutineType> Types
+    for Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>
 where
-    In: Send + Sync + 'static,
+    InType: Send + Sync + 'static,
     Left: Clone + Send + Sync,
     Right: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync + 'static,
     ThreadIdType: ThreadId,
-    RoutineType: BifurcationRoutine<In, Left, Right>,
+    RoutineType: BifurcationRoutine<InType, Left, Right>,
 {
-    type In = In;
+    type In = InType;
     type Left = Left;
     type Right = Right;
     type Signal = SignalType;
@@ -98,15 +98,15 @@ impl<T: Types> Threaded for Bifurcation<'_, T> {
     type ThreadId = T::ThreadId;
 }
 
-impl<T: Types> Edge<graph::In> for Bifurcation<'_, T> {
+impl<T: Types> Edge<In> for Bifurcation<'_, T> {
     type Message = Message<T::In, T::Signal>;
 }
 
-impl<T: Types> Edge<graph::Out<bifurcation::Left>> for Bifurcation<'_, T> {
+impl<T: Types> Edge<Out<bifurcation::Left>> for Bifurcation<'_, T> {
     type Message = Message<T::Left, T::Signal>;
 }
 
-impl<T: Types> Edge<graph::Out<bifurcation::Right>> for Bifurcation<'_, T> {
+impl<T: Types> Edge<Out<bifurcation::Right>> for Bifurcation<'_, T> {
     type Message = Message<T::Right, T::Signal>;
 }
 
@@ -155,15 +155,15 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
     }
 }
 
-impl<'params, In, Left, Right, SignalType, ThreadIdType, RoutineType>
-    Bifurcation<'params, Node<In, Left, Right, SignalType, ThreadIdType, RoutineType>>
+impl<'params, InType, Left, Right, SignalType, ThreadIdType, RoutineType>
+    Bifurcation<'params, Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>>
 where
-    In: Send + Sync + 'static,
+    InType: Send + Sync + 'static,
     Left: Clone + Send + Sync,
     Right: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync + 'static,
     ThreadIdType: ThreadId,
-    RoutineType: BifurcationRoutine<In, Left, Right>,
+    RoutineType: BifurcationRoutine<InType, Left, Right>,
 {
     pub fn of(routine: RoutineType) -> Self {
         Self::builder().build(routine)
@@ -172,7 +172,7 @@ where
     /// Options for a bifurcation, such as [BifurcationBuilder::bounded]; finish with
     /// [BifurcationBuilder::build].
     pub fn builder()
-    -> BifurcationBuilder<'params, Node<In, Left, Right, SignalType, ThreadIdType, RoutineType>>
+    -> BifurcationBuilder<'params, Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>>
     {
         BifurcationBuilder::new()
     }
@@ -182,17 +182,17 @@ where
 /// else its pending signal (so a signal goes out behind that side's outputs). True if the side
 /// was busy, false if idle. The side is passed by value so the routine's `Next` impl for it is
 /// inferred.
-fn side_round<Out, Side, SignalType, RoutineType>(
+fn side_round<OutType, Side, SignalType, RoutineType>(
     routine: &mut RoutineType,
-    outputs: &mut Fanout<DynSink<'_, Out, SignalType>>,
-    pending: &mut Option<Message<Out, SignalType>>,
+    outputs: &mut Fanout<DynSink<'_, OutType, SignalType>>,
+    pending: &mut Option<Message<OutType, SignalType>>,
     _side: Side,
 ) -> Result<bool, Error>
 where
-    Out: Clone,
+    OutType: Clone,
     Side: Multiplicity,
     SignalType: Origin + Clone,
-    RoutineType: routine::Next<Out, Side>,
+    RoutineType: routine::Next<OutType, Side>,
 {
     let Some(ready) = outputs.ready() else {
         // Busy even when the resume completes: taking input now could block after a push.

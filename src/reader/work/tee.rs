@@ -24,7 +24,7 @@ where
 ///
 /// The tee gets every message the node pushes, signals included. A poll node tees once it has
 /// `.output()`.
-pub trait Tees<'params, SignalType> {
+pub trait Tees<SignalType> {
     /// Adds a buffered output to this node and returns its reader.
     fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
     where
@@ -34,7 +34,7 @@ pub trait Tees<'params, SignalType> {
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>;
 }
 
-impl<'params, NodeType: Connection, SignalType> Tees<'params, SignalType> for NodeType {
+impl<NodeType: Connection, SignalType> Tees<SignalType> for NodeType {
     fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,

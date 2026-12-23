@@ -180,7 +180,8 @@ where
     RightEdge: Kind,
     T: Types<'params>,
 {
-    /// Resolve the output to [`Sync`].
+    /// Resolve the output to [`Sync`], which pushes into every edge `pushes` adds, so its data
+    /// must be `Clone`. Data that isn't leaves by one edge: `node.via(consumer)`.
     pub fn output(self) -> Node<'params, LeftEdge, RightEdge, Sync, T>
     where
         T::Out: Clone + Send + core::marker::Sync,

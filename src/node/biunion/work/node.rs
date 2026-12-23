@@ -11,7 +11,6 @@ use crate::node::biunion::work::builder::BiunionBuilder;
 use crate::node::routine::Next as _;
 use crate::node::work::Incoming;
 use crate::node::{biunion, routine};
-use crate::poll;
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
 use crate::wake::Parker;
@@ -21,58 +20,6 @@ use crate::work::{Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
-
-// The contract of a `Sync` node forming a biunion.
-// it has two workable sources and inputs.
-///
-/// Every node with these capabilities is a [BiunionTrait]; there is nothing to implement.
-/// Areamy provides a default implementation [Biunion].
-pub trait BiunionTrait<'params, Left, Right, Out, Signal>:
-    // We can work on the line to produce output.
-    Workable
-    // The message at each end.
-    + Edge<graph::In<biunion::Left>, Message = Message<Left, Signal>>
-    + Edge<graph::In<biunion::Right>, Message = Message<Right, Signal>>
-    + Edge<graph::Out, Message = Message<Out, Signal>>
-    // Edges it pushes into (`pushes` / `via` downstreams).
-    + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
-
-    // We can add things for it to work on, parents nodes.
-    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params, biunion::Left>
-    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params, biunion::Right>
-
-    // We can retrieve its input edges for others to push into, once per side and parent kind.
-    // Work parents push into work sinks.
-    + Get<dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
-    + Get<dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
-    // Poll parents push into poll sinks.
-    + Get<dyn poll::Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
-    + Get<dyn poll::Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
-where
-    Signal: Origin,
-{
-}
-
-impl<'params, Left, Right, Out, Signal, BiunionType> BiunionTrait<'params, Left, Right, Out, Signal>
-    for BiunionType
-where
-    Signal: Origin,
-    BiunionType: Workable
-        + Edge<graph::In<biunion::Left>, Message = Message<Left, Signal>>
-        + Edge<graph::In<biunion::Right>, Message = Message<Right, Signal>>
-        + Edge<graph::Out, Message = Message<Out, Signal>>
-        + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
-        + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Left>
-        + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Right>
-        + Get<dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
-        + Get<dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
-        + Get<dyn poll::Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
-        + Get<
-            dyn poll::Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
-            biunion::Right,
-        >,
-{
-}
 
 /// The types a [Biunion] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
@@ -135,6 +82,7 @@ impl<T: Types> Input<T> {
     }
 }
 
+/// A work node with two inputs and one output.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Biunion<'params, T: Types> {
     /// The coroutine of this node.
@@ -387,17 +335,8 @@ pub mod tests {
     use std::thread;
 
     type TestSignal = Trackable<&'static str>;
-    type TestBiunion<'params, R> =
-        Biunion<'params, Node<usize, usize, usize, TestSignal, DefaultThread, R>>;
-    type Hold<'params> = TestBiunion<'params, HoldBiunion>;
-
-    /// [Biunion] meets the [BiunionTrait] contract.
-    #[test]
-    fn biunion_meets_biunion_trait() {
-        fn contract<'params, B: BiunionTrait<'params, usize, usize, usize, TestSignal>>(_: &B) {}
-        let biunion: TestBiunion<MockBiunion> = Biunion::of(MockBiunion::new());
-        contract(&biunion);
-    }
+    type Hold<'params> =
+        Biunion<'params, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBiunion>>;
 
     #[test]
     fn marker_passes_through() {

@@ -25,7 +25,7 @@ use crate::error::Error;
 /// The signal and thread come from the node's own types: for one data type, a node takes one
 /// upstream signal, one thread and one runtime.
 ///
-/// Poll builders take an [crate::poll::AsyncParent] instead.
+/// Poll builders take an [crate::poll::Upstream] instead.
 ///
 /// `DataType` is a trait parameter so the caller may state it.
 #[diagnostic::on_unimplemented(

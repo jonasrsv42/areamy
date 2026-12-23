@@ -8,7 +8,7 @@
 //! - `.output()` → resolve output to Sync
 //! - `up.via(node)` → Async input (adds parent `up`)
 //! - `thread.add(node)` → Sync output (GraphBuilder)
-//! - consumed by `node.via(down)` → Async output (AsyncParent)
+//! - consumed by `node.via(down)` → Async output (Upstream)
 
 pub mod node;
 pub mod options;

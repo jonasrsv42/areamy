@@ -8,7 +8,7 @@ use crate::message::Message;
 use crate::node::biunion::poll::routine::tests::MockBiunion;
 use crate::node::line::poll::routine::tests::MockLine;
 use crate::poll::graph::Graph;
-use crate::poll::{self, AsyncParent};
+use crate::poll::{self, Upstream};
 use crate::signal::Trackable;
 use crate::thread::Threaded;
 use crate::work;
@@ -170,7 +170,7 @@ impl Threaded for Probe {
     type ThreadId = IoThread;
 }
 
-impl AsyncParent<'static> for Probe {
+impl Upstream<'static> for Probe {
     type Message = Message<usize, Signal>;
 
     fn build(

@@ -1,4 +1,4 @@
-//! GraphBuilder and AsyncParent impls for all biunion edge combinations.
+//! GraphBuilder and Upstream impls for all biunion edge combinations.
 
 use super::node::Node;
 use super::types::Types;
@@ -13,7 +13,7 @@ use crate::node::biunion::poll::node;
 use crate::poll::edge::{self, Async, Deferred, Sync};
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::poll::input::Ready;
-use crate::poll::traits::AsyncParent;
+use crate::poll::traits::Upstream;
 use crate::poll::{Budget, Phase};
 
 /// Add a biunion's four phases to `graph`, reading `inputs` and draining into `output`. Its work
@@ -112,7 +112,7 @@ where
 }
 
 /// Sync, Sync → Deferred output (consumed as parent)
-impl<'params, T> AsyncParent<'params> for Node<'params, Sync, Sync, Deferred, T>
+impl<'params, T> Upstream<'params> for Node<'params, Sync, Sync, Deferred, T>
 where
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
@@ -183,7 +183,7 @@ where
 }
 
 /// Async, Sync → Deferred output (consumed as parent)
-impl<'params, T> AsyncParent<'params> for Node<'params, Async, Sync, Deferred, T>
+impl<'params, T> Upstream<'params> for Node<'params, Async, Sync, Deferred, T>
 where
     T: Types<'params>,
     T::Right: Send + core::marker::Sync,
@@ -256,7 +256,7 @@ where
 }
 
 /// Sync, Async → Deferred output (consumed as parent)
-impl<'params, T> AsyncParent<'params> for Node<'params, Sync, Async, Deferred, T>
+impl<'params, T> Upstream<'params> for Node<'params, Sync, Async, Deferred, T>
 where
     T: Types<'params>,
     T::Left: Send + core::marker::Sync,
@@ -332,7 +332,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 }
 
 /// Async, Async → Deferred output (consumed as parent)
-impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Async, Deferred, T> {
+impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Async, Deferred, T> {
     type Message = Message<T::Out, T::Signal>;
 
     fn build(

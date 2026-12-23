@@ -16,7 +16,7 @@ use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::edge::{Deferred, Kind, Sync};
 use crate::poll::input::sync::{Input, Receiver};
-use crate::poll::traits::AsyncParent;
+use crate::poll::traits::Upstream;
 use crate::signal::Origin;
 use crate::thread::ThreadId;
 use core::marker::PhantomData;
@@ -28,7 +28,7 @@ pub trait ResolveParent<'params, Node, SignalType: Origin, ThreadIdType: ThreadI
     fn resolve(
         node: Node,
         parent: Box<
-            dyn AsyncParent<
+            dyn Upstream<
                     'params,
                     Message = Message<Self::Data, SignalType>,
                     ThreadId = ThreadIdType,

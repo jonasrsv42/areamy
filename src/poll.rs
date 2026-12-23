@@ -42,7 +42,7 @@ pub use sink::{DynSink, Sink};
 pub use sleep::{SleepFut, sleep, sleep_until};
 pub use thread::{Thread, ThreadHandle};
 pub use timer::Timer;
-pub use traits::AsyncParent;
+pub use traits::Upstream;
 pub use try_join::try_join;
 
 pub use crate::node::biunion::poll::factory::{

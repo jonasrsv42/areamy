@@ -97,7 +97,7 @@ fn biunion_poll_borrowed() {
 }
 
 /// Two poll line nodes wired with `via` — node `b` consumes `a` as
-/// an `AsyncParent<'params>` (in-thread, no Mutex). Both routines borrow
+/// an `Upstream<'params>` (in-thread, no Mutex). Both routines borrow
 /// `&multiplier`.
 #[test]
 fn poll_async_parent_chain_borrowed() {

@@ -9,7 +9,7 @@ use crate::work;
 use crate::{Closeable, Message, Pushable, Tees, Via, Writes};
 
 use super::mock::{IoThread, PollDouble};
-use crate::poll::AsyncParent;
+use crate::poll::Upstream;
 
 /// Nodes mint in any order: none holds the thread borrow. A poll node with `.output()` tees.
 #[test]
@@ -57,8 +57,8 @@ fn forgotten_deferred_node_fails_at_build() -> Result<(), Error> {
     Ok(())
 }
 
-type Upstream<'params> = Box<
-    dyn AsyncParent<'params, Message = Message<usize, Trackable<&'static str>>, ThreadId = IoThread>
+type Parent<'params> = Box<
+    dyn Upstream<'params, Message = Message<usize, Trackable<&'static str>>, ThreadId = IoThread>
         + 'params,
 >;
 
@@ -67,7 +67,7 @@ type Upstream<'params> = Box<
 fn optional_stage(stage: bool) -> Result<usize, Error> {
     let mut thread = poll::Thread::<IoThread>::new();
     let core = thread.line(PollDouble::new);
-    let (mut writer, core): (work::Writer<usize>, Upstream) = if stage {
+    let (mut writer, core): (work::Writer<usize>, Parent) = if stage {
         let pre = thread.line(PollDouble::new).input();
         (pre.writer()?, Box::new(pre.via(core)?))
     } else {

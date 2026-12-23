@@ -11,7 +11,7 @@ where
     DataType: Send + Sync,
     SignalType: Origin + Send + Sync,
 {
-    /// Unbounded: read on the producer's own thread, and one `work()` may push past any bound.
+    /// Unbounded: the node never waits for this reader, which may be on the node's own thread.
     buffer: Receiver<DataType, SignalType>,
 }
 

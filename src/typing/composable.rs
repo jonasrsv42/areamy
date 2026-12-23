@@ -4,7 +4,7 @@ use crate::error::Error;
 /// [`Composable`] is a trait that allows an object to compose an instance of `Self` with
 /// type `With` to produce type `To`.
 ///
-/// This is used in an Aremy graph for nodes to attach information to
+/// This is used in an Areamy graph for nodes to attach information to
 /// and existing signal or for the composition to yield Self x T => T
 ///
 /// When a computation adds to its input we get
@@ -14,7 +14,7 @@ use crate::error::Error;
 /// through our graph that aggregates node outputs.
 /// This is useful for synchronizing information.
 ///
-/// E.g. what audio frame lead to what text transcritpion.
+/// E.g. what audio frame led to what text transcription.
 ///
 /// We could also get
 ///
@@ -27,7 +27,7 @@ use crate::error::Error;
 /// 3. Self X From => From
 ///
 /// By having types implement this trait we punt the issue
-/// of deciding if a computation is a tranformation or
+/// of deciding if a computation is a transformation or
 /// addition to the type level. Hence allowing computation nodes
 /// to be agnostic to variations in information aggregation.
 ///

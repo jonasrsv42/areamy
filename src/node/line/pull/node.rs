@@ -9,16 +9,16 @@ use alloc::collections::VecDeque;
 
 /// [`Line`] with a [Pullable] connection that avoids dynamic dispatch.
 /// The line node is well suited to be included in line segments of a graph
-/// where synchroniation is not necessary. It will [Pullable::pull] its parent
+/// where synchronization is not necessary. It will [Pullable::pull] its parent
 /// and process its [LineRoutine] until it produces some output.
-pub struct Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+pub struct Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
-    In: Send + Sync,
-    Out: Send + Sync,
+    InType: Send + Sync,
+    OutType: Send + Sync,
     SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
-    LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
     /// The [LineRoutine] worker in our node, responsible for transforming input when
     /// scheduled.
@@ -29,45 +29,45 @@ where
 
     /// Buffer to maintain messages that will be forwarded to a child that pulls
     /// on the next pull.
-    pub buffer: VecDeque<Message<Out, SignalType>>,
+    pub buffer: VecDeque<Message<OutType, SignalType>>,
 }
 
-impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Connection
-    for Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Connection
+    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
-    In: Send + Sync,
-    Out: Send + Sync,
+    InType: Send + Sync,
+    OutType: Send + Sync,
     SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
-    LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
 }
 
-impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Threaded
-    for Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Threaded
+    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    In: Send + Sync,
-    Out: Send + Sync,
+    InType: Send + Sync,
+    OutType: Send + Sync,
     SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
     type ThreadId = ThreadIdType;
 }
 
-impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType> Pullable
-    for Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Pullable
+    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    In: Send + Sync,
-    Out: Send + Sync,
+    InType: Send + Sync,
+    OutType: Send + Sync,
     SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
-    type Message = Message<Out, SignalType>;
+    type Message = Message<OutType, SignalType>;
 
     /// [Line::pull] yields the next output provided on [Pullable::pull]. It will
     /// prioritize to yield output from the [Line::worker] buffer or its own
@@ -112,15 +112,15 @@ where
     }
 }
 
-impl<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
-    Line<In, Out, SignalType, ThreadIdType, LineRoutineType, PullableType>
+impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
+    Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    In: Send + Sync,
-    Out: Send + Sync,
+    InType: Send + Sync,
+    OutType: Send + Sync,
     SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<In, Out>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<In, SignalType>>,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
     /// Create a new [Line] from a parent [Pullable] and a [LineRoutine] to operate
     /// in this node. Public construction is [Pullable::then].
@@ -135,7 +135,7 @@ where
     /// [Line::next_output] yields the next buffered output provided on [Pullable::pull]
     /// if there's none we'll create new output by working on the [LineRoutine] or
     /// [Pullable::pull] parents.
-    fn next_output(&mut self) -> Result<Option<Message<Out, SignalType>>, Error> {
+    fn next_output(&mut self) -> Result<Option<Message<OutType, SignalType>>, Error> {
         // If we have output in our worker queue just immediately return it.
         if let Some(next_data) = self.worker.next()? {
             return Ok(Some(Message::Data(next_data)));

@@ -1,17 +1,17 @@
 use crate::node::{biunion, routine};
 
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a biunion routine from (`{Left}`, `{Right}`) to `{Out}`",
-    note = "needs the supertraits of `BiunionRoutine` and an explicit `impl BiunionRoutine<{Left}, {Right}, {Out}> for {Self}`"
+    message = "`{Self}` is not a biunion routine from (`{Left}`, `{Right}`) to `{OutType}`",
+    note = "needs the supertraits of `BiunionRoutine` and an explicit `impl BiunionRoutine<{Left}, {Right}, {OutType}> for {Self}`"
 )]
-pub trait BiunionRoutine<Left, Right, Out>:
+pub trait BiunionRoutine<Left, Right, OutType>:
     Send
     + routine::Send<Left, biunion::Left>
     + routine::Send<Right, biunion::Right>
-    + routine::Next<Out>
+    + routine::Next<OutType>
     + routine::Flush
 where
-    Out: Clone,
+    OutType: Clone,
 {
 }
 

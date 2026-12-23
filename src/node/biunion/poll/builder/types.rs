@@ -20,24 +20,24 @@ pub trait Types<'params>: 'params {
 }
 
 /// [Types] from its parts, so `thread.biunion(factory)` infers them.
-pub struct PollBiunion<Left, Right, Out, Signal, ThreadIdType, Factory>(
-    PhantomData<fn() -> (Left, Right, Out, Signal, ThreadIdType, Factory)>,
+pub struct PollBiunion<Left, Right, OutType, Signal, ThreadIdType, Factory>(
+    PhantomData<fn() -> (Left, Right, OutType, Signal, ThreadIdType, Factory)>,
 );
 
-impl<'params, Left, Right, Out, Signal, ThreadIdType, Factory> Types<'params>
-    for PollBiunion<Left, Right, Out, Signal, ThreadIdType, Factory>
+impl<'params, Left, Right, OutType, Signal, ThreadIdType, Factory> Types<'params>
+    for PollBiunion<Left, Right, OutType, Signal, ThreadIdType, Factory>
 where
     Left: 'static,
     Right: 'static,
-    Out: 'static,
+    OutType: 'static,
     Signal: Origin + Clone + Send + core::marker::Sync + 'static,
     ThreadIdType: ThreadId,
     Factory: BiunionRoutineFactory<'params>,
-    Factory::Routine: BiunionRoutine<Left, Right, Out>,
+    Factory::Routine: BiunionRoutine<Left, Right, OutType>,
 {
     type Left = Left;
     type Right = Right;
-    type Out = Out;
+    type Out = OutType;
     type Signal = Signal;
     type ThreadId = ThreadIdType;
     type Factory = Factory;

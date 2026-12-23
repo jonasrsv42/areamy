@@ -12,6 +12,9 @@ use core::marker::PhantomData;
 /// [Message] doesn't know which end it passes, and neither does the [channel](crate::edge) that
 /// carries it.
 ///
+/// An edge has no value: what a node holds and pushes through is an
+/// [Outlet](crate::graph::Outlet).
+///
 /// An edge is data only. Scheduling is the node's [Threaded](crate::thread::Threaded) color,
 /// which no edge carries.
 ///

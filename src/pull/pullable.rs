@@ -14,7 +14,7 @@ mod default;
 /// [Message<DataType, SignalType>].
 ///
 /// A [Pullable] is less flexible but is useful to declare line segments in the graph. It lets
-/// us skip the syncronization parts of [crate::graph::Pushable] connections.
+/// us skip the synchronization parts of [crate::graph::Pushable] connections.
 ///
 /// TL;DR it lets us skip a few mutexes, condvars and moves.
 pub trait Pullable: Threaded + Send + Connection {
@@ -31,16 +31,16 @@ pub trait Pullable: Threaded + Send + Connection {
     /// ```ignore
     /// let frontend = root.then(Framer::new()).then(Mel::new());
     /// ```
-    fn then<In, Out, SignalType, RoutineType>(
+    fn then<InType, OutType, SignalType, RoutineType>(
         self,
         routine: RoutineType,
-    ) -> Line<In, Out, SignalType, Self::ThreadId, RoutineType, Self>
+    ) -> Line<InType, OutType, SignalType, Self::ThreadId, RoutineType, Self>
     where
-        Self: Sized + Pullable<Message = Message<In, SignalType>>,
-        In: Send + Sync,
-        Out: Send + Sync,
+        Self: Sized + Pullable<Message = Message<InType, SignalType>>,
+        InType: Send + Sync,
+        OutType: Send + Sync,
         SignalType: Origin + Send + Sync,
-        RoutineType: LineRoutine<In, Out>,
+        RoutineType: LineRoutine<InType, OutType>,
     {
         Line::new(routine, self)
     }

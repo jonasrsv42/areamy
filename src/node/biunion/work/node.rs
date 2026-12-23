@@ -3,7 +3,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::waking;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity};
-use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
+use crate::graph::{Add, Closeable, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::routine::BiunionRoutine;
@@ -33,23 +33,23 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
-pub struct Node<Left, Right, Out, SignalType, ThreadIdType, RoutineType>(
-    PhantomData<fn() -> (Left, Right, Out, SignalType, ThreadIdType, RoutineType)>,
+pub struct Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>(
+    PhantomData<fn() -> (Left, Right, OutType, SignalType, ThreadIdType, RoutineType)>,
 );
 
-impl<Left, Right, Out, SignalType, ThreadIdType, RoutineType> Types
-    for Node<Left, Right, Out, SignalType, ThreadIdType, RoutineType>
+impl<Left, Right, OutType, SignalType, ThreadIdType, RoutineType> Types
+    for Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
 where
     Left: Send + Sync + 'static,
     Right: Send + Sync + 'static,
-    Out: Clone + Send + Sync,
+    OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync + 'static,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, Out>,
+    RoutineType: BiunionRoutine<Left, Right, OutType>,
 {
     type Left = Left;
     type Right = Right;
-    type Out = Out;
+    type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
     type Routine = RoutineType;
@@ -108,15 +108,15 @@ impl<T: Types> Threaded for Biunion<'_, T> {
     type ThreadId = T::ThreadId;
 }
 
-impl<T: Types> Edge<graph::In<biunion::Left>> for Biunion<'_, T> {
+impl<T: Types> Edge<In<biunion::Left>> for Biunion<'_, T> {
     type Message = Message<T::Left, T::Signal>;
 }
 
-impl<T: Types> Edge<graph::In<biunion::Right>> for Biunion<'_, T> {
+impl<T: Types> Edge<In<biunion::Right>> for Biunion<'_, T> {
     type Message = Message<T::Right, T::Signal>;
 }
 
-impl<T: Types> Edge<graph::Out> for Biunion<'_, T> {
+impl<T: Types> Edge<Out> for Biunion<'_, T> {
     type Message = Message<T::Out, T::Signal>;
 }
 
@@ -156,15 +156,15 @@ impl<T: Types> Workable for Biunion<'_, T> {
     }
 }
 
-impl<'params, Left, Right, Out, SignalType, ThreadIdType, RoutineType>
-    Biunion<'params, Node<Left, Right, Out, SignalType, ThreadIdType, RoutineType>>
+impl<'params, Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
+    Biunion<'params, Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>>
 where
     Left: Send + Sync + 'static,
     Right: Send + Sync + 'static,
-    Out: Clone + Send + Sync,
+    OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync + 'static,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, Out>,
+    RoutineType: BiunionRoutine<Left, Right, OutType>,
 {
     pub fn of(routine: RoutineType) -> Self {
         Self::builder().build(routine)
@@ -173,7 +173,8 @@ where
     /// Options for a biunion, such as [BiunionBuilder::bounded]; finish with
     /// [BiunionBuilder::build].
     pub fn builder()
-    -> BiunionBuilder<'params, Node<Left, Right, Out, SignalType, ThreadIdType, RoutineType>> {
+    -> BiunionBuilder<'params, Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>>
+    {
         BiunionBuilder::new()
     }
 }
@@ -240,16 +241,16 @@ fn next_message<T: Types>(
 /// Take one input message from `_side`: data goes to the routine, a signal waits in `pending`
 /// until the routine is drained. The side is passed by value so it's inferred: a routine sends
 /// the same data type on both sides, so the input type alone can't pick the `Send` impl.
-fn accept<In, Side, Out, SignalType, RoutineType>(
+fn accept<InType, Side, OutType, SignalType, RoutineType>(
     routine: &mut RoutineType,
-    pending: &mut Option<Message<Out, SignalType>>,
-    message: Message<In, SignalType>,
+    pending: &mut Option<Message<OutType, SignalType>>,
+    message: Message<InType, SignalType>,
     _side: Side,
 ) -> Result<(), Error>
 where
     Side: Multiplicity,
     SignalType: Origin,
-    RoutineType: routine::Send<In, Side> + routine::Flush,
+    RoutineType: routine::Send<InType, Side> + routine::Flush,
 {
     match message {
         Message::Data(data) => routine.send(data)?,

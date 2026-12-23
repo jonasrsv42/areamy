@@ -1,12 +1,12 @@
 use crate::node::{bifurcation, routine};
 
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a bifurcation routine from `{In}` to (`{Left}`, `{Right}`)",
-    note = "needs the supertraits of `BifurcationRoutine` and an explicit `impl BifurcationRoutine<{In}, {Left}, {Right}> for {Self}`"
+    message = "`{Self}` is not a bifurcation routine from `{InType}` to (`{Left}`, `{Right}`)",
+    note = "needs the supertraits of `BifurcationRoutine` and an explicit `impl BifurcationRoutine<{InType}, {Left}, {Right}> for {Self}`"
 )]
-pub trait BifurcationRoutine<In, Left, Right>:
+pub trait BifurcationRoutine<InType, Left, Right>:
     Send
-    + routine::Send<In>
+    + routine::Send<InType>
     + routine::Next<Left, bifurcation::Left>
     + routine::Next<Right, bifurcation::Right>
     + routine::Flush

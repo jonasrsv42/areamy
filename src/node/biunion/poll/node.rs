@@ -73,7 +73,7 @@ pub trait Types {
 pub struct Node<
     Left,
     Right,
-    Out,
+    OutType,
     SignalType,
     ThreadIdType,
     RoutineType,
@@ -85,7 +85,7 @@ pub struct Node<
         fn() -> (
             Left,
             Right,
-            Out,
+            OutType,
             SignalType,
             ThreadIdType,
             RoutineType,
@@ -99,7 +99,7 @@ pub struct Node<
 impl<
     Left,
     Right,
-    Out,
+    OutType,
     SignalType,
     ThreadIdType,
     RoutineType,
@@ -110,7 +110,7 @@ impl<
     for Node<
         Left,
         Right,
-        Out,
+        OutType,
         SignalType,
         ThreadIdType,
         RoutineType,
@@ -121,14 +121,14 @@ impl<
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, Out>,
+    RoutineType: BiunionRoutine<Left, Right, OutType>,
     LeftInletType: Receivable<Message = Message<Left, SignalType>>,
     RightInletType: Receivable<Message = Message<Right, SignalType>>,
-    OutputType: Rotate<Message = Message<Out, SignalType>>,
+    OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     type Left = Left;
     type Right = Right;
-    type Out = Out;
+    type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
     type Routine = RoutineType;
@@ -154,7 +154,7 @@ type Shared<T> = Rc<RefCell<SharedState<T>>>;
 impl<
     Left,
     Right,
-    Out,
+    OutType,
     SignalType,
     ThreadIdType,
     RoutineType,
@@ -165,7 +165,7 @@ impl<
     Node<
         Left,
         Right,
-        Out,
+        OutType,
         SignalType,
         ThreadIdType,
         RoutineType,
@@ -176,10 +176,10 @@ impl<
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, Out>,
+    RoutineType: BiunionRoutine<Left, Right, OutType>,
     LeftInletType: Receivable<Message = Message<Left, SignalType>>,
     RightInletType: Receivable<Message = Message<Right, SignalType>>,
-    OutputType: Rotate<Message = Message<Out, SignalType>>,
+    OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     /// Create all four phase pollables sharing state. Binds every output edge to `output_wake`
     /// before anything is pushed, so no refusal goes unwoken. Here, not at `pushes`: the

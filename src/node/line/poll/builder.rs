@@ -2,13 +2,7 @@
 //!
 //! Use [`Node`](node::Node) via [`Thread::line`](crate::poll::Thread::line), or
 //! `thread.builder().line()` to bound its inputs or set its [`Budget`](crate::poll::Budget)
-//! first:
-//!
-//! - `.input()` → resolve input to Sync
-//! - `.output()` → resolve output to Sync
-//! - `up.via(node)` → Async input (adds parent `up`)
-//! - `thread.add(node)` → Sync output (GraphBuilder)
-//! - consumed by `node.via(down)` → Async output (Upstream)
+//! first. [`node`] lists how its edges resolve.
 
 pub mod node;
 pub mod options;

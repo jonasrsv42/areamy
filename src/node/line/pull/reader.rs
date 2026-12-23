@@ -3,7 +3,7 @@ use crate::message::Message;
 use crate::pull::Pullable;
 use crate::signal::Origin;
 
-/// [`read_until`] will [Pullable::pull] until it recieves the target [Message<DataType, SignalType>]
+/// [`read_until`] will [Pullable::pull] until it receives the target [Message<DataType, SignalType>]
 ///
 /// * `pullable` - the [Pullable] to [Pullable::pull].
 /// * `condition` - the target message to stop at

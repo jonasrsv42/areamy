@@ -19,22 +19,22 @@ pub trait Types<'params>: 'params {
 }
 
 /// [Types] from its parts, so `thread.line(factory)` infers them.
-pub struct PollLine<In, Out, Signal, ThreadIdType, Factory>(
-    PhantomData<fn() -> (In, Out, Signal, ThreadIdType, Factory)>,
+pub struct PollLine<InType, OutType, Signal, ThreadIdType, Factory>(
+    PhantomData<fn() -> (InType, OutType, Signal, ThreadIdType, Factory)>,
 );
 
-impl<'params, In, Out, Signal, ThreadIdType, Factory> Types<'params>
-    for PollLine<In, Out, Signal, ThreadIdType, Factory>
+impl<'params, InType, OutType, Signal, ThreadIdType, Factory> Types<'params>
+    for PollLine<InType, OutType, Signal, ThreadIdType, Factory>
 where
-    In: 'static,
-    Out: 'static,
+    InType: 'static,
+    OutType: 'static,
     Signal: Origin + Clone + Send + core::marker::Sync + 'static,
     ThreadIdType: ThreadId,
     Factory: LineRoutineFactory<'params>,
-    Factory::Routine: LineRoutine<In, Out>,
+    Factory::Routine: LineRoutine<InType, OutType>,
 {
-    type In = In;
-    type Out = Out;
+    type In = InType;
+    type Out = OutType;
     type Signal = Signal;
     type ThreadId = ThreadIdType;
     type Factory = Factory;

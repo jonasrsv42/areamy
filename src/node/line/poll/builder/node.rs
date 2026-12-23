@@ -5,8 +5,9 @@
 //!
 //! - `.input()` — resolves input to Sync
 //! - `.output()` — resolves output to Sync
+//! - `.sink(sink)` — requires resolved input, resolves output to Direct
 //! - `up.via(node)` — resolves input to Async (adds parent `up`)
-//! - `thread.add(node)` — requires resolved input, Sync or Deferred output
+//! - `thread.add(node)` — requires resolved input, any output
 //! - consumed by `node.via(down)` — requires resolved input, Deferred output
 //!
 //! Builder type states:
@@ -16,6 +17,8 @@
 //! - `Node<Async, Deferred>` — async in, consumed as parent or sink
 //! - `Node<Sync, Sync>` — sync in, sync out (terminal)
 //! - `Node<Async, Sync>` — async in, sync out (owns parents)
+//! - `Node<Sync, Direct>` — sync in, caller's sink out (terminal)
+//! - `Node<Async, Direct>` — async in, caller's sink out (owns parents)
 //!
 //! `Deferred` output is wired at build time when consumed by `node.via(down)`.
 //!

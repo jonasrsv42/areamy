@@ -3,7 +3,7 @@
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Add, Closeable, Get, Outputs, TryPush, TryPushable};
+use crate::graph::{Add, Closeable, Edge, Get, Out, Outputs, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::bifurcation::routine::tests::MockBifurcation;
 use crate::node::bifurcation::work::node::{BifurcationTrait, Node as BifurcationNode};
@@ -29,6 +29,10 @@ struct PollParent<'params, D> {
 
 impl<D> Connection for PollParent<'_, D> {}
 
+impl<D> Edge<Out> for PollParent<'_, D> {
+    type Message = Message<D, Signal>;
+}
+
 impl<'params, D: Send + Sync + 'static> Add<PollSink<'params, D>> for PollParent<'params, D> {
     fn add(&mut self, sink: Box<PollSink<'params, D>>) -> Result<(), Error> {
         self.outputs.push(sink);
@@ -47,6 +51,10 @@ struct WorkParent<'params, D> {
 }
 
 impl<D> Connection for WorkParent<'_, D> {}
+
+impl<D> Edge<Out> for WorkParent<'_, D> {
+    type Message = Message<D, Signal>;
+}
 
 impl<'params, D: Send + Sync + 'static> Add<WorkSink<'params, D>> for WorkParent<'params, D> {
     fn add(&mut self, sink: Box<WorkSink<'params, D>>) -> Result<(), Error> {

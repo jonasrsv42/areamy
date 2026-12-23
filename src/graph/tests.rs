@@ -256,7 +256,7 @@ impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sy
 
 /// The sink its push output takes.
 impl Outputs for Node {
-    type Sink = dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync;
 }
 
 /// Method for adding a schedulable node to be worked on.

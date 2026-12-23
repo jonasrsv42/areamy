@@ -1,7 +1,6 @@
 use crate::error::Error;
-use crate::graph;
 use crate::graph::marker::Unary;
-use crate::graph::{Get, Outlet, Outputs};
+use crate::graph::{Get, Message, Outputs};
 
 /// [`Pushes`] is the data-only edge: `up.pushes(&down)?`. `up` keeps running where it is and
 /// pushes into `down`'s input.
@@ -28,5 +27,5 @@ pub trait Pushes: Outputs<Unary> {
     /// Pushes this node's output into `down`'s input.
     fn pushes<DataType>(&mut self, down: &impl Get<Self::Sink, Unary>) -> Result<(), Error>
     where
-        Self::Sink: Outlet<Message: graph::Message<Data = DataType>>;
+        Self::Message: Message<Data = DataType>;
 }

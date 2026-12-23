@@ -26,7 +26,7 @@ pushes_signal_mismatch                           1 E0271
 pushes_wrong_annotation                          1 E0271
 reader_from_unnamed_side                         1 E0277
 reader_wrong_annotation                          1 E0271
-tee_wrong_annotation                             2 E0271 E0271
+tee_wrong_annotation                             1 E0271
 then_data_mismatch                               1 E0277
 then_non_routine                                 1 E0277
 via_annotation_data_mismatch                     1 E0271
@@ -34,7 +34,7 @@ via_annotation_upstream_mismatch                 2 E0271 E0271
 via_biunion_side_data_mismatch                   1 E0271
 via_data_and_signal_mismatch                     1 E0271
 via_data_mismatch                                1 E0271
-via_from_borrowed_side                           1 E0599
+via_from_borrowed_side                           1 E0277
 via_from_unnamed_side                            1 E0599
 via_into_borrowed_side                           1 E0277
 via_non_routine                                  7 E0277 E0277 E0277 E0277 E0277 E0277 E0599

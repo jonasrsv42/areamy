@@ -1,7 +1,7 @@
 use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
 use crate::graph::marker::{Connection, Unary};
-use crate::graph::{Add, BoxAs, Outlet, Outputs};
+use crate::graph::{Add, BoxAs, Outputs};
 use crate::message::Message;
 use crate::signal::{Origin, Trackable};
 
@@ -24,24 +24,22 @@ where
 ///
 /// The tee gets every message the node pushes, signals included. A poll node tees once it has
 /// `.output()`.
-pub trait Tees<'params, SignalType> {
+pub trait Tees<SignalType> {
     /// Adds a buffered output to this node and returns its reader.
     fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>;
 }
 
-impl<'params, NodeType: Connection, SignalType> Tees<'params, SignalType> for NodeType {
+impl<NodeType: Connection, SignalType> Tees<SignalType> for NodeType {
     fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>,
     {
         let buffer = Receiver::new();
@@ -82,6 +80,7 @@ where
 mod tests {
     use super::*;
     use crate::Workable;
+    use crate::graph::{Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::Sink;
 
@@ -95,6 +94,10 @@ mod tests {
 
     impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Edge<Out> for MockNode {
+        type Message = Message<usize, Trackable<&'static str>>;
     }
 
     impl Workable for MockNode {
@@ -119,7 +122,7 @@ mod tests {
     }
 
     impl Outputs for MockNode {
-        type Sink = dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync;
+        type Sink = dyn Sink<Message = Self::Message> + Send + Sync;
     }
 
     #[test]

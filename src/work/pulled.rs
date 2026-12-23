@@ -21,12 +21,8 @@ use core::any::type_name;
 pub struct Pulled<'params, PullableType: Pullable> {
     pullable: PullableType,
     /// A refused message waits here, and nothing new is pulled until it is delivered.
-    outputs: Fanout<Box<SinkOf<'params, PullableType>>>,
+    outputs: Fanout<Box<dyn Sink<Message = PullableType::Message> + Send + Sync + 'params>>,
 }
-
-/// The [Sink] a [Pulled] pushes its [Pullable::Message] into.
-type SinkOf<'params, PullableType> =
-    dyn Sink<Message = <PullableType as Pullable>::Message> + Send + Sync + 'params;
 
 impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
     /// Wrap `pullable`; data, signal and thread types come from it.
@@ -71,17 +67,17 @@ where
     }
 }
 
-impl<'params, PullableType: Pullable> Add<SinkOf<'params, PullableType>>
+impl<'params, PullableType: Pullable> Add<<Self as Outputs>::Sink>
     for Pulled<'params, PullableType>
 {
-    fn add(&mut self, sink: Box<SinkOf<'params, PullableType>>) -> Result<(), Error> {
+    fn add(&mut self, sink: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.outputs.add(sink);
         Ok(())
     }
 }
 
 impl<'params, PullableType: Pullable> Outputs for Pulled<'params, PullableType> {
-    type Sink = SinkOf<'params, PullableType>;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 
 #[cfg(test)]

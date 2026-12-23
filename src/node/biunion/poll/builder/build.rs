@@ -120,7 +120,7 @@ where
 {
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<Message<T::Out, T::Signal>>,
+        edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self.input.left.ready(graph);
@@ -188,7 +188,7 @@ where
 {
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<Message<T::Out, T::Signal>>,
+        edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self
@@ -259,7 +259,7 @@ where
 {
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<Message<T::Out, T::Signal>>,
+        edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self.input.left.ready(graph);
@@ -329,7 +329,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Async, Deferred, T> {
     fn build(
         self: Box<Self>,
-        edge: edge::Sender<Message<T::Out, T::Signal>>,
+        edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
         let left = self

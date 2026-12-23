@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity, Unary};
-use crate::graph::{Add, Get, Outputs};
+use crate::graph::{Add, Edge, Get, Out, Outputs};
 use core::marker::PhantomData;
 
 /// [`SelectMut`] is a node borrowed at one [Multiplicity], exposed as [Unary]. See
@@ -46,6 +46,14 @@ where
     fn add(&mut self, connection: Box<ConnectionType>) -> Result<(), Error> {
         self.node.add(connection)
     }
+}
+
+impl<NodeType, MultiplicityType> Edge<Out> for SelectMut<'_, NodeType, MultiplicityType>
+where
+    NodeType: Edge<Out<MultiplicityType>>,
+    MultiplicityType: Multiplicity,
+{
+    type Message = NodeType::Message;
 }
 
 impl<NodeType, MultiplicityType> Outputs<Unary> for SelectMut<'_, NodeType, MultiplicityType>

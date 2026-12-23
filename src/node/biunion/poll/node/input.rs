@@ -1,18 +1,15 @@
 use super::{NodeState, Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::Receivable;
 use crate::graph::marker::Connection;
-use crate::message::Message;
 use crate::node::biunion;
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;
 use crate::poll::Pollable;
 use crate::thread::Threaded;
 
-/// A biunion input side: the data and inlet it carries.
+/// A biunion input side: the data it carries.
 pub trait InputSide<T: Types>: biunion::Side {
     type Data;
-    type Inlet: Receivable<Message = Message<Self::Data, T::Signal>>;
 }
 
 /// How a side drains into the routine.
@@ -24,12 +21,10 @@ pub(super) trait Feeding<T: Types>: InputSide<T> {
 
 impl<T: Types> InputSide<T> for biunion::Left {
     type Data = T::Left;
-    type Inlet = T::LeftInlet;
 }
 
 impl<T: Types> InputSide<T> for biunion::Right {
     type Data = T::Right;
-    type Inlet = T::RightInlet;
 }
 
 impl<T: Types> Feeding<T> for biunion::Left {

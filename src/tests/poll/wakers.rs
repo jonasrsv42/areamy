@@ -8,7 +8,7 @@ use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
 use crate::wake::Waker;
 use crate::work::Writer;
-use crate::{Accept, At, Closeable, Message, Pushable, Trackable, Writes, biunion};
+use crate::{Accept, At, Closeable, Message, Pushable, Writes, biunion};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU8, Ordering};
 use core::time::Duration;
@@ -77,7 +77,7 @@ impl crate::Poll for Probe {
 impl poll::LineRoutine<usize, usize> for Probe {}
 impl poll::BiunionRoutine<usize, usize, usize> for Probe {}
 
-type Input = Writer<'static, usize, Trackable<&'static str>>;
+type Input = Writer<'static, Message<usize>>;
 
 /// Run `thread`, push one message through `writer`, and return what the probe saw. Closes `idle`
 /// too: the node ends with its last input.

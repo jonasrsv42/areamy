@@ -186,7 +186,7 @@ struct GraphEvent {
 /// Everything the orchestrator hangs onto for one generation.
 struct GenerationHandles<'params> {
     bundle: ThreadBundleHandle<'params>,
-    writer: Writer<'params, usize, areamy::Trackable<&'static str>>,
+    writer: Writer<'params, Message<usize>>,
     /// JoinHandle for the helper thread that drains the sink-side
     /// Receiver into `seen`.
     drain: JoinHandle<()>,

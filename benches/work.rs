@@ -22,7 +22,8 @@ areamy::thread_id!(Helper);
 type Signal = Trackable<&'static str>;
 
 /// Three pass-through lines chained with `via` on one thread.
-fn three_lines<T: Clone + Send + Sync + 'static>() -> (Writer<'static, T>, Reader<'static, T>) {
+fn three_lines<T: Clone + Send + Sync + 'static>()
+-> (Writer<'static, Message<T>>, Reader<'static, T>) {
     let first = Line::of(Pass::<T>::new());
     let writer = first.writer().unwrap();
     let third = first

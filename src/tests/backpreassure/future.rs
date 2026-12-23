@@ -52,7 +52,7 @@ fn bounded_line<F>(
     routine: F,
 ) -> (
     poll::Thread<'static, FutureThread>,
-    Writer<'static, usize, Signal>,
+    Writer<'static, Message<usize>>,
     Receiver<usize, Signal>,
 )
 where
@@ -273,8 +273,8 @@ fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
 /// one output; plus a writer per side.
 fn bounded_biunion() -> (
     poll::Thread<'static, FutureThread>,
-    Writer<'static, usize, Signal>,
-    Writer<'static, usize, Signal>,
+    Writer<'static, Message<usize>>,
+    Writer<'static, Message<usize>>,
     Receiver<usize, Signal>,
 ) {
     let mut thread = poll::Thread::<FutureThread>::new();

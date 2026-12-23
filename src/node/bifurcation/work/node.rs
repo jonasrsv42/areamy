@@ -357,7 +357,7 @@ pub mod tests {
         right: Option<NonZeroUsize>,
     ) -> (
         Hold,
-        Writer<'static, usize>,
+        Writer<'static, Message<usize>>,
         Receiver<usize, TestSignal>,
         Receiver<usize, TestSignal>,
     ) {

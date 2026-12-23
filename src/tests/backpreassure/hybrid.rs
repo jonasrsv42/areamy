@@ -38,7 +38,7 @@ fn a_stalled_sink_stops_pull_work_and_poll_stages_back_to_the_writer() {
 
     // Pull stage, run by the first work thread: writer → bounded buffer → pull line.
     let buffer = WriterBuffer::<usize, Signal, PullStage>::bounded(one());
-    let mut writer: Writer<'static, usize, Signal> = buffer.writer().unwrap();
+    let mut writer: Writer<'static, Message<usize>> = buffer.writer().unwrap();
     let pulled = work::Pulled::of(buffer.then(MockWaitLine::new(1)));
     let mut first = pulled
         .via(Line::builder().bounded(one()).build(MockWaitLine::new(1)))

@@ -20,6 +20,7 @@ use crate::thread::{ThreadId, Threaded};
 /// [GraphBuilder::build](crate::poll::graph::GraphBuilder::build).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned by a poll node",
+    note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
     note = "a work node can't be owned by a poll node: bridge with a Sync input (`.input()` + `pushes`)",
     note = "a poll node with `.output()` can't also be owned (`via`): feed consumers with `pushes` or `tee`"
 )]

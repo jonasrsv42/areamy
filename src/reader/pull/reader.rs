@@ -3,21 +3,18 @@ use crate::graph;
 use crate::graph::marker::Connection;
 use crate::pull::Pullable;
 use crate::reader;
-use crate::thread::{DefaultThread, ThreadId, Threaded};
+use crate::thread::{DefaultThread, Threaded};
 
-/// A pull [`Reader`] owns a [Pullable] and pulls it on read.
-pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread>
-where
-    ThreadIdType: ThreadId,
-{
+/// A pull [`Reader`] owns a [Pullable] on the [DefaultThread] and pulls it on read.
+pub struct Reader<'params, MessageType> {
     // We store it in the heap to mask the recursive `Pullable` type.
     // If one does not want a heap allocation then reading directly from the pullable is OK.
-    pullable: Box<dyn Pullable<ThreadId = ThreadIdType, Message = MessageType> + 'params>,
+    pullable: Box<dyn Pullable<ThreadId = DefaultThread, Message = MessageType> + 'params>,
 }
 
-impl<MessageType, ThreadIdType: ThreadId> Connection for Reader<'_, MessageType, ThreadIdType> {}
+impl<MessageType> Connection for Reader<'_, MessageType> {}
 
-impl<'params, MessageType> Reader<'params, MessageType, DefaultThread> {
+impl<'params, MessageType> Reader<'params, MessageType> {
     pub fn new(
         pullable: impl Pullable<ThreadId = DefaultThread, Message = MessageType> + 'params,
     ) -> Self {
@@ -27,15 +24,11 @@ impl<'params, MessageType> Reader<'params, MessageType, DefaultThread> {
     }
 }
 
-impl<MessageType, ThreadIdType: ThreadId> Threaded for Reader<'_, MessageType, ThreadIdType> {
-    type ThreadId = ThreadIdType;
+impl<MessageType> Threaded for Reader<'_, MessageType> {
+    type ThreadId = DefaultThread;
 }
 
-impl<MessageType, ThreadIdType> Pullable for Reader<'_, MessageType, ThreadIdType>
-where
-    MessageType: graph::Message + Send + Sync,
-    ThreadIdType: ThreadId,
-{
+impl<MessageType: graph::Message + Send + Sync> Pullable for Reader<'_, MessageType> {
     type Message = MessageType;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
@@ -43,11 +36,7 @@ where
     }
 }
 
-impl<MessageType, ThreadIdType> reader::Reader for Reader<'_, MessageType, ThreadIdType>
-where
-    MessageType: graph::Message + Send + Sync,
-    ThreadIdType: ThreadId,
-{
+impl<MessageType: graph::Message + Send + Sync> reader::Reader for Reader<'_, MessageType> {
     type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {

@@ -9,9 +9,6 @@ use crate::thread::Threaded;
 /// and receives the node's [Context]: its wakers and its timer. A poll means the node may have
 /// work, not that it was woken: see [wake order](crate::poll#wake-order).
 ///
-/// Like [crate::work::Workable], a [Pollable] is [Threaded] to ensure nodes are only added to
-/// matching threads (compile-time safety).
-///
 /// Not [crate::node::routine::Poll]: that is the user routine layer, where `Closed` is fatal.
 /// Here `Closed` is control flow and, like `Ready`, drops the node.
 pub trait Pollable: Threaded + Connection {

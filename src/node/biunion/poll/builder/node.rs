@@ -61,7 +61,8 @@ where
 {
 }
 
-/// Only the states that can be owned name a thread.
+/// Only the states that can be owned: a thread checks the ones it takes by
+/// [GraphBuilder](crate::poll::graph::GraphBuilder).
 impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Sync, Deferred, T> {
     type ThreadId = T::ThreadId;
 }

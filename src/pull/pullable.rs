@@ -10,9 +10,8 @@ use crate::thread::Threaded;
 mod default;
 
 /// [`Pullable`] combines [crate::work::Workable] and [crate::graph::Pushable] in being both a
-/// scheduling and dataflow [Connection]. As with [crate::work::Workable] the [Pullable] connection
-/// has a unique [Threaded::ThreadId] associated with it as well as a [Pullable::Message],
-/// usually a [Message<DataType, SignalType>], that it will yield upon scheduling.
+/// scheduling and dataflow [Connection]. Scheduled, it yields a [Pullable::Message], usually a
+/// [Message<DataType, SignalType>].
 ///
 /// A [Pullable] is less flexible but is useful to declare line segments in the graph. It lets
 /// us skip the syncronization parts of [crate::graph::Pushable] connections.

@@ -1,47 +1,41 @@
 use crate::thread::ThreadId;
 
-/// A unit of computation threaded into the graph: a node that a thread schedules.
+/// A unit of computation threaded into the graph: a thread schedules it, directly or through its
+/// owner.
 ///
-/// Its [ThreadId](Threaded::ThreadId) is a marker that colors the node. An owner schedules what it
-/// owns, so an owning connection requires one color on both sides, and a thread takes only nodes
-/// of its own. A connection that only exchanges data may cross colors. The color is named where a
-/// node meets a thread and inferred from there along owning connections, never along data ones.
+/// Its [ThreadId](Threaded::ThreadId) is a marker that colors it. The color is stated by the
+/// node's type or where the node meets a thread, and bubbles along owning connections: an owner
+/// schedules what it owns, so both have one color. Data connections don't carry it.
 ///
-/// With each node moved into its one owner, the coloring rules out at compile time:
+/// As a node also moves into its one owner, coloring rules out at compile time:
 ///
-/// - Orphaned nodes: one that no named thread reaches has no color to infer, and doesn't compile.
-///   One whose color is fixed where it is made can still be dropped unscheduled, with a
-///   `#[must_use]` warning at most.
-/// - Scheduling overlap: a node has one owner and one color, so no two threads schedule it.
-/// - Scheduling contention: an owning tree is one color and one thread takes it whole, so threads
-///   meet only at data connections.
+/// - Orphaned nodes: no color reaches them. A node with a color can still be dropped unscheduled.
+/// - Scheduling overlap: a second owner, or an owner or thread of another color.
+/// - Scheduling contention: a tree of owners is wired in one color and moves to its thread whole,
+///   so trees meet only at data connections.
 ///
-/// A thread of another color refuses the node:
+/// A color is a type, not an OS thread: nothing checks which one runs it, or that only one does.
 ///
-/// ```compile_fail,E0271
-/// use areamy::{Connection, Streams, Threaded, Workable, error::Error, thread_id};
-///
-/// thread_id!(Audio, Network);
-///
-/// struct Mic;
-/// impl Threaded for Mic {
-///     type ThreadId = Audio;
-/// }
-/// # impl Connection for Mic {}
-/// # impl Workable for Mic {
-/// #     fn work(&mut self) -> Result<(), Error> {
-/// #         Ok(())
-/// #     }
+/// ```compile_fail,E0283
+/// # include!("../graph/misuse/routines.rs");
+/// # use areamy::{Pushes, Streams, Via, Writes, work::Line};
+/// # areamy::thread_id!(Audio);
+/// # fn main() -> Result<(), areamy::error::Error> {
+/// # let mic = Line::of(pass());
+/// # let _input = mic.writer()?;
+/// let mut encoder = mic.via(Line::of(pass()))?;
+/// let meter = Line::of(pass());
+/// encoder.pushes(&meter)?;
+/// let _audio = encoder.stream::<Audio>(); // colors `encoder` and `mic`, but not `meter`
+/// # Ok(())
 /// # }
-///
-/// let _thread = Mic.stream::<Network>();
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` names no thread",
     note = "a node type of your own names its thread: `impl Threaded for MyNode {{ type ThreadId = ..; }}`"
 )]
 pub trait Threaded {
-    /// The node's color: the thread that schedules it.
+    /// The node's color.
     type ThreadId: ThreadId;
 }
 

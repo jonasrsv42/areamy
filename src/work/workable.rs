@@ -4,12 +4,8 @@ use crate::thread::Threaded;
 
 mod default;
 
-/// A [`Workable`] is a [Connection] in our graph that is used to for scheduling.
+/// A [`Workable`] is a [Connection] in our graph that is used for scheduling.
 /// A downstream works its upstreams through this.
-///
-/// A [Workable] is [Threaded]: its [ThreadId](Threaded::ThreadId) is the unique thread that
-/// is allowed to [Workable::work] on this node. By marking nodes we can ensure we don't have
-/// threads contending on nodes.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a work node",
     note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"

@@ -166,7 +166,7 @@ where
     RoutineType: LineRoutine<In, Out>,
 {
     /// Create a [Line] with routine [LineRoutine]. Wire it with [crate::Pushes],
-    /// [crate::Via] and [crate::Schedules]; its thread is inferred from them.
+    /// [crate::Via] and [crate::Schedules]; the owning ones infer its thread.
     ///
     /// * `worker` - A [LineRoutine] that will transform data in this node.
     pub fn of(worker: RoutineType) -> Self {

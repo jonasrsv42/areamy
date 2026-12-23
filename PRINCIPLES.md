@@ -15,8 +15,8 @@ This rules out designs that decouple nodes from ownership: arenas, index or hand
 
 - Every node carries a `ThreadId`, through `thread::Threaded`. Owning connections require matching ids; data edges may cross threads. `Threaded` documents what this rules out.
 - Blueprints are `Send`. Thread-affine state (`Rc` edges, local wakers, `!Send` routines) is created on the thread it lives on.
-- Work and pull nodes are standalone; their `ThreadId` is inferred from wiring.
-- Poll nodes are minted by their thread (`&mut self`) because they reserve their nodes eagerly. A minted node that is never added fails at build.
+- Work and pull nodes are standalone; their `ThreadId` is inferred along owning connections.
+- Poll nodes are minted by their thread (`&mut self`) because they reserve their nodes eagerly. A minted node that is never added fails when its thread builds the graph, at runtime.
 
 ## Explicit over implicit
 

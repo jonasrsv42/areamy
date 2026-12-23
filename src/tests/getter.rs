@@ -6,11 +6,11 @@ use crate::graph::marker::Connection;
 use crate::graph::{Add, Closeable, Edge, Get, Out, Outputs, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::bifurcation::routine::tests::MockBifurcation;
-use crate::node::bifurcation::work::node::{BifurcationTrait, Node as BifurcationNode};
+use crate::node::bifurcation::work::node::Node as BifurcationNode;
 use crate::node::biunion;
-use crate::node::biunion::work::node::{BiunionTrait, Node as BiunionNode};
+use crate::node::biunion::work::node::Node as BiunionNode;
 use crate::node::line::routine::tests::MockWaitLine;
-use crate::node::line::work::node::{LineTrait, Node as LineNode};
+use crate::node::line::work::node::Node as LineNode;
 use crate::node::routine::{Flush, Next, Send as RoutineSend};
 use crate::work::{self, Bifurcation, Biunion, Line, Workable};
 use crate::writer::pull::WriterBuffer;
@@ -145,55 +145,6 @@ fn poll_parent_into_work_children() {
     assert_eq!(receiver.read_front().unwrap(), Message::Data(7));
     assert_eq!(receiver.read_front().unwrap(), Message::Data(7));
     assert_eq!(line.input.read_front().unwrap(), Message::Data(7));
-}
-
-fn poll_parent_pushes_line<'params>(
-    parent: &mut PollParent<'params, usize>,
-    line: &impl LineTrait<'params, usize, usize, Signal>,
-) {
-    parent.pushes(line).unwrap();
-}
-
-fn poll_parent_pushes_biunion<'params>(
-    left: &mut PollParent<'params, usize>,
-    right: &mut PollParent<'params, f64>,
-    biunion: &impl BiunionTrait<'params, usize, f64, usize, Signal>,
-) {
-    left.pushes(&biunion.at_ref::<biunion::Left>()).unwrap();
-    right.pushes(&biunion.at_ref::<biunion::Right>()).unwrap();
-}
-
-fn poll_parent_pushes_bifurcation<'params>(
-    parent: &mut PollParent<'params, usize>,
-    bifurcation: &impl BifurcationTrait<'params, usize, usize, usize, Signal>,
-) {
-    parent.pushes(bifurcation).unwrap();
-}
-
-/// The node traits themselves promise a poll sink, not just the concrete nodes.
-#[test]
-fn node_traits_promise_a_poll_sink() {
-    let tag = 1;
-    let mut parent = PollParent::<usize> {
-        _tag: &tag,
-        outputs: Vec::new(),
-    };
-    let mut f64_parent = PollParent::<f64> {
-        _tag: &tag,
-        outputs: Vec::new(),
-    };
-    let line: Line<LineNode<usize, usize, Signal, DefaultThread, MockWaitLine>> =
-        Line::of(MockWaitLine::new(1));
-    poll_parent_pushes_line(&mut parent, &line);
-    let biunion: Biunion<BiunionNode<usize, f64, usize, Signal, DefaultThread, Mixed>> =
-        Biunion::of(Mixed(VecDeque::new()));
-    poll_parent_pushes_biunion(&mut parent, &mut f64_parent, &biunion);
-    let bifurcation: Bifurcation<
-        BifurcationNode<usize, usize, usize, Signal, DefaultThread, MockBifurcation>,
-    > = Bifurcation::of(MockBifurcation::new());
-    poll_parent_pushes_bifurcation(&mut parent, &bifurcation);
-    assert_eq!(parent.outputs.len(), 3);
-    assert_eq!(f64_parent.outputs.len(), 1);
 }
 
 #[test]

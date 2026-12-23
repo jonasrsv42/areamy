@@ -5,7 +5,9 @@ use crate::edge::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::ThreadBundle;
 use crate::work;
-use crate::{At, Closeable, Message, Pushable, Pushes, Streams, Writes, bifurcation, biunion};
+use crate::{
+    At, Closeable, Message, Pushable, Pushes, Reads, Streams, Via, Writes, bifurcation, biunion,
+};
 use alloc::collections::VecDeque;
 
 #[test]
@@ -150,4 +152,45 @@ fn bifurcation_work_borrowed() {
     });
 
     let _ = threshold;
+}
+
+/// Borrowed nodes own borrowed nodes, through every side: a bifurcation's Left and Right, a
+/// biunion's Left and Right.
+#[test]
+fn owning_chain_borrowed() {
+    let _deadline = deadline(DEADLINE);
+    let (high, low, bias, multiplier) = (10, 5, 100, 3);
+    let router = |threshold| {
+        work::Bifurcation::of(BorrowingBifurcation {
+            threshold,
+            left: VecDeque::new(),
+            right: VecDeque::new(),
+        })
+    };
+
+    let outer = router(&high);
+    let scale = work::Line::of(BorrowingLine::new(&multiplier));
+    let mut to_outer = outer.writer().unwrap();
+    let mut to_scale = scale.writer().unwrap();
+
+    let inner = outer.at::<bifurcation::Left>().via(router(&low)).unwrap();
+    let merge = work::Biunion::of(BorrowingBiunion {
+        bias: &bias,
+        out: VecDeque::new(),
+    });
+    let merge = inner
+        .at::<bifurcation::Right>()
+        .via(merge.at::<biunion::Left>())
+        .unwrap();
+    let merge = scale.via(merge.at::<biunion::Right>()).unwrap();
+    let mut reader = merge.reader().unwrap();
+
+    // Left of `outer`, right of `inner`.
+    to_outer.push(Message::Data(7)).unwrap();
+    to_scale.push(Message::Data(2)).unwrap();
+    to_outer.close().unwrap();
+    to_scale.close().unwrap();
+
+    assert_eq!(reader.read().unwrap(), Message::Data(107)); // 7 + 100
+    assert_eq!(reader.read().unwrap(), Message::Data(600)); // 2 * 3 * 100
 }

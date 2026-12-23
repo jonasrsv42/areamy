@@ -305,7 +305,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType: Upstream<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Node<'params, Async, OutEdgeType, T>;
 
@@ -329,7 +329,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType: Upstream<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Self;
 

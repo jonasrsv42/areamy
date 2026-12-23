@@ -6,7 +6,7 @@ use super::node::{BuilderInput, Node};
 use super::traits::ResolveParent;
 use super::types::Types;
 use crate::error::Error;
-use crate::graph::{Downstream, Select};
+use crate::graph::{Downstream, Edge, In, Select};
 use crate::message::Message;
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Kind};
@@ -98,11 +98,8 @@ where
             T::Signal,
             T::ThreadId,
         >,
-    UpstreamType: Upstream<
-            'params,
-            Message = Message<MultiplicityType::Data, T::Signal>,
-            ThreadId = T::ThreadId,
-        >,
+    Self: Edge<In, Message = Message<MultiplicityType::Data, T::Signal>>,
+    UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = MultiplicityType::Resolved;
 

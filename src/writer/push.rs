@@ -1,10 +1,9 @@
 use crate::edge::deadlock::deadlock;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Unary};
-use crate::graph::{self, Closeable, Get, Outlet, Pushable, TryPush, TryPushable};
+use crate::graph::{self, Closeable, Edge, Get, In, Outlet, Pushable, TryPush, TryPushable};
 use crate::message::Message;
-use crate::signal::Origin;
-use crate::work::{DynSink, Sink};
+use crate::work::DynSink;
 
 /// A [`Writer`] pushes into a node's input from outside the graph. See [Writes].
 pub struct Writer<'params, MessageType> {
@@ -45,29 +44,20 @@ impl<'params, NodeType: Connection> Writes<'params> for NodeType {
     }
 }
 
-/// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer]
-/// can feed: `node.expects::<Frame>()`. A type annotation only; it connects nothing.
+/// [`Expects`] pins the data type of an input nothing connects to here: `node.expects::<Frame>()`.
+/// A type annotation only; it connects nothing.
 ///
 /// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().expects::<Frame>()`.
-pub trait Expects<'params, SignalType> {
+pub trait Expects: Edge<In> {
     /// Pins the input's data type; connects nothing.
     fn expects<DataType>(&self)
     where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Get<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params, Unary>;
-}
-
-// Bounded on the impl, so `&mut` bindings and guards autoderef to the node.
-impl<'params, NodeType: Connection, SignalType> Expects<'params, SignalType> for NodeType {
-    fn expects<DataType>(&self)
-    where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Get<dyn Sink<Message = Message<DataType, SignalType>> + Send + Sync + 'params, Unary>,
+        Self::Message: graph::Message<Data = DataType>,
     {
     }
 }
+
+impl<NodeType: Edge<In>> Expects for NodeType {}
 
 impl<MessageType: graph::Message> Outlet for Writer<'_, MessageType> {
     type Message = MessageType;

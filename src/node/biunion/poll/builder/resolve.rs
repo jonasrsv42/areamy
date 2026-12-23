@@ -11,7 +11,7 @@ use crate::message::Message;
 use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, Kind};
 use crate::poll::input;
-use crate::poll::traits::AsyncParent;
+use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
@@ -28,7 +28,7 @@ where
     fn resolve(
         node: Node<'params, Deferred, RightEdge, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<'params, Message = Message<T::Left, T::Signal>, ThreadId = T::ThreadId>
+            dyn Upstream<'params, Message = Message<T::Left, T::Signal>, ThreadId = T::ThreadId>
                 + 'params,
         >,
     ) -> Self::Resolved {
@@ -62,7 +62,7 @@ where
     fn resolve(
         node: Node<'params, LeftEdge, Deferred, OutEdge, T>,
         parent: Box<
-            dyn AsyncParent<'params, Message = Message<T::Right, T::Signal>, ThreadId = T::ThreadId>
+            dyn Upstream<'params, Message = Message<T::Right, T::Signal>, ThreadId = T::ThreadId>
                 + 'params,
         >,
     ) -> Self::Resolved {
@@ -98,7 +98,7 @@ where
             T::Signal,
             T::ThreadId,
         >,
-    UpstreamType: AsyncParent<
+    UpstreamType: Upstream<
             'params,
             Message = Message<MultiplicityType::Data, T::Signal>,
             ThreadId = T::ThreadId,

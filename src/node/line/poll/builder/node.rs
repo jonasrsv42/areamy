@@ -42,7 +42,7 @@ use crate::poll::edge::{self, Async, Deferred, Direct, Kind, Null, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
-use crate::poll::traits::AsyncParent;
+use crate::poll::traits::Upstream;
 use crate::poll::{Budget, Phase};
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
@@ -94,7 +94,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// - `.input()` → resolve input to Sync
     /// - `.output()` → resolve output to Sync
     /// - `up.via(node)` → Async input (adds parent `up`)
-    /// - consumed by `node.via(down)` → Deferred output (AsyncParent)
+    /// - consumed by `node.via(down)` → Deferred output (Upstream)
     pub fn line<InType, OutType, SignalType, FactoryType>(
         &mut self,
         factory: FactoryType,
@@ -287,7 +287,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType: AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
+    UpstreamType: Upstream<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
 {
     type Out = Node<'params, Async, OutEdgeType, T>;
 
@@ -311,7 +311,7 @@ impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
 where
     OutEdgeType: Kind,
     T: Types<'params>,
-    UpstreamType: AsyncParent<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
+    UpstreamType: Upstream<'params, Message = Message<T::In, T::Signal>, ThreadId = T::ThreadId>,
 {
     type Out = Self;
 
@@ -505,11 +505,11 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 }
 
 // ============================================================
-// AsyncParent — calls factory.create() on async thread
+// Upstream — calls factory.create() on async thread
 // ============================================================
 
 /// Node<Sync, Deferred>
-impl<'params, T> AsyncParent<'params> for Node<'params, Sync, Deferred, T>
+impl<'params, T> Upstream<'params> for Node<'params, Sync, Deferred, T>
 where
     T: Types<'params>,
     T::In: Send + core::marker::Sync,
@@ -529,7 +529,7 @@ where
 }
 
 /// Node<Async, Deferred>
-impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Deferred, T> {
+impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Deferred, T> {
     type Message = Message<T::Out, T::Signal>;
 
     fn build(

@@ -1,4 +1,4 @@
-//! Builder tests: GraphBuilder::build, AsyncParent::build, and typestate transitions.
+//! Builder tests: GraphBuilder::build, Upstream::build, and typestate transitions.
 
 use super::node::Node;
 use super::options::Options;
@@ -14,7 +14,7 @@ use crate::poll::context::mock::noop_context;
 use crate::poll::edge;
 use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
-use crate::poll::traits::AsyncParent;
+use crate::poll::traits::Upstream;
 use crate::thread::Threaded;
 use crate::wake::mock::noop_local_waker;
 use crate::{At, Pushable, Pushes, Trackable, Via, work};
@@ -41,7 +41,7 @@ fn built(
 
 /// The same for `node` built as a parent, feeding a fresh edge.
 fn built_as_parent(
-    node: impl AsyncParent<
+    node: impl Upstream<
         'static,
         Message = Message<usize, Trackable<&'static str>>,
         ThreadId = TestThread,
@@ -63,14 +63,14 @@ fn poll(
     node.pollable.poll(&mut noop_context())
 }
 
-/// Minimal AsyncParent that produces zero nodes of its own.
+/// Minimal Upstream that produces zero nodes of its own.
 struct MockParent;
 
 impl Threaded for MockParent {
     type ThreadId = TestThread;
 }
 
-impl AsyncParent<'static> for MockParent {
+impl Upstream<'static> for MockParent {
     type Message = Message<usize, Trackable<&'static str>>;
 
     fn build(
@@ -157,7 +157,7 @@ fn async_async_sync_output() {
 }
 
 // ============================================================
-// AsyncParent — biunion consumed as parent
+// Upstream — biunion consumed as parent
 // ============================================================
 
 #[test]
@@ -237,7 +237,7 @@ fn async_async_deferred_sink() {
 }
 
 // ============================================================
-// AsyncParent — mixed async inputs consumed as parent
+// Upstream — mixed async inputs consumed as parent
 // ============================================================
 
 #[test]
@@ -348,7 +348,7 @@ impl Threaded for PushingParent {
     type ThreadId = TestThread;
 }
 
-impl AsyncParent<'static> for PushingParent {
+impl Upstream<'static> for PushingParent {
     type Message = Message<usize, Trackable<&'static str>>;
 
     fn build(

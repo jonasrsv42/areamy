@@ -360,20 +360,14 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params, biun
     }
 }
 
-impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Biunion<'params, T>
-where
-    T::Out: 'static,
-{
+impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Biunion<'params, T> {
     fn add(&mut self, closeable: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.outputs.add(closeable);
         Ok(())
     }
 }
 
-impl<'params, T: Types> Outputs for Biunion<'params, T>
-where
-    T::Out: 'static,
-{
+impl<'params, T: Types> Outputs for Biunion<'params, T> {
     type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 

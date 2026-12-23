@@ -11,8 +11,9 @@
 //! leaves its slots empty at build.
 
 use super::options::Options;
-use super::traits::{ResolveInput, ResolveOutput};
+use super::traits::ResolveInput;
 use super::types::{PollBiunion, Types};
+use crate::edge::fanout::Fanout;
 use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{self, Add, Edge, Get, Outputs};
@@ -171,7 +172,7 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
 }
 
 // ============================================================
-// .input::<Side>() / .output() — Sync, dispatched via ResolveInput / ResolveOutput
+// .input::<Side>() / .output() — Sync, in any order
 // ============================================================
 
 impl<'params, LeftEdge, RightEdge, OutEdge, T> Node<'params, LeftEdge, RightEdge, OutEdge, T>
@@ -188,13 +189,27 @@ where
     {
         S::resolve(self)
     }
+}
 
+impl<'params, LeftEdge, RightEdge, T> Node<'params, LeftEdge, RightEdge, Deferred, T>
+where
+    LeftEdge: Kind,
+    RightEdge: Kind,
+    T: Types<'params>,
+{
     /// Resolve the output to [`Sync`].
-    pub fn output(self) -> <Sync as ResolveOutput<Self>>::Resolved
+    pub fn output(self) -> Node<'params, LeftEdge, RightEdge, Sync, T>
     where
-        Sync: ResolveOutput<Self>,
+        T::Out: Clone + Send + core::marker::Sync,
     {
-        <Sync as ResolveOutput<Self>>::resolve(self)
+        Node {
+            reservation: self.reservation,
+            factory: self.factory,
+            input: self.input,
+            output: Fanout::new(),
+            options: self.options,
+            _phantom: PhantomData,
+        }
     }
 }
 

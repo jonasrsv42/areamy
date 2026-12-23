@@ -2,9 +2,6 @@
 //!
 //! [`ResolveInput`] dispatches `.input::<Side>()` to resolve
 //! left or right input to Sync based on the side marker.
-//!
-//! [`ResolveOutput`] dispatches `.output()` to resolve
-//! the output edge.
 
 use super::node::{BuilderInput, Node};
 use super::types::Types;
@@ -16,12 +13,6 @@ use core::marker::PhantomData;
 
 /// Resolve one input to Sync via `.input::<Side>()`.
 pub trait ResolveInput<Edge, Node> {
-    type Resolved;
-    fn resolve(node: Node) -> Self::Resolved;
-}
-
-/// Resolve output edge via `.output()`.
-pub trait ResolveOutput<Node> {
     type Resolved;
     fn resolve(node: Node) -> Self::Resolved;
 }
@@ -91,32 +82,6 @@ where
                 },
             },
             output: node.output,
-            _phantom: PhantomData,
-        }
-    }
-}
-
-// ============================================================
-// ResolveOutput — Sync
-// ============================================================
-
-/// Resolve output to Sync on any node with Deferred output.
-impl<'params, LeftEdge, RightEdge, T> ResolveOutput<Node<'params, LeftEdge, RightEdge, Deferred, T>>
-    for Sync
-where
-    LeftEdge: Kind,
-    RightEdge: Kind,
-    T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
-{
-    type Resolved = Node<'params, LeftEdge, RightEdge, Sync, T>;
-    fn resolve(node: Node<'params, LeftEdge, RightEdge, Deferred, T>) -> Self::Resolved {
-        Node {
-            reservation: node.reservation,
-            factory: node.factory,
-            options: node.options,
-            input: node.input,
-            output: Default::default(),
             _phantom: PhantomData,
         }
     }

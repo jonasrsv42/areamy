@@ -26,21 +26,17 @@ impl<'params, MessageType> Writer<'params, MessageType> {
 /// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().writer()?`. The data type is an
 /// optional annotation: `node.writer::<Frame>()?`. The signal is [Trackable](crate::Trackable);
 /// for another, use [Writer::of].
-pub trait Writes<'params> {
+pub trait Writes: Sized {
     /// Opens a [Writer] into this node's input.
-    fn writer<DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
-    where
-        Self: Get<DynSink<'params, Message<DataType>>, Unary>;
-}
-
-impl<'params, NodeType: Connection> Writes<'params> for NodeType {
-    fn writer<DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
+    fn writer<'params, DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
     where
         Self: Get<DynSink<'params, Message<DataType>>, Unary>,
     {
         Writer::of(self)
     }
 }
+
+impl<NodeType: Connection> Writes for NodeType {}
 
 /// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer] can
 /// feed: `node.expects::<Frame>()`. A type annotation only; it connects nothing.

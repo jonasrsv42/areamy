@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Edge, Out};
+use crate::graph::{Edge, Message, Out};
 
 mod downstream;
 
@@ -16,13 +16,15 @@ pub trait Via<DownstreamType>: Edge<Out> + Sized {
     /// Moves this node into `downstream`, which schedules it and takes its output.
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType>;
+        Self::Message: Message<Data = DataType>,
+        DownstreamType: Downstream<Self>;
 }
 
 impl<UpstreamType: Edge<Out>, DownstreamType> Via<DownstreamType> for UpstreamType {
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
-        DownstreamType: Downstream<Self, DataType>,
+        Self::Message: Message<Data = DataType>,
+        DownstreamType: Downstream<Self>,
     {
         downstream.own(self)
     }

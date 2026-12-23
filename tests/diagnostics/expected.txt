@@ -5,7 +5,7 @@
 bifurcation_side_via_biunion_side_data_mismatch  1 E0271
 bifurcation_side_via_data_mismatch               1 E0271
 bifurcation_side_via_poll_on_another_thread      3 E0271 E0277 E0277
-bifurcation_side_via_signal_mismatch             2 E0277 E0277
+bifurcation_side_via_signal_mismatch             1 E0271
 bifurcation_side_via_thread_mismatch             1 E0271
 poll_biunion_non_routine                         2 E0277 E0599
 poll_output_via_poll_on_another_thread           2 E0277 E0277
@@ -17,7 +17,7 @@ poll_via_work                                    3 E0277 E0277 E0277
 poll_via_work_on_another_thread                  4 E0271 E0277 E0277 E0277
 pulled_pushes_data_mismatch                      1 E0271
 pulled_via_data_mismatch                         1 E0271
-pulled_via_signal_mismatch                       2 E0271 E0271
+pulled_via_signal_mismatch                       1 E0271
 pushes_biunion_side_data_mismatch                1 E0271
 pushes_data_mismatch                             1 E0271
 pushes_receiver_data_mismatch                    1 E0271
@@ -30,7 +30,7 @@ then_data_mismatch                               1 E0277
 then_non_routine                                 1 E0277
 via_annotation_data_mismatch                     1 E0271
 via_biunion_side_data_mismatch                   1 E0271
-via_data_and_signal_mismatch                     2 E0271 E0271
+via_data_and_signal_mismatch                     1 E0271
 via_data_mismatch                                1 E0271
 via_from_borrowed_side                           1 E0599
 via_from_unnamed_side                            1 E0599
@@ -38,8 +38,8 @@ via_into_borrowed_side                           1 E0277
 via_non_routine                                  7 E0277 E0277 E0277 E0277 E0277 E0277 E0599
 via_signal_mismatch                              1 E0271
 via_thread_mismatch                              1 E0271
-via_without_writer                               2 E0271 E0271
-via_wrong_annotation                             2 E0271 E0271
+via_without_writer                               1 E0271
+via_wrong_annotation                             1 E0271
 work_via_poll                                    2 E0277 E0277
 work_via_poll_data_mismatch                      3 E0271 E0277 E0277
 work_via_poll_on_another_thread                  3 E0271 E0277 E0277

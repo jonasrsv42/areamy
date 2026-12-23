@@ -6,7 +6,7 @@ use crate::fatal;
 use crate::graph::Downstream;
 use crate::graph::marker::Connection;
 use crate::graph::{
-    Add, Closeable, Edge, Get, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
+    Add, Closeable, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
 };
 use crate::message::Message;
 #[cfg(test)]
@@ -195,6 +195,10 @@ impl Threaded for Node {
     type ThreadId = DefaultThread;
 }
 
+impl Edge<In> for Node {
+    type Message = Message<usize, Trackable<&'static str>>;
+}
+
 impl Edge<Out> for Node {
     type Message = Message<usize, Trackable<&'static str>>;
 }
@@ -268,9 +272,10 @@ impl Add<dyn Workable<ThreadId = DefaultThread>> for Node {
 
 /// A custom node owns its upstream like areamy's nodes do: a forwarding edge into its input,
 /// then the upstream added as a workable. See [crate::graph::Downstream].
-impl<UpstreamType> Downstream<UpstreamType, usize> for Node
+impl<UpstreamType> Downstream<UpstreamType> for Node
 where
-    UpstreamType: Upstream<'static, usize, Trackable<&'static str>, ThreadId = DefaultThread>,
+    UpstreamType:
+        Upstream<'static, Message = <Self as Edge<In>>::Message, ThreadId = DefaultThread>,
 {
     type Out = Self;
 

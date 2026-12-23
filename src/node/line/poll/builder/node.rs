@@ -300,7 +300,7 @@ impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
 // ============================================================
 
 /// `up.via(line)`: first parent, input Deferred → Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
+impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
     for Node<'params, Deferred, OutEdgeType, T>
 where
     OutEdgeType: Kind,
@@ -324,7 +324,7 @@ where
 }
 
 /// `up.via(line)`: further parent (fan-in), input stays Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType, T::In>
+impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
     for Node<'params, Async, OutEdgeType, T>
 where
     OutEdgeType: Kind,

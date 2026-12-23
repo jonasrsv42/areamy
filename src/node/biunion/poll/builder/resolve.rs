@@ -9,7 +9,7 @@ use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
-impl<'params, RightEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType, T::Left>
+impl<'params, RightEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
     for Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
 where
     RightEdge: Kind,
@@ -38,7 +38,7 @@ where
 }
 
 /// `up.via(node.at::<Right>())`: right Deferred → Async, keeping its reserved node.
-impl<'params, LeftEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType, T::Right>
+impl<'params, LeftEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
     for Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
 where
     LeftEdge: Kind,

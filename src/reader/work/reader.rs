@@ -36,7 +36,7 @@ pub trait Reads<'params, SignalType>: Sized {
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, ThreadId = DefaultThread>;
+        Self: Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = DefaultThread>;
 }
 
 impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for NodeType {
@@ -44,7 +44,7 @@ impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for N
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, ThreadId = DefaultThread>,
+        Self: Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = DefaultThread>,
     {
         Reader::of(self)
     }
@@ -60,7 +60,7 @@ where
     /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
     /// [DefaultThread]; otherwise use [Reads::reader].
     pub fn of(
-        node: impl Upstream<'params, DataType, SignalType, ThreadId = ThreadIdType>,
+        node: impl Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = ThreadIdType>,
     ) -> Result<Self, Error> {
         let buffer = Receiver::new();
         let workable = node.feed(Box::new(buffer.sender()))?;
@@ -102,7 +102,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Add, Pushable};
+    use crate::graph::{Add, Edge, Out, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
@@ -135,6 +135,10 @@ mod tests {
 
     impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Edge<Out> for MockNode {
+        type Message = Message<usize, Trackable<&'static str>>;
     }
 
     impl Workable for MockNode {
@@ -216,6 +220,10 @@ mod tests {
 
     impl Threaded for Burst {
         type ThreadId = DefaultThread;
+    }
+
+    impl Edge<Out> for Burst {
+        type Message = Message<usize, Trackable<&'static str>>;
     }
 
     impl Workable for Burst {

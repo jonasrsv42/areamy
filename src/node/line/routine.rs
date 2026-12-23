@@ -144,7 +144,7 @@ pub mod tests {
     pub struct MockWaitLine {
         out: VecDeque<usize>,
 
-        /// [MockWaitLine::release] indicats that we can release all output.
+        /// [MockWaitLine::release] indicates that we can release all output.
         release: bool,
 
         /// Wait for [MockWaitLine::wait] before release is true.

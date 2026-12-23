@@ -41,10 +41,10 @@
 //!    list of outbound dyn [Pushable] and inbound dyn [crate::work::Workable] that could be different types
 //!    of [crate::work::Workable] and [Pushable]. Dynamic dispatch simplifies this.
 //! 2. **Improve error messages**. statically dispatched connections will require templating and
-//!    the template nesting will grow with the size of the graph causing horrendous type defintions
+//!    the template nesting will grow with the size of the graph causing horrendous type definitions
 //!    that causes a headache to read.
 //!
-//! For [std::marker::Sync] graphs the cost of dynamic dispatch is considered negligable. However,
+//! For [std::marker::Sync] graphs the cost of dynamic dispatch is considered negligible. However,
 //! if for some reason a subgraph needs to be as performant as possible, areamy provides a way to
 //! build a [crate::pull::Pullable] subgraph that avoids dynamic dispatch and all synchronization primitives. See [crate::node::line::pull::Line]
 

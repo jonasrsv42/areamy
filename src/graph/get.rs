@@ -3,11 +3,11 @@ use crate::graph::marker::{Connection, Multiplicity, Unary};
 
 mod default;
 
-/// [`Get`] trait is used for retrieving connection(s) from a node that can be added to others..
+/// [`Get`] trait is used for retrieving connection(s) from a node that can be added to others.
 ///
 /// This allows to [Get] connections from a node and then [crate::graph::Add] it to another.
 /// Such as getting one of its input queues and adding as output queue to a different node.
-/// E.g. for recieving outgoing or ingoing connections.
+/// E.g. for receiving outgoing or ingoing connections.
 ///
 /// [Get] is generic over [Connection] to allow [Get::get] different types, for example
 /// [crate::work::Sink] or [crate::poll::Sink]. It is also ?Sized because we make liberal use of

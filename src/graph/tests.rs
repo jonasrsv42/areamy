@@ -148,7 +148,7 @@ impl Routine {
 pub struct Node {
     /// Incoming data connection(s), `Pushable`(s).
     pub input: Receiver<usize, Trackable<&'static str>>,
-    /// The underyling routine of the node.
+    /// The underlying routine of the node.
     pub routine: Routine,
 
     /// Incoming scheduling connection(s) `Workable` that we can
@@ -230,8 +230,8 @@ impl Workable for Node {
 // To enable graph building we must implement factory methods for it
 //
 // 1. For `get`ing its input to give to something else.
-// 2. For `add`ing something elses input to its output.
-// 3. For `add`ing something elses `Workable` for scheduling.
+// 2. For `add`ing something else's input to its output.
+// 3. For `add`ing something else's `Workable` for scheduling.
 
 /// Method for fetching input. We put it in a `Box` for dynamic dispatch.
 impl Get<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Node {

@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 /// The graph synchronization feature
 /// via signals is still very **Experimental** and under development.
 ///
-/// Illustating with an example, Imagine the following graph with a circular
+/// Illustrating with an example, Imagine the following graph with a circular
 /// push path.
 ///
 /// ```bash
@@ -29,9 +29,9 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 /// a [crate::message::Message::Flush] we do not want to accept the first instance of the signal entering
 /// `Out` as a `Complete` flush. Because the `Flush` may have triggered some new output going into
 /// Node (1) and when Node (1) is [crate::message::Message::Flush] by the signal chasing it (Or even by it
-/// just recieving the new data) it may produce new output for Node (2) and the cycle may repeat.
+/// just receiving the new data) it may produce new output for Node (2) and the cycle may repeat.
 ///
-/// The idea is that when we are [crate::message::Message::Flush]ing we don't just want to wait to recieve the
+/// The idea is that when we are [crate::message::Message::Flush]ing we don't just want to wait to receive the
 /// signal at our output node. But we want to wait until the signal has chased around the graph and
 /// the graph is no longer transmitting data as part of the signal traversal.
 ///

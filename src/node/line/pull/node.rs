@@ -9,7 +9,7 @@ use alloc::collections::VecDeque;
 
 /// [`Line`] with a [Pullable] connection that avoids dynamic dispatch.
 /// The line node is well suited to be included in line segments of a graph
-/// where synchroniation is not necessary. It will [Pullable::pull] its parent
+/// where synchronization is not necessary. It will [Pullable::pull] its parent
 /// and process its [LineRoutine] until it produces some output.
 pub struct Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where

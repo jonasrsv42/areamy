@@ -15,7 +15,7 @@ use core::fmt::Debug;
 /// data has been part of that circle as part of the signal
 /// traversal then the signal is dropped.
 ///
-/// It is dropped because it has performed an empty cirquit and
+/// It is dropped because it has performed an empty circuit and
 /// thus would just repeat its behaviour, assuming all else equal.
 ///
 /// If a signal is chasing nodes that produce some output
@@ -24,5 +24,5 @@ pub trait Origin: Debug + Eq + Sync + Send {}
 
 impl Origin for usize {}
 
-/// Default signal us usually a [crate::signal::Trackable<&static str>]
+/// Default signal is usually a [crate::signal::Trackable<&static str>]
 impl Origin for &'static str {}

@@ -27,8 +27,8 @@
 //! thread and does NOT need to be [Send].
 
 use super::options::Options;
-use super::traits::{ResolveInput, ResolveOutput};
 use super::types::{PollLine, Types};
+use crate::edge::fanout::Fanout;
 use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
 use crate::error::Error;
@@ -155,38 +155,69 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
             _phantom: PhantomData,
         }
     }
+}
 
+// ============================================================
+// .input() / .output() — Sync, in either order
+// ============================================================
+
+impl<'params, OutEdgeType: Kind, T: Types<'params>> Node<'params, Deferred, OutEdgeType, T> {
     /// Resolve input to [`Sync`]: a sync→poll bridge receiver woken by the reserved node.
-    /// Output stays Deferred.
-    pub fn input(self) -> Node<'params, Sync, Deferred, T>
+    pub fn input(self) -> Node<'params, Sync, OutEdgeType, T>
     where
-        Sync: ResolveInput<'params, T::In, T::Signal, T::ThreadId>,
+        T::In: Send + core::marker::Sync,
     {
-        let (input, reservation) =
-            <Sync as ResolveInput<'params, T::In, T::Signal, T::ThreadId>>::resolve(
-                self.reservation,
-                self.options.bound,
-            );
+        let waker = self.reservation.waker().clone();
         Node {
-            reservation,
+            reservation: (),
             factory: self.factory,
-            input,
+            input: input::sync::Input {
+                edge: input::sync::Receiver::new(waker, self.options.bound),
+                reserved: self.reservation,
+            },
             output: self.output,
             options: self.options,
             _phantom: PhantomData,
         }
     }
+}
 
-    /// Resolve output to [`Sync`]. Input stays Deferred.
-    pub fn output(self) -> Node<'params, Deferred, Sync, T>
+impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Deferred, T> {
+    /// Resolve output to [`Sync`], which pushes into every edge `pushes` adds, so its data must be
+    /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
+    ///
+    /// ```compile_fail,E0277
+    /// use areamy::poll::future::{Input, input, line::FutureRoutine, output};
+    /// use areamy::{DefaultThread, Pushes, Trackable, poll, sync::Receiver};
+    ///
+    /// struct NotClone;
+    ///
+    /// let mut thread = poll::Thread::<DefaultThread>::new();
+    /// let mut node = thread
+    ///     .line(FutureRoutine::factory(
+    ///         |input: input::Receiver<usize>, output: output::Sender<NotClone>| {
+    ///             Box::pin(async move {
+    ///                 while let Input::Data(_) = input.recv().await? {
+    ///                     output.send(NotClone).await?;
+    ///                 }
+    ///                 Ok(())
+    ///             })
+    ///         },
+    ///     ))
+    ///     .input()
+    ///     .output();
+    /// let downstream = Receiver::<NotClone, Trackable<&'static str>>::new();
+    /// node.pushes(&downstream).unwrap();
+    /// ```
+    pub fn output(self) -> Node<'params, InEdgeType, Sync, T>
     where
-        Sync: ResolveOutput<'params, T::Out, T::Signal>,
+        T::Out: Clone + Send + core::marker::Sync,
     {
         Node {
             reservation: self.reservation,
             factory: self.factory,
             input: self.input,
-            output: <Sync as ResolveOutput<'params, T::Out, T::Signal>>::resolve(),
+            output: Fanout::new(),
             options: self.options,
             _phantom: PhantomData,
         }
@@ -194,55 +225,14 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
 }
 
 // ============================================================
-// input() on Node<Deferred, Sync> — output already resolved
+// .sink() — a caller-provided sink, once the input is resolved
 // ============================================================
 
-/// Resolve input when output is already Sync.
-impl<'params, T: Types<'params>> Node<'params, Deferred, Sync, T> {
-    pub fn input(self) -> Node<'params, Sync, Sync, T>
-    where
-        Sync: ResolveInput<'params, T::In, T::Signal, T::ThreadId>,
-    {
-        let (input, reservation) =
-            <Sync as ResolveInput<'params, T::In, T::Signal, T::ThreadId>>::resolve(
-                self.reservation,
-                self.options.bound,
-            );
-        Node {
-            reservation,
-            factory: self.factory,
-            input,
-            output: self.output,
-            options: self.options,
-            _phantom: PhantomData,
-        }
-    }
-}
-
-// ============================================================
-// output() — Deferred→Sync output transition
-// ============================================================
-
-/// Resolve output on Node<Sync, Deferred>.
 impl<'params, T> Node<'params, Sync, Deferred, T>
 where
     T: Types<'params>,
     T::In: Send + core::marker::Sync,
 {
-    pub fn output(self) -> Node<'params, Sync, Sync, T>
-    where
-        Sync: ResolveOutput<'params, T::Out, T::Signal>,
-    {
-        Node {
-            reservation: (),
-            factory: self.factory,
-            input: self.input,
-            output: <Sync as ResolveOutput<'params, T::Out, T::Signal>>::resolve(),
-            options: self.options,
-            _phantom: PhantomData,
-        }
-    }
-
     /// Resolve output to a caller-provided [`Sink`] — the value-resolving
     /// mirror of [`via`](crate::Via::via) on the output side. Single
     /// consumer: pushes move into the sink, never cloned.
@@ -261,22 +251,7 @@ where
     }
 }
 
-/// Resolve output on Node<Async, Deferred>. Input stays Async.
 impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
-    pub fn output(self) -> Node<'params, Async, Sync, T>
-    where
-        Sync: ResolveOutput<'params, T::Out, T::Signal>,
-    {
-        Node {
-            reservation: self.reservation,
-            factory: self.factory,
-            input: self.input,
-            output: <Sync as ResolveOutput<'params, T::Out, T::Signal>>::resolve(),
-            options: self.options,
-            _phantom: PhantomData,
-        }
-    }
-
     /// Resolve output to a caller-provided [`Sink`] — the value-resolving
     /// mirror of [`via`](crate::Via::via) on the output side. Single
     /// consumer: pushes move into the sink, never cloned.

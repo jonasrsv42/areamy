@@ -1,7 +1,7 @@
 use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
 use crate::graph::marker::{Connection, Unary};
-use crate::graph::{Add, BoxAs, Outlet, Outputs};
+use crate::graph::{Add, BoxAs, Outputs};
 use crate::message::Message;
 use crate::signal::{Origin, Trackable};
 
@@ -31,7 +31,6 @@ pub trait Tees<'params, SignalType> {
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>;
 }
 
@@ -41,7 +40,6 @@ impl<'params, NodeType: Connection, SignalType> Tees<'params, SignalType> for No
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
         Self: Outputs<Unary>,
-        <Self as Outputs<Unary>>::Sink: Outlet<Message = Message<DataType, SignalType>>,
         Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>,
     {
         let buffer = Receiver::new();

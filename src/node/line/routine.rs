@@ -2,7 +2,7 @@
 
 use crate::node::routine;
 
-/// [`LineRoutine`] is a flushable subset of [std::ops::Coroutine] accepting a stream of `In` types through
+/// [`LineRoutine`] is a flushable subset of [std::ops::Coroutine] accepting a stream of `InType` through
 /// [routine::Send::send] and produce a stream of output with [routine::Next::next].
 ///
 /// [std::ops::Coroutine] was not stable at time of development.
@@ -45,11 +45,11 @@ use crate::node::routine;
 /// [routine::Send] to produce more output. The function should be blocking.
 ///
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a line routine from `{In}` to `{Out}`",
-    note = "needs the supertraits of `LineRoutine` and an explicit `impl LineRoutine<{In}, {Out}> for {Self}`"
+    message = "`{Self}` is not a line routine from `{InType}` to `{OutType}`",
+    note = "needs the supertraits of `LineRoutine` and an explicit `impl LineRoutine<{InType}, {OutType}> for {Self}`"
 )]
-pub trait LineRoutine<In, Out>:
-    Send + routine::Send<In> + routine::Next<Out> + routine::Flush
+pub trait LineRoutine<InType, OutType>:
+    Send + routine::Send<InType> + routine::Next<OutType> + routine::Flush
 {
 }
 

@@ -31,16 +31,16 @@ pub trait Pullable: Threaded + Send + Connection {
     /// ```ignore
     /// let frontend = root.then(Framer::new()).then(Mel::new());
     /// ```
-    fn then<In, Out, SignalType, RoutineType>(
+    fn then<InType, OutType, SignalType, RoutineType>(
         self,
         routine: RoutineType,
-    ) -> Line<In, Out, SignalType, Self::ThreadId, RoutineType, Self>
+    ) -> Line<InType, OutType, SignalType, Self::ThreadId, RoutineType, Self>
     where
-        Self: Sized + Pullable<Message = Message<In, SignalType>>,
-        In: Send + Sync,
-        Out: Send + Sync,
+        Self: Sized + Pullable<Message = Message<InType, SignalType>>,
+        InType: Send + Sync,
+        OutType: Send + Sync,
         SignalType: Origin + Send + Sync,
-        RoutineType: LineRoutine<In, Out>,
+        RoutineType: LineRoutine<InType, OutType>,
     {
         Line::new(routine, self)
     }

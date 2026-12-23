@@ -63,13 +63,13 @@ where
     }
 }
 
-impl<In, Out, OriginType, WriterType, ReaderType> LineIo<WriterType, ReaderType>
+impl<InType, OutType, OriginType, WriterType, ReaderType> LineIo<WriterType, ReaderType>
 where
-    In: Send + Sync,
-    Out: Debug + Send + Sync + 'static,
+    InType: Send + Sync,
+    OutType: Debug + Send + Sync + 'static,
     OriginType: Origin + Clone + Send + Sync + 'static,
-    WriterType: Sink<Message = Message<In, Trackable<OriginType>>>,
-    ReaderType: Reader<Message = Message<Out, Trackable<OriginType>>>,
+    WriterType: Sink<Message = Message<InType, Trackable<OriginType>>>,
+    ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {
     /// Flush and read operation. It will issue a flush which
     /// will empty and reset the line and then read until
@@ -79,11 +79,11 @@ where
     /// it while it is traversing through the graph. The tracking is
     /// crucial to ensure that signal handling behaves reasonably in
     /// cyclical and non linear graphs.
-    pub fn flush(&mut self, origin: OriginType) -> Result<Vec<Out>, Error> {
+    pub fn flush(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
 
         self.writer.push(Message::Flush(trackable.clone()))?;
-        let mut datas: Vec<Out> = Vec::new();
+        let mut datas: Vec<OutType> = Vec::new();
         loop {
             let object = self.reader.read()?;
 
@@ -108,10 +108,10 @@ where
     /// it while it is traversing through the graph. The tracking is
     /// crucial to ensure that signal handling behaves reasonably in
     /// cyclical and non linear graphs.
-    pub fn mark(&mut self, origin: OriginType) -> Result<Vec<Out>, Error> {
+    pub fn mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.writer.push(Message::Marker(trackable.clone()))?;
-        let mut datas: Vec<Out> = Vec::new();
+        let mut datas: Vec<OutType> = Vec::new();
         loop {
             let object = self.reader.read()?;
 

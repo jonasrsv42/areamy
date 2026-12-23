@@ -81,11 +81,11 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Node::phases] infers them from its arguments.
-pub struct Node<In, Out, SignalType, ThreadIdType, RoutineType, InletType, OutputType>(
+pub struct Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>(
     PhantomData<
         fn() -> (
-            In,
-            Out,
+            InType,
+            OutType,
             SignalType,
             ThreadIdType,
             RoutineType,
@@ -95,17 +95,17 @@ pub struct Node<In, Out, SignalType, ThreadIdType, RoutineType, InletType, Outpu
     >,
 );
 
-impl<In, Out, SignalType, ThreadIdType, RoutineType, InletType, OutputType> Types
-    for Node<In, Out, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
+impl<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType> Types
+    for Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: LineRoutine<In, Out>,
-    InletType: Receivable<Message = Message<In, SignalType>>,
-    OutputType: Rotate<Message = Message<Out, SignalType>>,
+    RoutineType: LineRoutine<InType, OutType>,
+    InletType: Receivable<Message = Message<InType, SignalType>>,
+    OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
-    type In = In;
-    type Out = Out;
+    type In = InType;
+    type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
     type Routine = RoutineType;
@@ -129,14 +129,14 @@ type Shared<T> = Rc<RefCell<SharedState<T>>>;
 /// The three phase pollables of one line node.
 pub type Phases<T> = (Input<T>, Work<T>, Output<T>);
 
-impl<In, Out, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
-    Node<In, Out, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
+impl<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
+    Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: LineRoutine<In, Out>,
-    InletType: Receivable<Message = Message<In, SignalType>>,
-    OutputType: Rotate<Message = Message<Out, SignalType>>,
+    RoutineType: LineRoutine<InType, OutType>,
+    InletType: Receivable<Message = Message<InType, SignalType>>,
+    OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     /// Create Input, Work, and Output phase pollables sharing state. Binds every output edge to
     /// `output_wake` before anything is pushed, so no refusal goes unwoken. Here, not at

@@ -86,11 +86,11 @@
 use crate::node::routine;
 
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a poll line routine from `{In}` to `{Out}`",
-    note = "needs the supertraits of `poll::LineRoutine` and an explicit `impl poll::LineRoutine<{In}, {Out}> for {Self}`"
+    message = "`{Self}` is not a poll line routine from `{InType}` to `{OutType}`",
+    note = "needs the supertraits of `poll::LineRoutine` and an explicit `impl poll::LineRoutine<{InType}, {OutType}> for {Self}`"
 )]
-pub trait LineRoutine<In, Out>:
-    routine::TrySend<In> + routine::Next<Out> + routine::Flush + routine::Poll
+pub trait LineRoutine<InType, OutType>:
+    routine::TrySend<InType> + routine::Next<OutType> + routine::Flush + routine::Poll
 {
 }
 

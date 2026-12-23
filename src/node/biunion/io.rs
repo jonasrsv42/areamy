@@ -68,19 +68,19 @@ where
     }
 }
 
-impl<Left, Right, Out, OriginType, LeftWriterType, RightWriterType, ReaderType>
+impl<Left, Right, OutType, OriginType, LeftWriterType, RightWriterType, ReaderType>
     BiunionIo<LeftWriterType, RightWriterType, ReaderType>
 where
     Left: Send + Sync,
     Right: Debug + Send + Sync,
-    Out: Debug + Send + Sync + 'static,
+    OutType: Debug + Send + Sync + 'static,
     OriginType: Origin + Clone + Send + Sync + 'static,
     LeftWriterType: Sink<Message = Message<Left, Trackable<OriginType>>>,
     RightWriterType: Sink<Message = Message<Right, Trackable<OriginType>>>,
-    ReaderType: Reader<Message = Message<Out, Trackable<OriginType>>>,
+    ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {
-    pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<Out>, Error> {
-        let mut datas: Vec<Out> = Vec::new();
+    pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<OutType>, Error> {
+        let mut datas: Vec<OutType> = Vec::new();
         loop {
             let object = self.output.read()?;
 
@@ -96,13 +96,13 @@ where
         }
     }
 
-    pub fn right_mark(&mut self, origin: OriginType) -> Result<Vec<Out>, Error> {
+    pub fn right_mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.right_push(Message::Marker(trackable.clone()))?;
         self.mark(trackable)
     }
 
-    pub fn left_mark(&mut self, origin: OriginType) -> Result<Vec<Out>, Error> {
+    pub fn left_mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.left_push(Message::Marker(trackable.clone()))?;
         self.mark(trackable)

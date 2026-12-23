@@ -56,7 +56,7 @@ impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, 
     }
 
     /// The node, running the routine `factory` makes; wire its edges as with `thread.biunion`.
-    pub fn build<Left, Right, Out, SignalType, FactoryType>(
+    pub fn build<Left, Right, OutType, SignalType, FactoryType>(
         self,
         factory: FactoryType,
     ) -> Node<
@@ -64,10 +64,10 @@ impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, 
         Deferred,
         Deferred,
         Deferred,
-        PollBiunion<Left, Right, Out, SignalType, ThreadIdType, FactoryType>,
+        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
-        PollBiunion<Left, Right, Out, SignalType, ThreadIdType, FactoryType>:
+        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
         Node::with_options(factory, self.thread.reservations(), self.options)

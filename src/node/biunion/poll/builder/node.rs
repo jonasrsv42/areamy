@@ -15,7 +15,7 @@ use super::types::{PollBiunion, Types};
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{self, Add, Edge, Get, Outputs};
+use crate::graph::{Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
@@ -76,7 +76,7 @@ impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferr
     type ThreadId = T::ThreadId;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::In<biunion::Left>>
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<In<biunion::Left>>
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
     LeftEdge: Kind,
@@ -87,7 +87,7 @@ where
     type Message = Message<T::Left, T::Signal>;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::In<biunion::Right>>
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<In<biunion::Right>>
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
     LeftEdge: Kind,
@@ -98,7 +98,7 @@ where
     type Message = Message<T::Right, T::Signal>;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<graph::Out>
+impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<Out>
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
     LeftEdge: Kind,
@@ -120,7 +120,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
     /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
     /// - `.output()` → Sync output
-    pub fn biunion<Left, Right, Out, SignalType, FactoryType>(
+    pub fn biunion<Left, Right, OutType, SignalType, FactoryType>(
         &mut self,
         factory: FactoryType,
     ) -> Node<
@@ -128,10 +128,10 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         Deferred,
         Deferred,
         Deferred,
-        PollBiunion<Left, Right, Out, SignalType, ThreadIdType, FactoryType>,
+        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
-        PollBiunion<Left, Right, Out, SignalType, ThreadIdType, FactoryType>:
+        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
         Node::deferred(factory, self.reservations())

@@ -3,7 +3,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity};
-use crate::graph::{Add, Closeable, Get, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, Outputs};
 use crate::message::Message;
 use crate::node::bifurcation::Sides;
 use crate::node::bifurcation::routine::BifurcationRoutine;
@@ -143,6 +143,18 @@ impl<T: Types> Connection for Bifurcation<'_, T> {}
 
 impl<T: Types> Threaded for Bifurcation<'_, T> {
     type ThreadId = T::ThreadId;
+}
+
+impl<T: Types> Edge<graph::In> for Bifurcation<'_, T> {
+    type Message = Message<T::In, T::Signal>;
+}
+
+impl<T: Types> Edge<graph::Out<bifurcation::Left>> for Bifurcation<'_, T> {
+    type Message = Message<T::Left, T::Signal>;
+}
+
+impl<T: Types> Edge<graph::Out<bifurcation::Right>> for Bifurcation<'_, T> {
+    type Message = Message<T::Right, T::Signal>;
 }
 
 impl<T: Types> Workable for Bifurcation<'_, T> {

@@ -40,8 +40,49 @@ pub trait Edge<IdType> {
     type Message: Message;
 }
 
+impl<IdType, NodeType: Edge<IdType> + ?Sized> Edge<IdType> for Box<NodeType> {
+    type Message = NodeType::Message;
+}
+
 /// Identifies an end that data enters a node by.
 pub struct In<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
 
 /// Identifies an end that data leaves a node by.
 pub struct Out<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
+
+/// Checked by the compiler, never run. Generic over the node's `Types`, so each end's data is a
+/// type of its own: the mocks carry `usize` on every side and wouldn't show a swap.
+#[cfg(test)]
+#[expect(dead_code)]
+mod tests {
+    use super::{Edge, In, Out};
+    use crate::graph::Select;
+    use crate::message::Message;
+    use crate::node::{bifurcation, biunion, line};
+    use crate::work::{Bifurcation, Biunion, Line};
+
+    fn holds<NodeType, IdType, MessageType>()
+    where
+        NodeType: Edge<IdType, Message = MessageType>,
+    {
+    }
+
+    fn line_ends<T: line::work::node::Types>() {
+        holds::<Box<Line<'_, T>>, In, Message<T::In, T::Signal>>();
+        holds::<Box<Line<'_, T>>, Out, Message<T::Out, T::Signal>>();
+    }
+
+    fn bifurcation_ends<T: bifurcation::work::node::Types>() {
+        use bifurcation::{Left, Right};
+        holds::<Bifurcation<'_, T>, In, Message<T::In, T::Signal>>();
+        holds::<Select<Bifurcation<'_, T>, Left>, Out, Message<T::Left, T::Signal>>();
+        holds::<Select<Bifurcation<'_, T>, Right>, Out, Message<T::Right, T::Signal>>();
+    }
+
+    fn biunion_ends<T: biunion::work::node::Types>() {
+        use biunion::{Left, Right};
+        holds::<Select<Biunion<'_, T>, Left>, In, Message<T::Left, T::Signal>>();
+        holds::<Select<Biunion<'_, T>, Right>, In, Message<T::Right, T::Signal>>();
+        holds::<Biunion<'_, T>, Out, Message<T::Out, T::Signal>>();
+    }
+}

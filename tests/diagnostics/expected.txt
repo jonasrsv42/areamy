@@ -24,6 +24,7 @@ pushes_receiver_data_mismatch                    1 E0271
 pushes_receiver_signal_mismatch                  1 E0271
 pushes_signal_mismatch                           1 E0271
 pushes_wrong_annotation                          1 E0271
+reader_from_unnamed_side                         1 E0599
 reader_wrong_annotation                          1 E0271
 tee_wrong_annotation                             2 E0271 E0271
 then_data_mismatch                               1 E0277

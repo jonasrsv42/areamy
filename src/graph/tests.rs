@@ -264,7 +264,7 @@ impl Add<dyn Workable<ThreadId = DefaultThread>> for Node {
 /// then the upstream added as a workable. See [crate::graph::Downstream].
 impl<UpstreamType> Downstream<UpstreamType, usize> for Node
 where
-    UpstreamType: Upstream<'static, usize, Trackable<&'static str>, DefaultThread>,
+    UpstreamType: Upstream<'static, usize, Trackable<&'static str>, ThreadId = DefaultThread>,
 {
     type Out = Self;
 

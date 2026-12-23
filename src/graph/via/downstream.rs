@@ -10,7 +10,8 @@ use crate::error::Error;
 /// ```ignore
 /// impl<Up> Downstream<Up, Frame> for MyNode
 /// where
-///     Up: Upstream<'static, Frame, Signal, Thread>, // MyNode: Get<sink> + Add<Workable>
+///     // MyNode: Get<sink> + Add<Workable>
+///     Up: Upstream<'static, Frame, Signal, ThreadId = Thread>,
 /// {
 ///     type Out = Self;
 ///     fn own(mut self, upstream: Up) -> Result<Self, Error> {

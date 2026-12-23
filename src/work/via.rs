@@ -25,7 +25,7 @@ type UpstreamSink<'params, DataType, SignalType> =
 /// Signals pass as-is: the upstream is moved into the downstream, so owning chains can't cycle
 /// and forwarding can't loop.
 fn adopt<'params, DataType, SignalType, ThreadIdType, DownstreamMultiplicity>(
-    upstream: impl Upstream<'params, DataType, SignalType, ThreadIdType>,
+    upstream: impl Upstream<'params, DataType, SignalType, ThreadId = ThreadIdType>,
     downstream: &mut (
              impl Add<dyn Workable<ThreadId = ThreadIdType> + 'params, DownstreamMultiplicity>
              + Get<UpstreamSink<'params, DataType, SignalType>, DownstreamMultiplicity>
@@ -46,7 +46,7 @@ where
     T: LineTypes,
     Self: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, Unary>
         + Get<UpstreamSink<'params, DataType, T::Signal>, Unary>,
-    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, ThreadId = T::ThreadId>,
     DataType: Send + Sync + 'static,
     T::Signal: 'static,
 {
@@ -63,7 +63,7 @@ where
     T: BifurcationTypes,
     Self: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, Unary>
         + Get<UpstreamSink<'params, DataType, T::Signal>, Unary>,
-    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, ThreadId = T::ThreadId>,
     DataType: Send + Sync + 'static,
 {
     type Out = Self;
@@ -80,7 +80,7 @@ where
     Biunion<'node, T>: Add<dyn Workable<ThreadId = T::ThreadId> + 'params, MultiplicityType>
         + Get<UpstreamSink<'params, DataType, T::Signal>, MultiplicityType>,
     MultiplicityType: Multiplicity,
-    UpstreamType: Upstream<'params, DataType, T::Signal, T::ThreadId>,
+    UpstreamType: Upstream<'params, DataType, T::Signal, ThreadId = T::ThreadId>,
     DataType: Send + Sync + 'static,
 {
     type Out = Biunion<'node, T>;

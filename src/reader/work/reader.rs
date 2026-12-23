@@ -36,7 +36,7 @@ pub trait Reads<'params, SignalType>: Sized {
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, DefaultThread>;
+        Self: Upstream<'params, DataType, SignalType, ThreadId = DefaultThread>;
 }
 
 impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for NodeType {
@@ -44,7 +44,7 @@ impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for N
     where
         DataType: Send + Sync + 'static,
         SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, DataType, SignalType, DefaultThread>,
+        Self: Upstream<'params, DataType, SignalType, ThreadId = DefaultThread>,
     {
         Reader::of(self)
     }
@@ -60,7 +60,7 @@ where
     /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
     /// [DefaultThread]; otherwise use [Reads::reader].
     pub fn of(
-        node: impl Upstream<'params, DataType, SignalType, ThreadIdType>,
+        node: impl Upstream<'params, DataType, SignalType, ThreadId = ThreadIdType>,
     ) -> Result<Self, Error> {
         let buffer = Receiver::new();
         let workable = node.feed(Box::new(buffer.sender()))?;

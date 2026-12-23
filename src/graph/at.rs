@@ -20,7 +20,7 @@ pub use select_ref::SelectRef;
 /// Single-sided nodes never need any of them. A verb on the wrong one, like
 /// `node.at::<Left>().pushes(..)`, reads "the method `pushes` exists ... but its trait bounds
 /// were not satisfied": swap to the borrowing selector the verb takes. `via` on a node with
-/// several sides, or on a borrowed side, reads the same: move one with `at`.
+/// several sides reads the same: move one with `at`.
 ///
 /// ```ignore
 /// router.at_mut::<Right>().pushes(&noise)?;

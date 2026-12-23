@@ -82,6 +82,7 @@ where
 mod tests {
     use super::*;
     use crate::Workable;
+    use crate::graph::{Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::Sink;
 
@@ -95,6 +96,10 @@ mod tests {
 
     impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Edge<Out> for MockNode {
+        type Message = Message<usize, Trackable<&'static str>>;
     }
 
     impl Workable for MockNode {
@@ -119,7 +124,7 @@ mod tests {
     }
 
     impl Outputs for MockNode {
-        type Sink = dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync;
+        type Sink = dyn Sink<Message = Self::Message> + Send + Sync;
     }
 
     #[test]

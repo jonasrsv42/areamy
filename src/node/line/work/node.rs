@@ -275,7 +275,7 @@ impl<'params, T: Types> Add<dyn Sink<Message = Message<T::Out, T::Signal>> + Sen
 }
 
 impl<'params, T: Types> Outputs for Line<'params, T> {
-    type Sink = dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 
 #[cfg(test)]

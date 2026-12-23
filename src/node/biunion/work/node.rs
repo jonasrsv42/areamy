@@ -378,7 +378,7 @@ impl<'params, T: Types> Outputs for Biunion<'params, T>
 where
     T::Out: 'static,
 {
-    type Sink = dyn Sink<Message = Message<T::Out, T::Signal>> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 
 #[cfg(test)]

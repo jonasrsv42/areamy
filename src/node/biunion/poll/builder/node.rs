@@ -263,6 +263,5 @@ where
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
-    type Sink =
-        dyn Sink<Message = Message<T::Out, T::Signal>> + Send + core::marker::Sync + 'params;
+    type Sink = dyn Sink<Message = Self::Message> + Send + core::marker::Sync + 'params;
 }

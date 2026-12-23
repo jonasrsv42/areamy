@@ -1,5 +1,5 @@
-use crate::graph::Add;
-use crate::graph::marker::{Connection, Multiplicity, Unary};
+use crate::graph::marker::{Multiplicity, Unary};
+use crate::graph::{Add, Edge, Out, Outlet};
 
 /// [`Outputs`] names the sink a node's push output takes, so a connection asks the downstream for
 /// exactly that. [Outputs::Sink] is a dyn [crate::graph::Outlet] composite, such as
@@ -14,9 +14,9 @@ use crate::graph::marker::{Connection, Multiplicity, Unary};
     note = "a poll node has an output after `.output()`"
 )]
 pub trait Outputs<MultiplicityType: Multiplicity = Unary>:
-    Add<Self::Sink, MultiplicityType>
+    Edge<Out<MultiplicityType>> + Add<Self::Sink, MultiplicityType>
 {
-    type Sink: Connection + ?Sized;
+    type Sink: Outlet<Message = Self::Message> + ?Sized;
 }
 
 impl<MultiplicityType: Multiplicity, OutputsType> Outputs<MultiplicityType> for Box<OutputsType>

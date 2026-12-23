@@ -360,11 +360,11 @@ impl<'params, T: Types>
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Left> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<Message = Message<T::Left, T::Signal>> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 
 impl<'params, T: Types> Outputs<bifurcation::Right> for Bifurcation<'params, T> {
-    type Sink = dyn Sink<Message = Message<T::Right, T::Signal>> + Send + Sync + 'params;
+    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
 }
 
 impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params>

@@ -3,7 +3,7 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::message::Message;
 use crate::signal::{Origin, Trackable};
-use crate::thread::{DefaultThread, ThreadId, Threaded};
+use crate::thread::{DefaultThread, ThreadId};
 use crate::work::{Upstream, Workable};
 
 /// A [`Reader`] owns a node and works it on read. See [Reads].
@@ -81,16 +81,6 @@ where
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> Threaded
-    for Reader<'params, DataType, SignalType, ThreadIdType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-{
-    type ThreadId = ThreadIdType;
-}
-
 impl<'params, DataType, SignalType, ThreadIdType> crate::reader::Reader
     for Reader<'params, DataType, SignalType, ThreadIdType>
 where
@@ -115,6 +105,7 @@ mod tests {
     use crate::graph::{Add, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
+    use crate::thread::Threaded;
     use crate::work::{Bifurcation, Line, Sink};
     use crate::{At, Tees, Via, Writes, bifurcation};
     use alloc::sync::Arc;

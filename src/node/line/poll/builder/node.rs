@@ -76,14 +76,9 @@ where
 }
 
 /// Only the states that can be owned name a thread.
-impl<'params, T> Threaded for Node<'params, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-{
+impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Deferred, T> {
     type ThreadId = T::ThreadId;
 }
-
 impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> {
     type ThreadId = T::ThreadId;
 }

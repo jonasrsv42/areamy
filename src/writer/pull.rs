@@ -127,8 +127,8 @@ where
 impl<DataType, SignalType, ThreadIdType> Threaded
     for WriterBuffer<DataType, SignalType, ThreadIdType>
 where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
+    DataType: Send + Sync,
+    SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
 {
     type ThreadId = ThreadIdType;

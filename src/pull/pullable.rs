@@ -18,7 +18,7 @@ mod default;
 /// us skip the syncronization parts of [crate::graph::Pushable] connections.
 ///
 /// TL;DR it lets us skip a few mutexes, condvars and moves.
-pub trait Pullable: Send + Connection + Threaded {
+pub trait Pullable: Threaded + Send + Connection {
     /// The [graph::Message] this [Pullable] yields
     type Message: graph::Message + Send + Sync;
 

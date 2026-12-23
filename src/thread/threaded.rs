@@ -6,7 +6,7 @@ use crate::thread::ThreadId;
 /// threads.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` names no thread",
-    note = "a node names its thread: `impl Threaded for {Self} {{ type ThreadId = ..; }}`"
+    note = "a node type of your own names its thread: `impl Threaded for MyNode {{ type ThreadId = ..; }}`"
 )]
 pub trait Threaded {
     /// The thread it lives on.

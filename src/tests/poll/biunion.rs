@@ -67,8 +67,10 @@ fn biunion_audio_with_config() {
 
     let mut node = async_thread
         .biunion(routine)
-        .input::<biunion::Left>()
-        .input::<biunion::Right>()
+        .at::<biunion::Left>()
+        .input()
+        .at::<biunion::Right>()
+        .input()
         .output();
 
     let mut audio_writer = node.at_ref::<biunion::Left>().writer().unwrap();
@@ -170,7 +172,8 @@ fn biunion_with_async_parent() {
     let mut node = parent
         .via(async_thread.biunion(biunion_routine).at::<biunion::Left>())
         .unwrap()
-        .input::<biunion::Right>()
+        .at::<biunion::Right>()
+        .input()
         .output();
 
     let mut config_writer = node.at_ref::<biunion::Right>().writer().unwrap();
@@ -253,7 +256,8 @@ fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
     let mut writer = parent.writer()?;
     let mut merge = parent
         .via(merge.at::<biunion::Left>())?
-        .input::<biunion::Right>();
+        .at::<biunion::Right>()
+        .input();
     let mut right = merge.at_ref::<biunion::Right>().writer::<usize>()?;
     let output = Receiver::new();
     merge.pushes(&output)?;

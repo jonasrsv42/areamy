@@ -128,8 +128,10 @@ fn poll_biunion_unconnected_left() -> Result<(), Error> {
     let mut async_thread = poll::Thread::<IoThread>::new();
     let mut node = async_thread
         .biunion(hold_biunion)
-        .input::<biunion::Left>()
-        .input::<biunion::Right>()
+        .at::<biunion::Left>()
+        .input()
+        .at::<biunion::Right>()
+        .input()
         .output();
     let mut right = node.at_ref::<biunion::Right>().writer()?;
     let output = Receiver::new();
@@ -152,8 +154,10 @@ where
     let mut async_thread = poll::Thread::<IoThread>::new();
     let mut node = async_thread
         .biunion(routine)
-        .input::<biunion::Left>()
-        .input::<biunion::Right>()
+        .at::<biunion::Left>()
+        .input()
+        .at::<biunion::Right>()
+        .input()
         .output();
     let mut left = node.at_ref::<biunion::Left>().writer()?;
     let mut right = node.at_ref::<biunion::Right>().writer()?;
@@ -203,7 +207,8 @@ fn poll_biunion_async_parent_flush_then_close() -> Result<(), Error> {
                 .biunion(slow_hold_biunion)
                 .at::<biunion::Left>(),
         )?
-        .input::<biunion::Right>()
+        .at::<biunion::Right>()
+        .input()
         .output();
     let mut right = node.at_ref::<biunion::Right>().writer()?;
     let output = Receiver::new();

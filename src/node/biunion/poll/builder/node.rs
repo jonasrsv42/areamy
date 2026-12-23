@@ -3,7 +3,7 @@
 //! Created via [`poll::Thread::biunion`](crate::poll::Thread). Edge kinds
 //! are resolved via typestate transitions, in any order:
 //!
-//! - `.input::<Left>()` / `.input::<Right>()` → Sync input
+//! - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
 //! - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
 //! - `.output()` → resolve output to Sync
 //!
@@ -11,8 +11,8 @@
 //! leaves its slots empty at build.
 
 use super::options::Options;
-use super::traits::{ResolveInput, ResolveOutput};
 use super::types::{PollBiunion, Types};
+use crate::edge::fanout::Fanout;
 use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{self, Add, Edge, Get, Outputs};
@@ -117,7 +117,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// Create a biunion node with two deferred inputs and deferred output.
     ///
     /// Resolve inputs and output via wiring methods:
-    /// - `.input::<Left>()` / `.input::<Right>()` → Sync input
+    /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
     /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
     /// - `.output()` → Sync output
     pub fn biunion<Left, Right, Out, SignalType, FactoryType>(
@@ -171,30 +171,28 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
 }
 
 // ============================================================
-// .input::<Side>() / .output() — Sync, dispatched via ResolveInput / ResolveOutput
+// .output() — Sync
 // ============================================================
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Node<'params, LeftEdge, RightEdge, OutEdge, T>
+impl<'params, LeftEdge, RightEdge, T> Node<'params, LeftEdge, RightEdge, Deferred, T>
 where
     LeftEdge: Kind,
     RightEdge: Kind,
-    OutEdge: Kind,
     T: Types<'params>,
 {
-    /// Resolve side `S`'s input to [`Sync`]: a sync→poll bridge woken by its reserved node.
-    pub fn input<S>(self) -> <S as ResolveInput<Sync, Self>>::Resolved
-    where
-        S: ResolveInput<Sync, Self>,
-    {
-        S::resolve(self)
-    }
-
     /// Resolve the output to [`Sync`].
-    pub fn output(self) -> <Sync as ResolveOutput<Self>>::Resolved
+    pub fn output(self) -> Node<'params, LeftEdge, RightEdge, Sync, T>
     where
-        Sync: ResolveOutput<Self>,
+        T::Out: Clone + Send + core::marker::Sync,
     {
-        <Sync as ResolveOutput<Self>>::resolve(self)
+        Node {
+            reservation: self.reservation,
+            factory: self.factory,
+            input: self.input,
+            output: Fanout::new(),
+            options: self.options,
+            _phantom: PhantomData,
+        }
     }
 }
 

@@ -1,9 +1,11 @@
+//! Resolving one side of a biunion's input, named with [`At::at`](crate::At::at).
+
 use super::node::{BuilderInput, Node};
 use super::types::Types;
 use crate::error::Error;
 use crate::graph::{Downstream, Edge, In, Select};
-use crate::node::biunion;
-use crate::poll::edge::{Async, Deferred, Kind};
+use crate::node::biunion::{self, Inputs};
+use crate::poll::edge::{Async, Deferred, Kind, Sync};
 use crate::poll::input;
 use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
@@ -63,5 +65,75 @@ where
             output: node.output,
             _phantom: PhantomData,
         })
+    }
+}
+
+impl<'params, RightEdge, OutEdge, T>
+    Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
+where
+    RightEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    /// Resolve the left input to [`Sync`]: a sync→poll bridge woken by its reserved node.
+    pub fn input(self) -> Node<'params, Sync, RightEdge, OutEdge, T>
+    where
+        T::Left: Send + core::marker::Sync,
+    {
+        let node = self.into_node();
+        let reserved = node.reservation.left;
+        let waker = reserved.waker().clone();
+        Node {
+            reservation: Inputs {
+                left: (),
+                right: node.reservation.right,
+            },
+            factory: node.factory,
+            options: node.options,
+            input: BuilderInput {
+                left: input::sync::Input {
+                    edge: input::sync::Receiver::new(waker, node.options.bound.left),
+                    reserved,
+                },
+                right: node.input.right,
+            },
+            output: node.output,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<'params, LeftEdge, OutEdge, T>
+    Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
+where
+    LeftEdge: Kind,
+    OutEdge: Kind,
+    T: Types<'params>,
+{
+    /// Resolve the right input to [`Sync`]: a sync→poll bridge woken by its reserved node.
+    pub fn input(self) -> Node<'params, LeftEdge, Sync, OutEdge, T>
+    where
+        T::Right: Send + core::marker::Sync,
+    {
+        let node = self.into_node();
+        let reserved = node.reservation.right;
+        let waker = reserved.waker().clone();
+        Node {
+            reservation: Inputs {
+                left: node.reservation.left,
+                right: (),
+            },
+            factory: node.factory,
+            options: node.options,
+            input: BuilderInput {
+                left: node.input.left,
+                right: input::sync::Input {
+                    edge: input::sync::Receiver::new(waker, node.options.bound.right),
+                    reserved,
+                },
+            },
+            output: node.output,
+            _phantom: PhantomData,
+        }
     }
 }

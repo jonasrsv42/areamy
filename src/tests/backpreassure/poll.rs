@@ -3,7 +3,7 @@
 use crate::biunion::{Left, Right};
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
-use crate::graph::{Get, TryPush, TryPushable};
+use crate::graph::{Edge, Get, Out, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::biunion::poll::routine::tests::MockBiunion;
 use crate::node::line::poll::routine::tests::MockLine;
@@ -170,9 +170,11 @@ impl Threaded for Probe {
     type ThreadId = IoThread;
 }
 
-impl Upstream<'static> for Probe {
+impl Edge<Out> for Probe {
     type Message = Message<usize, Signal>;
+}
 
+impl Upstream<'static> for Probe {
     fn build(
         self: Box<Self>,
         mut edge: poll::edge::Sender<Message<usize, Signal>>,

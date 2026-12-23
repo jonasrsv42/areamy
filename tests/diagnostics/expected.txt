@@ -40,6 +40,7 @@ via_thread_mismatch                              1 E0271
 via_without_writer                               2 E0271 E0271
 via_wrong_annotation                             2 E0271 E0271
 work_via_poll                                    2 E0277 E0277
+work_via_poll_data_mismatch                      4 E0271 E0271 E0277 E0277
 work_via_poll_on_another_thread                  3 E0271 E0277 E0277
 writer_on_non_routine                            4 E0277 E0277 E0277 E0599
 writer_wrong_annotation                          1 E0271

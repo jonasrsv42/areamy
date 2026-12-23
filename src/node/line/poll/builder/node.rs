@@ -532,8 +532,6 @@ where
     T: Types<'params>,
     T::In: Send + core::marker::Sync,
 {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Message<T::Out, T::Signal>>,
@@ -548,8 +546,6 @@ where
 
 /// Node<Async, Deferred>
 impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Deferred, T> {
-    type Message = Message<T::Out, T::Signal>;
-
     fn build(
         self: Box<Self>,
         output_edge: edge::Sender<Message<T::Out, T::Signal>>,

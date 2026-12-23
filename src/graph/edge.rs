@@ -35,6 +35,10 @@ use core::marker::PhantomData;
 ///
 /// let _left: <Router as Edge<Out<Left>>>::Message = Message::Data(String::from("speech"));
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` holds no message at `{IdType}`",
+    note = "a node type of your own names it: `impl Edge<{IdType}> for MyNode {{ type Message = ..; }}`"
+)]
 pub trait Edge<IdType> {
     /// What this end holds.
     type Message: Message;

@@ -5,21 +5,15 @@
 //! [GraphBuilder::build](crate::poll::graph::GraphBuilder::build).
 
 use crate::error::Error;
-use crate::graph;
+use crate::graph::{self, Edge, Out};
 use crate::poll::edge::Sender;
 use crate::poll::graph::Graph;
 use crate::thread::{ThreadId, Threaded};
 
 /// A poll node something can own: a parent in an async graph.
 ///
-/// Each implementor produces one fixed `Message`, intrinsic to its
-/// construction, never varying per call. Encoded as an associated
-/// type so callers can write bounds that pin only the pieces they
-/// care about (e.g. `impl Upstream<'params, Message: graph::Message<Data = Vec<i16>>>`
-/// pins the data and leaves the signal open) and so projection
-/// (`<P as Upstream>::Message`) reads naturally.
-///
-/// A parent is built with the edge its `Message` travels.
+/// Its `Message` is the one its [Out] end holds. A bound can pin just a part of it:
+/// `impl Upstream<'params, Message: graph::Message<Data = Vec<i16>>>` leaves the signal open.
 ///
 /// Receives an output edge and adds its nodes to the [Graph]. The child creates the edge and
 /// calls [Upstream::build] during its own
@@ -29,9 +23,7 @@ use crate::thread::{ThreadId, Threaded};
     note = "a work node can't be owned by a poll node: bridge with a Sync input (`.input()` + `pushes`)",
     note = "a poll node with `.output()` can't also be owned (`via`): feed consumers with `pushes` or `tee`"
 )]
-pub trait Upstream<'params>: Threaded + Send + 'params {
-    type Message: graph::Message;
-
+pub trait Upstream<'params>: Threaded + Edge<Out> + Send + 'params {
     fn build(
         self: Box<Self>,
         edge: Sender<Self::Message>,
@@ -46,8 +38,6 @@ where
     MessageType: graph::Message + 'params,
     ThreadIdType: ThreadId,
 {
-    type Message = MessageType;
-
     fn build(
         self: Box<Self>,
         edge: Sender<MessageType>,

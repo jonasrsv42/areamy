@@ -11,66 +11,12 @@ use crate::node::bifurcation::work::builder::BifurcationBuilder;
 use crate::node::routine::{Flush as _, Send as _};
 use crate::node::work::Incoming;
 use crate::node::{bifurcation, routine};
-use crate::poll;
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
 use crate::work::{DynSink, Sink};
 use crate::work::{Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
-
-// The contract of a `Sync` node forming a bifurcation.
-// it has two outputs.
-///
-/// Every node with these capabilities is a [BifurcationTrait]; there is nothing to implement.
-/// Areamy provides a default implementation [Bifurcation].
-pub trait BifurcationTrait<'params, In, Left, Right, Signal>:
-    // We can work on the line to produce output.
-    Workable
-    // The message at each end.
-    + Edge<graph::In, Message = Message<In, Signal>>
-    + Edge<graph::Out<bifurcation::Left>, Message = Message<Left, Signal>>
-    + Edge<graph::Out<bifurcation::Right>, Message = Message<Right, Signal>>
-    // Edges it pushes into, per side (`pushes` / `via` downstreams).
-    + Outputs<
-        bifurcation::Left,
-        Sink = dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params,
-    >
-    + Outputs<
-        bifurcation::Right,
-        Sink = dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
-    >
-
-    // We can add things for it to work on, parents nodes.
-    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params>
-
-    // We can retrieve its input edge for others to push into, work or poll.
-    + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-    + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-where
-    Signal: Origin,
-{
-}
-
-impl<'params, In, Left, Right, Signal, BifurcationType>
-    BifurcationTrait<'params, In, Left, Right, Signal> for BifurcationType
-where
-    Signal: Origin,
-    BifurcationType: Workable
-        + Edge<graph::In, Message = Message<In, Signal>>
-        + Edge<graph::Out<bifurcation::Left>, Message = Message<Left, Signal>>
-        + Edge<graph::Out<bifurcation::Right>, Message = Message<Right, Signal>>
-        + Outputs<
-            bifurcation::Left,
-            Sink = dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params,
-        > + Outputs<
-            bifurcation::Right,
-            Sink = dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params,
-        > + Add<dyn Workable<ThreadId = BifurcationType::ThreadId> + 'params>
-        + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
-        + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
-{
-}
 
 /// The types a [Bifurcation] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
@@ -393,18 +339,8 @@ pub mod tests {
     use std::thread;
 
     type TestSignal = Trackable<&'static str>;
-    type TestBifurcation<'params, R> =
-        Bifurcation<'params, Node<usize, usize, usize, TestSignal, DefaultThread, R>>;
-    type Hold = TestBifurcation<'static, HoldBifurcation>;
-
-    /// [Bifurcation] meets the [BifurcationTrait] contract.
-    #[test]
-    fn bifurcation_meets_bifurcation_trait() {
-        fn contract<'params, B: BifurcationTrait<'params, usize, usize, usize, TestSignal>>(_: &B) {
-        }
-        let bifurcation: TestBifurcation<MockBifurcation> = Bifurcation::of(MockBifurcation::new());
-        contract(&bifurcation);
-    }
+    type Hold =
+        Bifurcation<'static, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>>;
     type Edge = Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync>;
 
     fn receiver(bound: Option<NonZeroUsize>) -> Receiver<usize, TestSignal> {

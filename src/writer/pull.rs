@@ -20,7 +20,7 @@ use crate::graph::marker::Connection;
 use crate::message::Message;
 use crate::pull::Pullable;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
@@ -124,6 +124,16 @@ where
     }
 }
 
+impl<DataType, SignalType, ThreadIdType> Threaded
+    for WriterBuffer<DataType, SignalType, ThreadIdType>
+where
+    DataType: Send + Sync,
+    SignalType: Origin + Send + Sync,
+    ThreadIdType: ThreadId,
+{
+    type ThreadId = ThreadIdType;
+}
+
 /// [WriterBuffer] is [Pullable] - it serves as the root node of a [Pullable] subgraph.
 impl<DataType, SignalType, ThreadIdType> Pullable
     for WriterBuffer<DataType, SignalType, ThreadIdType>
@@ -132,7 +142,6 @@ where
     SignalType: Origin + Send + Sync + 'static,
     ThreadIdType: ThreadId,
 {
-    type ThreadId = ThreadIdType;
     type Message = Message<DataType, SignalType>;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {

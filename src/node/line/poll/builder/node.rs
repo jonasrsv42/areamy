@@ -44,7 +44,7 @@ use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
 use crate::poll::traits::AsyncParent;
 use crate::poll::{Budget, Phase};
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
 /// Unified async node builder.
@@ -73,6 +73,14 @@ where
     OutEdgeType: Kind,
     T: Types<'params>,
 {
+}
+
+/// Only the states that can be owned: a thread checks the ones it takes by [GraphBuilder].
+impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Deferred, T> {
+    type ThreadId = T::ThreadId;
+}
+impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> {
+    type ThreadId = T::ThreadId;
 }
 
 // ============================================================
@@ -507,7 +515,6 @@ where
     T::In: Send + core::marker::Sync,
 {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -524,7 +531,6 @@ where
 /// Node<Async, Deferred>
 impl<'params, T: Types<'params>> AsyncParent<'params> for Node<'params, Async, Deferred, T> {
     type Message = Message<T::Out, T::Signal>;
-    type ThreadId = T::ThreadId;
 
     fn build(
         self: Box<Self>,

@@ -3,6 +3,7 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Outputs};
 use crate::pull::Pullable;
+use crate::thread::Threaded;
 use crate::work::Sink;
 use crate::work::Workable;
 use core::any::type_name;
@@ -39,13 +40,15 @@ impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
 
 impl<PullableType: Pullable> Connection for Pulled<'_, PullableType> {}
 
+impl<PullableType: Pullable> Threaded for Pulled<'_, PullableType> {
+    type ThreadId = PullableType::ThreadId;
+}
+
 impl<PullableType> Workable for Pulled<'_, PullableType>
 where
     PullableType: Pullable,
     PullableType::Message: Clone,
 {
-    type ThreadId = PullableType::ThreadId;
-
     /// One message per round: finish a suspended push, else pull one and push it. Never pulls
     /// while suspended: a pull runs the whole chain, and its result would have nowhere to go.
     ///
@@ -88,6 +91,7 @@ mod tests {
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
     use crate::pull::WriterBuffer;
     use crate::signal::Origin;
+    use crate::thread::Threaded;
     use crate::work::Sink;
     use crate::work::{self, Line, Workable};
     use crate::{DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes};
@@ -106,8 +110,11 @@ mod tests {
 
     impl Connection for Counter {}
 
-    impl Pullable for Counter {
+    impl Threaded for Counter {
         type ThreadId = DefaultThread;
+    }
+
+    impl Pullable for Counter {
         type Message = Message<usize, TestSignal>;
 
         fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
@@ -131,12 +138,15 @@ mod tests {
 
     impl<P> Connection for Tag<P> {}
 
+    impl<P: Threaded> Threaded for Tag<P> {
+        type ThreadId = P::ThreadId;
+    }
+
     impl<P, SignalType> Pullable for Tag<P>
     where
         P: Pullable<Message = Message<usize, SignalType>>,
         SignalType: Origin + Send + Sync,
     {
-        type ThreadId = P::ThreadId;
         type Message = Message<usize, SignalType>;
 
         fn pull(&mut self) -> Result<Message<usize, SignalType>, Error> {

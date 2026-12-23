@@ -14,7 +14,7 @@ use crate::pull::Pullable;
 use crate::signal::Trackable;
 #[cfg(test)]
 use crate::tests::support::{DEADLINE, deadline};
-use crate::thread::DefaultThread;
+use crate::thread::{DefaultThread, Threaded};
 use crate::work::{Sink, Upstream, Workable};
 use crate::{Pushes, Via, Writes};
 use alloc::sync::Arc;
@@ -189,6 +189,10 @@ impl Node {
 /// Mark that our node will act as a connection in a graph.
 impl Connection for Node {}
 
+impl Threaded for Node {
+    type ThreadId = DefaultThread;
+}
+
 /// Let's make our Node capable of being part of a `push`, `pull` graph by implementing
 /// `Workable`, `Get`/`Add`/`Outputs` (for `pushes`) and `Downstream` (for `via`).
 impl Workable for Node {
@@ -211,8 +215,6 @@ impl Workable for Node {
 
         Ok(())
     }
-
-    type ThreadId = DefaultThread;
 }
 
 // To enable graph building we must implement factory methods for it
@@ -350,7 +352,6 @@ fn via_chain_pushes_into_sink() {
 /// See the node -> line -> nosync -> node for an example. This can be useful for hotpath(s) of
 /// the graph if small messages are passed.
 impl Pullable for Node {
-    type ThreadId = DefaultThread;
     type Message = Message<usize, Trackable<&'static str>>;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
@@ -440,8 +441,11 @@ impl AsyncNode {
 
 impl Connection for AsyncNode {}
 
-impl Pollable for AsyncNode {
+impl Threaded for AsyncNode {
     type ThreadId = DefaultThread;
+}
+
+impl Pollable for AsyncNode {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         match self.input.poll()? {
             Some(Message::Data(d)) => {
@@ -494,8 +498,11 @@ struct ClosingAsyncNode {
 
 impl Connection for ClosingAsyncNode {}
 
-impl Pollable for ClosingAsyncNode {
+impl Threaded for ClosingAsyncNode {
     type ThreadId = DefaultThread;
+}
+
+impl Pollable for ClosingAsyncNode {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         match self.input.poll() {
             Ok(Some(_)) => Ok(core::task::Poll::Pending),

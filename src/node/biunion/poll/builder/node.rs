@@ -20,11 +20,11 @@ use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
 use crate::poll::Sink;
-use crate::poll::edge::{Deferred, Kind, Null, Sync};
+use crate::poll::edge::{Async, Deferred, Kind, Null, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
 use crate::poll::thread::Thread;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
 /// Builder input edges grouped together.
@@ -59,6 +59,21 @@ where
     OutEdge: Kind,
     T: Types<'params>,
 {
+}
+
+/// Only the states that can be owned: a thread checks the ones it takes by
+/// [GraphBuilder](crate::poll::graph::GraphBuilder).
+impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Sync, Deferred, T> {
+    type ThreadId = T::ThreadId;
+}
+impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Async, Deferred, T> {
+    type ThreadId = T::ThreadId;
+}
+impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Sync, Deferred, T> {
+    type ThreadId = T::ThreadId;
+}
+impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferred, T> {
+    type ThreadId = T::ThreadId;
 }
 
 // ============================================================

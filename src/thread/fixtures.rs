@@ -3,7 +3,7 @@
 use crate::Workable;
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use crate::{closed, fatal};
 use core::marker::PhantomData;
 
@@ -16,8 +16,11 @@ impl<T> ImmediateClose<T> {
     }
 }
 impl<T> Connection for ImmediateClose<T> {}
-impl<T: ThreadId> Workable for ImmediateClose<T> {
+impl<T: ThreadId> Threaded for ImmediateClose<T> {
     type ThreadId = T;
+}
+
+impl<T: ThreadId> Workable for ImmediateClose<T> {
     fn work(&mut self) -> Result<(), Error> {
         Err(closed!())
     }
@@ -30,8 +33,11 @@ impl<T> WorkError<T> {
     }
 }
 impl<T> Connection for WorkError<T> {}
-impl<T: ThreadId> Workable for WorkError<T> {
+impl<T: ThreadId> Threaded for WorkError<T> {
     type ThreadId = T;
+}
+
+impl<T: ThreadId> Workable for WorkError<T> {
     fn work(&mut self) -> Result<(), Error> {
         Err(fatal!("work failed"))
     }
@@ -44,8 +50,11 @@ impl<T> Panicker<T> {
     }
 }
 impl<T> Connection for Panicker<T> {}
-impl<T: ThreadId> Workable for Panicker<T> {
+impl<T: ThreadId> Threaded for Panicker<T> {
     type ThreadId = T;
+}
+
+impl<T: ThreadId> Workable for Panicker<T> {
     fn work(&mut self) -> Result<(), Error> {
         panic!("intentional panic");
     }

@@ -13,7 +13,7 @@ use crate::node::work::Incoming;
 use crate::node::{biunion, routine};
 use crate::poll;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use crate::wake::Parker;
 use crate::work::multiedge;
 use crate::work::{DynSink, Sink};
@@ -34,8 +34,8 @@ pub trait BiunionTrait<'params, Left, Right, Out, Signal>:
     + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
 
     // We can add things for it to work on, parents nodes.
-    + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params, biunion::Left>
-    + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params, biunion::Right>
+    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params, biunion::Left>
+    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params, biunion::Right>
 
     // We can retrieve its input edges for others to push into, once per side and parent kind.
     // Work parents push into work sinks.
@@ -55,8 +55,8 @@ where
     Signal: Origin,
     BiunionType: Workable
         + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
-        + Add<dyn Workable<ThreadId = <BiunionType as Workable>::ThreadId> + 'params, biunion::Left>
-        + Add<dyn Workable<ThreadId = <BiunionType as Workable>::ThreadId> + 'params, biunion::Right>
+        + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Left>
+        + Add<dyn Workable<ThreadId = BiunionType::ThreadId> + 'params, biunion::Right>
         + Get<dyn Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
         + Get<dyn Sink<Message = Message<Right, Signal>> + Send + Sync + 'params, biunion::Right>
         + Get<dyn poll::Sink<Message = Message<Left, Signal>> + Send + Sync + 'params, biunion::Left>
@@ -149,6 +149,10 @@ pub struct Biunion<'params, T: Types> {
 
 impl<T: Types> Connection for Biunion<'_, T> {}
 
+impl<T: Types> Threaded for Biunion<'_, T> {
+    type ThreadId = T::ThreadId;
+}
+
 impl<T: Types> Workable for Biunion<'_, T> {
     /// One message per round into [Biunion::outputs]: finish a suspended push, else the next
     /// routine output, pending signal or input.
@@ -183,8 +187,6 @@ impl<T: Types> Workable for Biunion<'_, T> {
             }
         }
     }
-
-    type ThreadId = T::ThreadId;
 }
 
 impl<'params, Left, Right, Out, SignalType, ThreadIdType, RoutineType>
@@ -618,8 +620,11 @@ pub mod tests {
         // Create a mock workable that returns Closed error
         struct ClosingWorkable;
         impl Connection for ClosingWorkable {}
-        impl Workable for ClosingWorkable {
+        impl Threaded for ClosingWorkable {
             type ThreadId = DefaultThread;
+        }
+
+        impl Workable for ClosingWorkable {
             fn work(&mut self) -> Result<(), Error> {
                 Err(closed!())
             }

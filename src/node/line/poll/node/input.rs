@@ -4,6 +4,7 @@ use crate::graph::marker::{Connection, Unary};
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;
 use crate::poll::Pollable;
+use crate::thread::Threaded;
 
 impl<T: Types> SharedState<T> {
     /// Feed the routine from the input. On close, wake Output to drain and close downstream.
@@ -51,9 +52,11 @@ impl<T: Types> Input<T> {
 
 impl<T: Types> Connection for Input<T> {}
 
-impl<T: Types> Pollable for Input<T> {
+impl<T: Types> Threaded for Input<T> {
     type ThreadId = T::ThreadId;
+}
 
+impl<T: Types> Pollable for Input<T> {
     fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         let mut s = self
             .shared

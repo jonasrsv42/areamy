@@ -2,7 +2,6 @@ use crate::error::Error;
 use crate::pull::Pullable;
 
 impl<PullableType: Pullable + ?Sized> Pullable for Box<PullableType> {
-    type ThreadId = PullableType::ThreadId;
     type Message = PullableType::Message;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
@@ -14,6 +13,7 @@ impl<PullableType: Pullable + ?Sized> Pullable for Box<PullableType> {
 mod tests {
     use crate::Trackable;
     use crate::node::line::routine::tests::MockLine;
+    use crate::thread::Threaded;
     use crate::{Connection, DefaultThread, Message, Pullable, error::Error};
 
     struct Root {
@@ -22,8 +22,11 @@ mod tests {
 
     impl Connection for Root {}
 
-    impl Pullable for Root {
+    impl Threaded for Root {
         type ThreadId = DefaultThread;
+    }
+
+    impl Pullable for Root {
         type Message = Message<usize, Trackable<&'static str>>;
 
         fn pull(&mut self) -> Result<Self::Message, Error> {

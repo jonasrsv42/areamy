@@ -8,22 +8,18 @@ use crate::error::Error;
 use crate::graph;
 use crate::poll::edge::Sender;
 use crate::poll::graph::Graph;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 
 /// A parent node in an async graph.
 ///
-/// Each implementor produces one fixed `(Message, ThreadId)`
-/// pair — a node's output message and home thread are intrinsic to
-/// its construction, never varying per call. Encoded as associated
-/// types so callers can write bounds that pin only the pieces they
+/// Each implementor produces one fixed `Message`, intrinsic to its
+/// construction, never varying per call. Encoded as an associated
+/// type so callers can write bounds that pin only the pieces they
 /// care about (e.g. `impl AsyncParent<'params, Message: graph::Message<Data = Vec<i16>>>`
 /// pins the data and leaves the signal open) and so projection
 /// (`<P as AsyncParent>::Message`) reads naturally.
 ///
 /// A parent is built with the edge its `Message` travels.
-///
-/// `type ThreadId` is the node's home thread, named as in [`Pollable`](crate::poll::Pollable) and
-/// [`Workable`](crate::work::Workable).
 ///
 /// Receives an output edge and adds its nodes to the [Graph]. The child creates the edge and
 /// calls [AsyncParent::build] during its own
@@ -33,9 +29,8 @@ use crate::thread::ThreadId;
     note = "a work node can't be owned by a poll node: bridge with a Sync input (`.input()` + `pushes`)",
     note = "a poll node with `.output()` can't also be owned (`via`): feed consumers with `pushes` or `tee`"
 )]
-pub trait AsyncParent<'params>: Send + 'params {
+pub trait AsyncParent<'params>: Threaded + Send + 'params {
     type Message: graph::Message;
-    type ThreadId: ThreadId;
 
     fn build(
         self: Box<Self>,
@@ -52,7 +47,6 @@ where
     ThreadIdType: ThreadId,
 {
     type Message = MessageType;
-    type ThreadId = ThreadIdType;
 
     fn build(
         self: Box<Self>,

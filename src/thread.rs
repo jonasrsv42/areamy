@@ -3,7 +3,8 @@
 //! Shared runtime glue. The runtimes themselves live in their paradigm:
 //! [`crate::work::ThreadStream`] (work) and [`crate::poll::Thread`] (poll).
 //! - [`ThreadBundle`] / [`ThreadBundleHandle`]: collections of threads of either kind
-//! - [`ThreadId`]: thread identity carried by every node
+//! - [`ThreadId`]: a thread's identity, as a type
+//! - [`Threaded`]: a node colored by its [`ThreadId`]
 //!
 //! State transitions are enforced at compile time — you cannot start a
 //! running thread or join an idle thread.
@@ -33,6 +34,7 @@ pub(crate) mod fixtures;
 pub(crate) mod join;
 mod spawn;
 mod thread_id;
+mod threaded;
 mod type_erase;
 
 pub use bundle::{ThreadBundle, ThreadBundleHandle};
@@ -41,3 +43,4 @@ pub use join::{BundleJoin, Join};
 pub(crate) use spawn::Options as SpawnOptions;
 pub use spawn::{NeverStarted, Spawn};
 pub use thread_id::{DefaultThread, ThreadId};
+pub use threaded::Threaded;

@@ -4,7 +4,7 @@ use crate::error::Error;
 use crate::graph::marker::{Connection, Multiplicity};
 use crate::poll::{self, BiunionWakers, Context, LineWakers};
 use crate::sync::Receiver;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use crate::{
     Accept, DefaultThread, Message, Pullable, Trackable, Workable, bifurcation, biunion, closed,
     reader,
@@ -301,8 +301,11 @@ impl Script {
 
 impl Connection for Script {}
 
-impl Pullable for Script {
+impl Threaded for Script {
     type ThreadId = DefaultThread;
+}
+
+impl Pullable for Script {
     type Message = Message<usize, Signal>;
 
     fn pull(&mut self) -> Result<Msg, Error> {

@@ -88,7 +88,6 @@ where
     SignalType: Origin + Send + Sync + 'static,
     ThreadIdType: ThreadId,
 {
-    type ThreadId = ThreadIdType;
     type Message = Message<DataType, SignalType>;
 
     fn read(&mut self) -> Result<Self::Message, Error> {
@@ -106,6 +105,7 @@ mod tests {
     use crate::graph::{Add, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
+    use crate::thread::Threaded;
     use crate::work::{Bifurcation, Line, Sink};
     use crate::{At, Tees, Via, Writes, bifurcation};
     use alloc::sync::Arc;
@@ -133,8 +133,11 @@ mod tests {
 
     impl Connection for MockNode {}
 
-    impl Workable for MockNode {
+    impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Workable for MockNode {
         fn work(&mut self) -> Result<(), Error> {
             let output = self.output.lock().unwrap().clone();
             for pushable in self.pushable.iter_mut() {
@@ -211,8 +214,11 @@ mod tests {
 
     impl Connection for Burst {}
 
-    impl Workable for Burst {
+    impl Threaded for Burst {
         type ThreadId = DefaultThread;
+    }
+
+    impl Workable for Burst {
         fn work(&mut self) -> Result<(), Error> {
             for pushable in self.pushable.iter_mut() {
                 pushable.push(Message::Data(1))?;

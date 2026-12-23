@@ -1,7 +1,8 @@
 //! [std::thread::Thread] markers.
 use core::fmt::Debug;
 
-/// [`ThreadId`] is used to mark a graph node with what group of threads are allowed to schedule it.
+/// A type that names a group of threads: the color of the nodes they schedule, see
+/// [Threaded](crate::thread::Threaded).
 pub trait ThreadId: Send + Sync + 'static {
     /// The thread's name: its OS thread's, and the label in diagnostics. The type's name by
     /// default, without its module path or generic arguments (`Per<Camera>` is `Per`): Linux keeps

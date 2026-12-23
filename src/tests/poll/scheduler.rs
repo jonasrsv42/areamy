@@ -8,7 +8,7 @@ use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder, NodeId, Reserved};
 use crate::poll::{Context, Pollable};
 use crate::tests::support::{DEADLINE, deadline};
-use crate::thread::Join;
+use crate::thread::{Join, Threaded};
 use crate::wake::LocalWaker;
 use alloc::sync::Arc;
 use core::cell::{Cell, RefCell};
@@ -52,9 +52,11 @@ struct Counted {
 
 impl Connection for Counted {}
 
-impl Pollable for Counted {
+impl Threaded for Counted {
     type ThreadId = IoThread;
+}
 
+impl Pollable for Counted {
     fn poll(&mut self, _cx: &mut Context) -> Result<Poll<()>, Error> {
         self.polls[self.id].fetch_add(1, Ordering::SeqCst);
         if self.id == self.dead || self.stop.load(Ordering::SeqCst) {
@@ -165,9 +167,11 @@ struct Inner {
 
 impl Connection for Inner {}
 
-impl Pollable for Inner {
+impl Threaded for Inner {
     type ThreadId = InnerThread;
+}
 
+impl Pollable for Inner {
     fn poll(&mut self, cx: &mut Context) -> Result<Poll<()>, Error> {
         self.polls += 1;
         match self.polls {
@@ -198,9 +202,11 @@ struct Outer {
 
 impl Connection for Outer {}
 
-impl Pollable for Outer {
+impl Threaded for Outer {
     type ThreadId = OuterThread;
+}
 
+impl Pollable for Outer {
     fn poll(&mut self, cx: &mut Context) -> Result<Poll<()>, Error> {
         if self.ran {
             *self.same.lock().unwrap() = SAME.get();

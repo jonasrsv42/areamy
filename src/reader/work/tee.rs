@@ -4,7 +4,6 @@ use crate::graph::marker::{Connection, Unary};
 use crate::graph::{Add, BoxAs, Outlet, Outputs};
 use crate::message::Message;
 use crate::signal::{Origin, Trackable};
-use crate::thread::DefaultThread;
 
 /// A tee [`Reader`] buffers what a node it doesn't own pushes. See [Tees].
 pub struct Reader<DataType, SignalType = Trackable<&'static str>>
@@ -69,7 +68,6 @@ where
     SignalType: Origin + Send + Sync + 'static,
 {
     type Message = Message<DataType, SignalType>;
-    type ThreadId = DefaultThread;
 
     fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::read(self)
@@ -84,6 +82,7 @@ where
 mod tests {
     use super::*;
     use crate::Workable;
+    use crate::thread::{DefaultThread, Threaded};
     use crate::work::Sink;
 
     struct MockNode {
@@ -94,8 +93,11 @@ mod tests {
 
     impl Connection for MockNode {}
 
-    impl Workable for MockNode {
+    impl Threaded for MockNode {
         type ThreadId = DefaultThread;
+    }
+
+    impl Workable for MockNode {
         fn work(&mut self) -> Result<(), Error> {
             for pushable in self.pushable.iter_mut() {
                 pushable.push(self.output.clone())?;

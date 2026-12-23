@@ -12,7 +12,7 @@ use crate::node::routine::{Flush as _, Next as _, Send as _};
 use crate::node::work::Incoming;
 use crate::poll;
 use crate::signal::Origin;
-use crate::thread::ThreadId;
+use crate::thread::{ThreadId, Threaded};
 use crate::work::{DynSink, Sink};
 use crate::work::{Workable, work_each};
 use core::any::type_name;
@@ -36,7 +36,7 @@ pub trait LineTrait<'params, In, Out, Signal>:
     // We can work on the line to produce output.
     Workable
     // Upstreams it schedules.
-    + Add<dyn Workable<ThreadId = <Self as Workable>::ThreadId> + 'params>
+    + Add<dyn Workable<ThreadId = Self::ThreadId> + 'params>
     // Edges it pushes into (`pushes` / `via` downstreams).
     + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
     // We can retrieve its edge for others to push into, work or poll.
@@ -51,7 +51,7 @@ impl<'params, In, Out, Signal, LineType> LineTrait<'params, In, Out, Signal> for
 where
     Signal: Origin,
     LineType: Workable
-        + Add<dyn Workable<ThreadId = <LineType as Workable>::ThreadId> + 'params>
+        + Add<dyn Workable<ThreadId = LineType::ThreadId> + 'params>
         + Outputs<Sink = dyn Sink<Message = Message<Out, Signal>> + Send + Sync + 'params>
         + Get<dyn Sink<Message = Message<In, Signal>> + Send + Sync + 'params>
         + Get<dyn poll::Sink<Message = Message<In, Signal>> + Send + Sync + 'params>,
@@ -116,6 +116,10 @@ pub struct Line<'params, T: Types> {
 /// because it is `Workable`.
 impl<T: Types> Connection for Line<'_, T> {}
 
+impl<T: Types> Threaded for Line<'_, T> {
+    type ThreadId = T::ThreadId;
+}
+
 impl<T: Types> Workable for Line<'_, T> {
     /// One message per round into [Line::outputs]: finish a suspended push, else the next
     /// routine output, pending signal or input.
@@ -150,8 +154,6 @@ impl<T: Types> Workable for Line<'_, T> {
             }
         }
     }
-
-    type ThreadId = T::ThreadId;
 }
 
 impl<'params, In, Out, SignalType, ThreadIdType, RoutineType>
@@ -164,7 +166,7 @@ where
     RoutineType: LineRoutine<In, Out>,
 {
     /// Create a [Line] with routine [LineRoutine]. Wire it with [crate::Pushes],
-    /// [crate::Via] and [crate::Schedules]; its thread is inferred from them.
+    /// [crate::Via] and [crate::Schedules]; the owning ones infer its thread.
     ///
     /// * `worker` - A [LineRoutine] that will transform data in this node.
     pub fn of(worker: RoutineType) -> Self {
@@ -290,8 +292,11 @@ pub mod tests {
 
     impl<W> Connection for Counting<W> {}
 
-    impl<W: Workable> Workable for Counting<W> {
+    impl<W: Threaded> Threaded for Counting<W> {
         type ThreadId = W::ThreadId;
+    }
+
+    impl<W: Workable> Workable for Counting<W> {
         fn work(&mut self) -> Result<(), Error> {
             self.calls.fetch_add(1, Ordering::Relaxed);
             self.inner.work()

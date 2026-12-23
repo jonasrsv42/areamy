@@ -2,6 +2,7 @@ use super::*;
 use crate::graph::marker::Connection;
 use crate::poll::Context;
 use crate::tests::support::live_bytes;
+use crate::thread::Threaded;
 
 use alloc::rc::Rc;
 use core::cell::Cell;
@@ -13,8 +14,11 @@ struct Idle;
 
 impl Connection for Idle {}
 
-impl Pollable for Idle {
+impl Threaded for Idle {
     type ThreadId = GraphThread;
+}
+
+impl Pollable for Idle {
     fn poll(&mut self, _cx: &mut Context) -> Result<Poll<()>, Error> {
         Ok(Poll::Pending)
     }
@@ -87,8 +91,11 @@ fn a_slot_made_but_never_added_fails_the_build() {
 fn a_slot_past_the_graph_is_dropped() {
     struct Dropped(Rc<Cell<bool>>);
     impl Connection for Dropped {}
-    impl Pollable for Dropped {
+    impl Threaded for Dropped {
         type ThreadId = GraphThread;
+    }
+
+    impl Pollable for Dropped {
         fn poll(&mut self, _cx: &mut Context) -> Result<Poll<()>, Error> {
             Ok(Poll::Pending)
         }

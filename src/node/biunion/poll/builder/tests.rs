@@ -22,8 +22,7 @@ use core::num::NonZeroUsize;
 
 crate::thread_id!(TestThread);
 
-type WorkSink =
-    dyn work::Sink<Message = Message<usize, Trackable<&'static str>>> + Send + core::marker::Sync;
+type WorkSink = work::DynSink<'static, Message<usize>>;
 
 fn mock_factory() -> impl FnOnce(crate::poll::BiunionWakers) -> MockBiunion + Send {
     |wakers| MockBiunion::new(wakers)

@@ -21,7 +21,7 @@ use std::thread;
 crate::thread_id!(IoThread);
 
 type Signal = Trackable<&'static str>;
-type WorkSink = dyn work::Sink<Message = Message<usize, Signal>> + Send + core::marker::Sync;
+type WorkSink = work::DynSink<'static, Message<usize>>;
 
 /// Whether each of `count` try_pushes went in.
 fn accepted(sink: &mut Box<WorkSink>, count: usize) -> Vec<bool> {

@@ -234,18 +234,16 @@ fn poll_loop<ThreadIdType: ThreadId>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
     use crate::edge::sync::Receiver;
     use crate::graph::Get;
     use crate::node::line::poll::routine::tests::MockLine;
     use crate::tests::support::{DEADLINE, deadline};
-    use crate::work::Sink;
+    use crate::work::DynSink;
     use crate::{Closeable, Message, Pushes, Via};
 
     crate::thread_id!(IoThread);
 
-    type InputHandle =
-        Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>;
+    type InputHandle = Box<DynSink<'static, Message<usize>>>;
 
     #[test]
     fn async_thread_starts_and_stops() {

@@ -82,12 +82,11 @@ mod tests {
     use crate::Workable;
     use crate::graph::{Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
-    use crate::work::Sink;
+    use crate::work::DynSink;
 
     struct MockNode {
         output: Message<usize, Trackable<&'static str>>,
-        pushable:
-            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
+        pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
     impl Connection for MockNode {}
@@ -109,20 +108,15 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for MockNode {
-        fn add(
-            &mut self,
-            pushable: Box<
-                dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            >,
-        ) -> Result<(), Error> {
+    impl Add<DynSink<'static, Message<usize>>> for MockNode {
+        fn add(&mut self, pushable: Box<DynSink<'static, Message<usize>>>) -> Result<(), Error> {
             self.pushable.push(pushable);
             Ok(())
         }
     }
 
     impl Outputs for MockNode {
-        type Sink = dyn Sink<Message = Self::Message> + Send + Sync;
+        type Sink = DynSink<'static, Self::Message>;
     }
 
     #[test]

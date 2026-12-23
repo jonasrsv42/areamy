@@ -8,7 +8,7 @@ use crate::poll::Sink as PollSink;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::mock::{counting_waker, noop_local_waker};
 use crate::wake::{self, Parker};
-use crate::work::Sink;
+use crate::work::{DynSink, Sink};
 use alloc::sync::Arc;
 use alloc::task::Wake;
 use core::num::NonZeroUsize;
@@ -585,8 +585,7 @@ fn closeable_trait_closes_edge() {
 fn get_dyn_pushable_returns_working_handle() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let mut handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Get::get(&tx).unwrap();
+    let mut handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     handle.push(Message::Data(3)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(3));
 }
@@ -594,8 +593,7 @@ fn get_dyn_pushable_returns_working_handle() {
 #[test]
 fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
     let rx = bounded(1);
-    let mut sink: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Get::get(&rx).unwrap();
+    let mut sink: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     // On its own thread so a `try_push` that blocks fails via `join_within` instead of hanging.
     let pusher = thread::spawn(move || {
         let pushed = sink.try_push(Message::Data(1)).unwrap();
@@ -612,8 +610,7 @@ fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
 fn get_dyn_closeable_returns_working_handle() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Get::get(&tx).unwrap();
+    let handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     // Original tx still alive — handle is an additional clone.
     drop(handle);
     // tx still alive, edge still open.
@@ -625,8 +622,7 @@ fn get_dyn_closeable_returns_working_handle() {
 fn dropping_boxed_pushable_decrements_count() {
     let rx = Receiver::<usize, TestSignal>::new();
     let tx = rx.sender();
-    let handle: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Get::get(&tx).unwrap();
+    let handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
     drop(tx);
     assert_eq!(rx.poll().unwrap(), None);
     drop(handle);
@@ -745,8 +741,7 @@ fn drop_both_ends_immediately() {
 #[test]
 fn get_on_receiver_mints_sender() {
     let rx = Receiver::<usize, TestSignal>::new();
-    let mut pushable: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Get::get(&rx).unwrap();
+    let mut pushable: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     pushable.push(Message::Data(9)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(9));
     drop(pushable);

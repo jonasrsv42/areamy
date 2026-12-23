@@ -53,8 +53,8 @@ mod tests {
     use crate::node::line::work::node::Node;
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
+    use crate::work::DynSink;
     use crate::work::Line;
-    use crate::work::Sink;
     use core::num::NonZeroUsize;
 
     type TestSignal = Trackable<&'static str>;
@@ -65,8 +65,7 @@ mod tests {
             Line::builder()
                 .bounded(NonZeroUsize::MIN)
                 .build(MockWaitLine::new(1));
-        let mut input: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Get::get(&line).unwrap();
+        let mut input: Box<DynSink<'static, Message<usize>>> = Get::get(&line).unwrap();
         assert_eq!(input.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
         assert_eq!(
             input.try_push(Message::Data(2)).unwrap(),

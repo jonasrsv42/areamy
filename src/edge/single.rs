@@ -9,40 +9,40 @@ use crate::graph::{Closeable, Outlet, Schedule, TryPushable};
 use crate::wake;
 
 /// A fan-out of one: the edge takes the move, so the data type need not be `Clone`.
-pub struct Single<EdgeType: Outlet> {
-    edge: EdgeType,
+pub struct Single<OutletType: Outlet> {
+    edge: OutletType,
     /// The message the edge refused, delivered by the next [Rotate::retry].
-    held: Option<EdgeType::Message>,
+    held: Option<OutletType::Message>,
 }
 
-impl<EdgeType: Outlet> From<EdgeType> for Single<EdgeType> {
-    fn from(edge: EdgeType) -> Self {
+impl<OutletType: Outlet> From<OutletType> for Single<OutletType> {
+    fn from(edge: OutletType) -> Self {
         Single { edge, held: None }
     }
 }
 
-impl<EdgeType: Outlet> Connection for Single<EdgeType> {}
+impl<OutletType: Outlet> Connection for Single<OutletType> {}
 
-impl<EdgeType: Outlet> Outlet for Single<EdgeType> {
-    type Message = EdgeType::Message;
+impl<OutletType: Outlet> Outlet for Single<OutletType> {
+    type Message = OutletType::Message;
 }
 
-impl<EdgeType: Outlet + Schedule> Schedule for Single<EdgeType> {
+impl<OutletType: Outlet + Schedule> Schedule for Single<OutletType> {
     fn schedule(&mut self, waker: wake::Waker) {
         self.edge.schedule(waker);
     }
 }
 
 /// A held message is dropped.
-impl<EdgeType: Outlet + Closeable> Closeable for Single<EdgeType> {
+impl<OutletType: Outlet + Closeable> Closeable for Single<OutletType> {
     fn close(&mut self) -> Result<(), Error> {
         self.held = None;
         self.edge.close()
     }
 }
 
-impl<EdgeType: TryPushable + Schedule + Closeable> Single<EdgeType> {
-    fn deliver(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
+impl<OutletType: TryPushable + Schedule + Closeable> Single<OutletType> {
+    fn deliver(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
         match self.edge.try_push(message)?.refused() {
             None => Ok(Rotation::Complete),
             Some(refused) => {
@@ -53,7 +53,7 @@ impl<EdgeType: TryPushable + Schedule + Closeable> Single<EdgeType> {
     }
 }
 
-impl<EdgeType: TryPushable + Schedule + Closeable> Rotate for Single<EdgeType> {
+impl<OutletType: TryPushable + Schedule + Closeable> Rotate for Single<OutletType> {
     fn suspended(&self) -> Option<usize> {
         self.held.as_ref().map(|_| 0)
     }
@@ -65,7 +65,7 @@ impl<EdgeType: TryPushable + Schedule + Closeable> Rotate for Single<EdgeType> {
         }
     }
 
-    fn rotate(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
+    fn rotate(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
         // Unreachable from a node: it rotates only after `retry` completes.
         if self.held.is_some() {
             return Err(fatal!("output pushed past a held message"));

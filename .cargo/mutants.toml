@@ -8,7 +8,7 @@ exclude_re = [
     # Prints a dropped out-of-range push to stderr; nothing reads it back.
     'src/poll/scheduler/treiber\.rs:.*replace past_the_graph with \(\)',
     # Feeds only `Emit::log`.
-    'impl Rotate for Fanout<EdgeType>>::suspended',
+    'impl Rotate for Fanout<OutletType>>::suspended',
     # Already returns the default.
     'for (ThreadStream|poll::Thread)<.*>>::spawn_options',
     # `BinaryHeap` orders by `Ord`; `eq` is never called.

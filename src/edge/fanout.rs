@@ -49,29 +49,29 @@ struct Suspended<MessageType> {
 ///     let _ = fanout.resume("node");
 /// }
 /// ```
-pub struct Fanout<EdgeType: Outlet> {
-    edges: Vec<EdgeType>,
-    suspended: Option<Suspended<EdgeType::Message>>,
+pub struct Fanout<OutletType: Outlet> {
+    edges: Vec<OutletType>,
+    suspended: Option<Suspended<OutletType::Message>>,
 }
 
 /// A [Fanout] with no suspended rotation, from [Fanout::ready].
-pub struct Ready<'fanout, EdgeType: Outlet> {
-    fanout: &'fanout mut Fanout<EdgeType>,
+pub struct Ready<'fanout, OutletType: Outlet> {
+    fanout: &'fanout mut Fanout<OutletType>,
 }
 
-impl<EdgeType> Ready<'_, EdgeType>
+impl<OutletType> Ready<'_, OutletType>
 where
-    EdgeType: TryPushable,
-    EdgeType::Message: Clone,
+    OutletType: TryPushable,
+    OutletType::Message: Clone,
 {
     /// Start a rotation. Consumes the handle: after a [Rotation::Suspended], the next
     /// [Fanout::ready] is `None`.
-    pub fn push(self, message: EdgeType::Message) -> Result<Rotation, Error> {
+    pub fn push(self, message: OutletType::Message) -> Result<Rotation, Error> {
         self.fanout.rotate_from(0, message)
     }
 }
 
-impl<EdgeType: Outlet> Default for Fanout<EdgeType> {
+impl<OutletType: Outlet> Default for Fanout<OutletType> {
     fn default() -> Self {
         Fanout {
             edges: Vec::new(),
@@ -80,12 +80,12 @@ impl<EdgeType: Outlet> Default for Fanout<EdgeType> {
     }
 }
 
-impl<EdgeType: Outlet> Fanout<EdgeType> {
+impl<OutletType: Outlet> Fanout<OutletType> {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn add(&mut self, edge: EdgeType) {
+    pub fn add(&mut self, edge: OutletType) {
         self.edges.push(edge);
     }
 
@@ -96,7 +96,7 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
 
     /// A handle to push a new message; `None` while suspended, so the held message can't be
     /// overtaken.
-    pub fn ready(&mut self) -> Option<Ready<'_, EdgeType>> {
+    pub fn ready(&mut self) -> Option<Ready<'_, OutletType>> {
         match self.suspended {
             Some(_) => None,
             None => Some(Ready { fanout: self }),
@@ -104,7 +104,7 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
     }
 
     /// A suspended index always names an edge: edges are only ever added.
-    fn edge(&mut self, index: usize) -> Result<&mut EdgeType, Error> {
+    fn edge(&mut self, index: usize) -> Result<&mut OutletType, Error> {
         self.edges
             .get_mut(index)
             .ok_or_else(|| fatal!("fan-out suspended on a missing edge {}", index))
@@ -113,8 +113,8 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
     fn suspend(
         &mut self,
         index: usize,
-        refused: EdgeType::Message,
-        rest: Option<EdgeType::Message>,
+        refused: OutletType::Message,
+        rest: Option<OutletType::Message>,
     ) -> Rotation {
         self.suspended = Some(Suspended {
             index,
@@ -125,11 +125,11 @@ impl<EdgeType: Outlet> Fanout<EdgeType> {
     }
 }
 
-impl<EdgeType: Outlet> Outlet for Fanout<EdgeType> {
-    type Message = EdgeType::Message;
+impl<OutletType: Outlet> Outlet for Fanout<OutletType> {
+    type Message = OutletType::Message;
 }
 
-impl<EdgeType: Outlet + Closeable> Closeable for Fanout<EdgeType> {
+impl<OutletType: Outlet + Closeable> Closeable for Fanout<OutletType> {
     /// Close every edge, even if one fails; returns the first error. A held message is dropped.
     fn close(&mut self) -> Result<(), Error> {
         self.suspended = None;
@@ -145,11 +145,11 @@ impl<EdgeType: Outlet + Closeable> Closeable for Fanout<EdgeType> {
     }
 }
 
-impl<EdgeType: Outlet> Connection for Fanout<EdgeType> {}
+impl<OutletType: Outlet> Connection for Fanout<OutletType> {}
 
 /// Binds every edge to `waker`, one clone each: after a [Rotation::Suspended], it is woken
 /// once the edge holding the rotation takes more or closes; then [Fanout::retry].
-impl<EdgeType: Outlet + Schedule> Schedule for Fanout<EdgeType> {
+impl<OutletType: Outlet + Schedule> Schedule for Fanout<OutletType> {
     fn schedule(&mut self, waker: wake::Waker) {
         if let Some((last, rest)) = self.edges.split_last_mut() {
             for edge in rest {
@@ -161,10 +161,10 @@ impl<EdgeType: Outlet + Schedule> Schedule for Fanout<EdgeType> {
 }
 
 /// Delivering a message clones it for every edge but the last.
-impl<EdgeType> Fanout<EdgeType>
+impl<OutletType> Fanout<OutletType>
 where
-    EdgeType: TryPushable,
-    EdgeType::Message: Clone,
+    OutletType: TryPushable,
+    OutletType::Message: Clone,
 {
     /// Continue a suspended rotation without ever blocking: `Full` and `Stuck` both suspend
     /// again. For callers that must not block.
@@ -182,7 +182,7 @@ where
     fn rotate_rest(
         &mut self,
         index: usize,
-        rest: Option<EdgeType::Message>,
+        rest: Option<OutletType::Message>,
     ) -> Result<Rotation, Error> {
         match rest {
             Some(message) => self.rotate_from(index + 1, message),
@@ -191,7 +191,11 @@ where
     }
 
     /// Deliver `message` to the edges from `from` on.
-    fn rotate_from(&mut self, from: usize, message: EdgeType::Message) -> Result<Rotation, Error> {
+    fn rotate_from(
+        &mut self,
+        from: usize,
+        message: OutletType::Message,
+    ) -> Result<Rotation, Error> {
         let Some((last, rest)) = self
             .edges
             .get_mut(from..)
@@ -214,10 +218,10 @@ where
 }
 
 /// A poll node's output over several edges, so its data is `Clone`.
-impl<EdgeType> Rotate for Fanout<EdgeType>
+impl<OutletType> Rotate for Fanout<OutletType>
 where
-    EdgeType: TryPushable + Schedule + Closeable,
-    EdgeType::Message: Clone,
+    OutletType: TryPushable + Schedule + Closeable,
+    OutletType::Message: Clone,
 {
     fn suspended(&self) -> Option<usize> {
         Fanout::suspended(self)
@@ -227,7 +231,7 @@ where
         Fanout::retry(self)
     }
 
-    fn rotate(&mut self, message: EdgeType::Message) -> Result<Rotation, Error> {
+    fn rotate(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
         // Unreachable from a node: it rotates only after `retry` completes.
         let Some(ready) = self.ready() else {
             return Err(fatal!("output pushed past a held message"));
@@ -237,10 +241,10 @@ where
 }
 
 /// Edges that can block.
-impl<EdgeType> Fanout<EdgeType>
+impl<OutletType> Fanout<OutletType>
 where
-    EdgeType: TryPushable + Pushable,
-    EdgeType::Message: Clone,
+    OutletType: TryPushable + Pushable,
+    OutletType::Message: Clone,
 {
     /// Continue a suspended rotation. `Full` suspends again: the consumer drained since the
     /// last refusal, so yielding lets it drain more. `Stuck` blocks, logging "blocked" /

@@ -42,7 +42,7 @@ impl<T> Flush for Pass<T> {
     }
 }
 
-impl<T: Clone + Send + Sync> LineRoutine<T, T> for Pass<T> {}
+impl<T: Clone + Send> LineRoutine<T, T> for Pass<T> {}
 
 /// Forwards inputs from both sides unchanged.
 pub struct Merge<T> {
@@ -83,7 +83,7 @@ impl<T> Flush for Merge<T> {
     }
 }
 
-impl<T: Clone + Send + Sync> BiunionRoutine<T, T, T> for Merge<T> {}
+impl<T: Clone + Send> BiunionRoutine<T, T, T> for Merge<T> {}
 
 pub fn frame() -> Vec<f32> {
     vec![0.5; FRAME]

@@ -18,7 +18,7 @@ use std::time::Instant;
 areamy::thread_id!(Helper);
 
 /// Three pass-through lines chained with `via` on one thread.
-fn three_lines<T: Clone + Send + Sync + 'static>()
+fn three_lines<T: Clone + Send + 'static>()
 -> (Writer<'static, Message<T>>, Reader<'static, Message<T>>) {
     let first = Line::of(Pass::<T>::new());
     let writer = first.writer().unwrap();

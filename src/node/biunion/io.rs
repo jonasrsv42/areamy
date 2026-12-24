@@ -71,9 +71,9 @@ where
 impl<LeftType, RightType, OutType, OriginType, LeftWriterType, RightWriterType, ReaderType>
     BiunionIo<LeftWriterType, RightWriterType, ReaderType>
 where
-    LeftType: Send + Sync,
-    RightType: Debug + Send + Sync,
-    OutType: Debug + Send + Sync,
+    LeftType: Send,
+    RightType: Debug + Send,
+    OutType: Debug + Send,
     OriginType: Origin + Clone + Send + Sync,
     LeftWriterType: Sink<Message = Message<LeftType, Trackable<OriginType>>>,
     RightWriterType: Sink<Message = Message<RightType, Trackable<OriginType>>>,

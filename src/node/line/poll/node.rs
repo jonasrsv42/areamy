@@ -161,7 +161,7 @@ impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, Ou
     /// Resolve input to [`Sync`]: a sync→poll bridge receiver woken by the reserved node.
     pub fn input(self) -> Line<'params, Sync, OutKind, T>
     where
-        T::In: Send + core::marker::Sync,
+        T::In: Send,
     {
         let waker = self.input.waker().clone();
         Line {
@@ -206,7 +206,7 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     /// ```
     pub fn output(self) -> Line<'params, InKind, Sync, T>
     where
-        T::Out: Clone + Send + core::marker::Sync,
+        T::Out: Clone + Send,
     {
         Line {
             factory: self.factory,
@@ -303,7 +303,7 @@ impl<'params, InKind, T> Add<<Self as Outputs>::Sink> for Line<'params, InKind, 
 where
     InKind: InputKind,
     T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
+    T::Out: Clone + Send,
 {
     fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.output.add(connection);
@@ -315,7 +315,7 @@ impl<'params, InKind, T> Outputs for Line<'params, InKind, Sync, T>
 where
     InKind: InputKind,
     T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
+    T::Out: Clone + Send,
 {
     type Sink = DynSink<'params, Self::Message>;
 }

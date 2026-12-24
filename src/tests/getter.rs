@@ -30,14 +30,14 @@ impl<D> Edge<Out> for PollParent<'_, D> {
     type Message = Message<D, Signal>;
 }
 
-impl<'params, D: Send + Sync + 'static> Add<PollSink<'params, D>> for PollParent<'params, D> {
+impl<'params, D: Send + 'static> Add<PollSink<'params, D>> for PollParent<'params, D> {
     fn add(&mut self, sink: Box<PollSink<'params, D>>) -> Result<(), Error> {
         self.outputs.push(sink);
         Ok(())
     }
 }
 
-impl<'params, D: Send + Sync + 'static> Outputs for PollParent<'params, D> {
+impl<'params, D: Send + 'static> Outputs for PollParent<'params, D> {
     type Sink = PollSink<'params, D>;
 }
 
@@ -51,14 +51,14 @@ impl<D> Edge<Out> for WorkParent<'_, D> {
     type Message = Message<D, Signal>;
 }
 
-impl<'params, D: Send + Sync + 'static> Add<WorkSink<'params, D>> for WorkParent<'params, D> {
+impl<'params, D: Send + 'static> Add<WorkSink<'params, D>> for WorkParent<'params, D> {
     fn add(&mut self, sink: Box<WorkSink<'params, D>>) -> Result<(), Error> {
         self.outputs.push(sink);
         Ok(())
     }
 }
 
-impl<'params, D: Send + Sync + 'static> Outputs for WorkParent<'params, D> {
+impl<'params, D: Send + 'static> Outputs for WorkParent<'params, D> {
     type Sink = WorkSink<'params, D>;
 }
 

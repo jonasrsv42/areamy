@@ -120,9 +120,9 @@ impl<
     ThreadIdType,
 > BifurcationIo<'params, WriterType, LeftReaderType, RightReaderType, ThreadIdType>
 where
-    InType: Send + Sync,
-    Left: Debug + Send + Sync,
-    Right: Debug + Send + Sync,
+    InType: Send,
+    Left: Debug + Send,
+    Right: Debug + Send,
     OriginType: Origin + Clone + Send + Sync,
     WriterType: Sink<Message = Message<InType, Trackable<OriginType>>>,
     LeftReaderType: Reader<Message = Message<Left, Trackable<OriginType>>>,

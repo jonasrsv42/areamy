@@ -274,7 +274,7 @@ mod tests {
     const NODE: &str = "test";
 
     /// One receiver per bound (`None` is unbounded) and a fan-out over their senders.
-    fn fan<D: Clone + Send + Sync + 'static>(
+    fn fan<D: Clone + Send + 'static>(
         bounds: &[Option<usize>],
     ) -> (
         Fanout<Box<DynSink<'static, Message<D>>>>,

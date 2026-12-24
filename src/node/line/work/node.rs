@@ -17,8 +17,8 @@ use core::marker::PhantomData;
 
 /// The types a [Line] is built from. Bounds live here once, so impls take a single `T: Types`.
 pub trait Types {
-    type In: Send + Sync;
-    type Out: Clone + Send + Sync;
+    type In: Send;
+    type Out: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
     type Routine: LineRoutine<Self::In, Self::Out>;
@@ -32,8 +32,8 @@ pub struct LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType> Types
     for LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>
 where
-    InType: Send + Sync,
-    OutType: Clone + Send + Sync,
+    InType: Send,
+    OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: LineRoutine<InType, OutType>,
@@ -121,8 +121,8 @@ impl<T: Types> Workable for Line<'_, T> {
 impl<'params, InType, OutType, SignalType, ThreadIdType, RoutineType>
     Line<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
 where
-    InType: Send + Sync,
-    OutType: Clone + Send + Sync,
+    InType: Send,
+    OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: LineRoutine<InType, OutType>,

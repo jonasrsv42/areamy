@@ -21,9 +21,9 @@ use core::num::NonZeroUsize;
 /// The types a [Biunion] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
 pub trait Types {
-    type Left: Send + Sync;
-    type Right: Send + Sync;
-    type Out: Clone + Send + Sync;
+    type Left: Send;
+    type Right: Send;
+    type Out: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
     type Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>;
@@ -46,9 +46,9 @@ pub struct BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdT
 impl<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType> Types
     for BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
 where
-    LeftType: Send + Sync,
-    RightType: Send + Sync,
-    OutType: Clone + Send + Sync,
+    LeftType: Send,
+    RightType: Send,
+    OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
@@ -168,9 +168,9 @@ impl<'params, LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineTyp
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
     >
 where
-    LeftType: Send + Sync,
-    RightType: Send + Sync,
-    OutType: Clone + Send + Sync,
+    LeftType: Send,
+    RightType: Send,
+    OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<LeftType, RightType, OutType>,

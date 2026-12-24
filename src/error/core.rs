@@ -178,18 +178,19 @@ impl core::fmt::Display for ErrorKind {
 /// // Simple message
 /// let error = fatal!("Something went wrong");
 ///
-/// // With format arguments
+/// // With format arguments, positional or captured
 /// let user_id = 42;
 /// let error = fatal!("User {} not found", user_id);
+/// let error = fatal!("User {user_id} not found");
 ///
 /// // With multiple arguments
 /// let error = fatal!("Failed to connect to {}:{} after {} attempts", "localhost", 8080, 3);
 /// ```
 #[macro_export]
 macro_rules! fatal {
-    ($message:expr) => {
+    (@ $text:expr) => {
         $crate::error::Error {
-            kind: $crate::error::ErrorKind::Fatal($message.to_string()),
+            kind: $crate::error::ErrorKind::Fatal($text),
             location: $crate::error::Location {
                 file: file!(),
                 line: line!(),
@@ -197,15 +198,15 @@ macro_rules! fatal {
             backtrace: std::backtrace::Backtrace::capture(),
         }
     };
+    // A lone literal is a format string too, so it can capture: `fatal!("no node {id}")`.
+    ($fmt:literal $(,)?) => {
+        $crate::fatal!(@ format!($fmt))
+    };
+    ($message:expr) => {
+        $crate::fatal!(@ $message.to_string())
+    };
     ($fmt:expr, $($arg:tt)*) => {
-        $crate::error::Error {
-            kind: $crate::error::ErrorKind::Fatal(format!($fmt, $($arg)*)),
-            location: $crate::error::Location {
-                file: file!(),
-                line: line!(),
-            },
-            backtrace: std::backtrace::Backtrace::capture(),
-        }
+        $crate::fatal!(@ format!($fmt, $($arg)*))
     };
 }
 
@@ -416,6 +417,13 @@ mod tests {
         let fatal_error = fatal!("fatal");
         assert!(!fatal_error.is::<TestErrorA>());
         assert!(!fatal_error.is::<TestErrorB>());
+    }
+
+    #[test]
+    fn fatal_macro_captures_in_a_lone_literal() {
+        let id = 7;
+        assert!(fatal!("no node {id}").to_string().contains("no node 7"));
+        assert!(fatal!(String::from("{id}")).to_string().contains("{id}"));
     }
 
     #[test]

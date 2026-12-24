@@ -6,7 +6,7 @@ use crate::graph::{self, Add, Closeable, Edge, Get, In, Multiplicity, Out, Outpu
 use crate::message::Message;
 use crate::node::bifurcation::Sides;
 use crate::node::bifurcation::routine::BifurcationRoutine;
-use crate::node::bifurcation::work::builder::BifurcationBuilder;
+use crate::node::bifurcation::work::BifurcationBuilder;
 use crate::node::routine::{Flush as _, Send as _};
 use crate::node::work::Incoming;
 use crate::node::{bifurcation, routine};
@@ -28,7 +28,7 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
-pub struct Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
+pub struct BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
             InType,
@@ -42,7 +42,7 @@ pub struct Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineTy
 );
 
 impl<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType> Types
-    for Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
+    for BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
 where
     InType: Send + Sync,
     LeftType: Clone + Send + Sync,
@@ -163,7 +163,10 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
 }
 
 impl<'params, InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
-    Bifurcation<'params, Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>>
+    Bifurcation<
+        'params,
+        BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
+    >
 where
     InType: Send + Sync,
     LeftType: Clone + Send + Sync,
@@ -180,7 +183,7 @@ where
     /// [BifurcationBuilder::build].
     pub fn builder() -> BifurcationBuilder<
         'params,
-        Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
+        BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
     > {
         BifurcationBuilder::new()
     }
@@ -347,8 +350,10 @@ pub mod tests {
     use std::thread;
 
     type TestSignal = Trackable<&'static str>;
-    type Hold =
-        Bifurcation<'static, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>>;
+    type Hold = Bifurcation<
+        'static,
+        BifurcationConstraint<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
+    >;
     type Edge = Box<DynSink<'static, Message<usize>>>;
 
     fn receiver(bound: Option<NonZeroUsize>) -> Receiver<Message<usize>> {
@@ -580,8 +585,9 @@ pub mod tests {
 
     #[test]
     fn close_propagates_through_push_when_input_closed() {
-        let mut bifur =
-            Bifurcation::<Node<_, _, _, _, DefaultThread, _>>::of(MockBifurcation::new());
+        let mut bifur = Bifurcation::<BifurcationConstraint<_, _, _, _, DefaultThread, _>>::of(
+            MockBifurcation::new(),
+        );
 
         let left_output = Receiver::<Message<usize>>::new();
         let right_output = Receiver::<Message<usize>>::new();

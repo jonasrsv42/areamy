@@ -6,7 +6,7 @@ use crate::error::Error;
 use crate::graph::{self, Add, Closeable, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
-use crate::node::line::work::builder::LineBuilder;
+use crate::node::line::work::LineBuilder;
 use crate::node::routine::{Flush as _, Next as _, Send as _};
 use crate::node::work::Incoming;
 use crate::signal::Origin;
@@ -25,12 +25,12 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Line::of] infers them from the routine and the wiring.
-pub struct Node<InType, OutType, SignalType, ThreadIdType, RoutineType>(
+pub struct LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<fn() -> (InType, OutType, SignalType, ThreadIdType, RoutineType)>,
 );
 
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType> Types
-    for Node<InType, OutType, SignalType, ThreadIdType, RoutineType>
+    for LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>
 where
     InType: Send + Sync,
     OutType: Clone + Send + Sync,
@@ -119,7 +119,7 @@ impl<T: Types> Workable for Line<'_, T> {
 }
 
 impl<'params, InType, OutType, SignalType, ThreadIdType, RoutineType>
-    Line<'params, Node<InType, OutType, SignalType, ThreadIdType, RoutineType>>
+    Line<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
 where
     InType: Send + Sync,
     OutType: Clone + Send + Sync,
@@ -137,7 +137,8 @@ where
 
     /// Options for a line, such as [LineBuilder::bounded]; finish with [LineBuilder::build].
     pub fn builder()
-    -> LineBuilder<'params, Node<InType, OutType, SignalType, ThreadIdType, RoutineType>> {
+    -> LineBuilder<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
+    {
         LineBuilder::new()
     }
 }
@@ -239,7 +240,8 @@ pub mod tests {
     use std::time::Instant;
 
     type TestSignal = Trackable<&'static str>;
-    type TestLine<'params, R> = Line<'params, Node<usize, usize, TestSignal, DefaultThread, R>>;
+    type TestLine<'params, R> =
+        Line<'params, LineConstraint<usize, usize, TestSignal, DefaultThread, R>>;
 
     /// Counts the `work()` calls of the parent it wraps.
     struct Counting<W> {

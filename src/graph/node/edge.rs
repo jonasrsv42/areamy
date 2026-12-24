@@ -76,19 +76,19 @@ mod tests {
     {
     }
 
-    fn line_ends<T: line::work::node::Types>() {
+    fn line_ends<T: line::work::Types>() {
         holds::<Box<Line<'_, T>>, In, Message<T::In, T::Signal>>();
         holds::<Box<Line<'_, T>>, Out, Message<T::Out, T::Signal>>();
     }
 
-    fn bifurcation_ends<T: bifurcation::work::node::Types>() {
+    fn bifurcation_ends<T: bifurcation::work::Types>() {
         use bifurcation::{Left, Right};
         holds::<Bifurcation<'_, T>, In, Message<T::In, T::Signal>>();
         holds::<Select<Bifurcation<'_, T>, Left>, Out, Message<T::Left, T::Signal>>();
         holds::<Select<Bifurcation<'_, T>, Right>, Out, Message<T::Right, T::Signal>>();
     }
 
-    fn biunion_ends<T: biunion::work::node::Types>() {
+    fn biunion_ends<T: biunion::work::Types>() {
         use biunion::{Left, Right};
         holds::<Select<Biunion<'_, T>, Left>, In, Message<T::Left, T::Signal>>();
         holds::<Select<Biunion<'_, T>, Right>, In, Message<T::Right, T::Signal>>();

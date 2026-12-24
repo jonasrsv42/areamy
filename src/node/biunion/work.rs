@@ -1,4 +1,5 @@
-pub mod builder;
-pub mod node;
+mod builder;
+mod node;
 
-pub use node::Biunion;
+pub use builder::BiunionBuilder;
+pub use node::{Biunion, BiunionConstraint, Input, Parents, Types};

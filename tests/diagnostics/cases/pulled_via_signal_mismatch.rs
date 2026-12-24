@@ -1,13 +1,12 @@
 // `via` from a pulled source into a line that takes another signal.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::node::line::work::node::Node;
-use areamy::work::{self, Line};
+use areamy::work::{self, Line, LineConstraint};
 use areamy::{DefaultThread, Message, Trackable, Via};
 
 fn main() -> Result<(), areamy::error::Error> {
     let buffer = areamy::pull::WriterBuffer::<Message<usize>, DefaultThread>::new();
-    let tail: Line<'_, Node<usize, usize, Trackable<usize>, DefaultThread, Pass>> =
+    let tail: Line<'_, LineConstraint<usize, usize, Trackable<usize>, DefaultThread, Pass>> =
         Line::of(pass());
     let _out = work::Pulled::of(buffer).via(tail)?;
     Ok(())

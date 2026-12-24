@@ -1,7 +1,7 @@
 //! [LineBuilder] sets a work [Line]'s options before it exists.
 use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
-use crate::node::line::work::node::{Line, Types};
+use crate::node::line::work::{Line, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
@@ -50,18 +50,17 @@ mod tests {
     use crate::graph::{Get, TryPush};
     use crate::message::Message;
     use crate::node::line::routine::tests::MockWaitLine;
-    use crate::node::line::work::node::Node;
+    use crate::node::line::work::LineConstraint;
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
-    use crate::work::DynSink;
-    use crate::work::Line;
+    use crate::work::{DynSink, Line};
     use core::num::NonZeroUsize;
 
     type TestSignal = Trackable<&'static str>;
 
     #[test]
     fn bounded_line_refuses_past_its_bound() {
-        let line: Line<Node<usize, usize, TestSignal, DefaultThread, MockWaitLine>> =
+        let line: Line<LineConstraint<usize, usize, TestSignal, DefaultThread, MockWaitLine>> =
             Line::builder()
                 .bounded(NonZeroUsize::MIN)
                 .build(MockWaitLine::new(1));

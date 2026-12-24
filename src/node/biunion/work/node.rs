@@ -6,7 +6,7 @@ use crate::graph::{self, Add, Closeable, Edge, Get, In, Multiplicity, Out, Outpu
 use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::routine::BiunionRoutine;
-use crate::node::biunion::work::builder::BiunionBuilder;
+use crate::node::biunion::work::BiunionBuilder;
 use crate::node::routine::Next as _;
 use crate::node::work::Incoming;
 use crate::node::{biunion, routine};
@@ -30,7 +30,7 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
-pub struct Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
+pub struct BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
             LeftType,
@@ -44,7 +44,7 @@ pub struct Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineT
 );
 
 impl<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType> Types
-    for Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
+    for BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
 where
     LeftType: Send + Sync,
     RightType: Send + Sync,
@@ -163,7 +163,10 @@ impl<T: Types> Workable for Biunion<'_, T> {
 }
 
 impl<'params, LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
-    Biunion<'params, Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>>
+    Biunion<
+        'params,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
+    >
 where
     LeftType: Send + Sync,
     RightType: Send + Sync,
@@ -180,7 +183,7 @@ where
     /// [BiunionBuilder::build].
     pub fn builder() -> BiunionBuilder<
         'params,
-        Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
     > {
         BiunionBuilder::new()
     }
@@ -342,8 +345,10 @@ pub mod tests {
     use std::thread;
 
     type TestSignal = Trackable<&'static str>;
-    type Hold<'params> =
-        Biunion<'params, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBiunion>>;
+    type Hold<'params> = Biunion<
+        'params,
+        BiunionConstraint<usize, usize, usize, TestSignal, DefaultThread, HoldBiunion>,
+    >;
 
     #[test]
     fn marker_passes_through() {
@@ -524,7 +529,8 @@ pub mod tests {
 
     #[test]
     fn close_propagates_through_push_when_left_input_closed() {
-        let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
+        let mut biun =
+            Biunion::<BiunionConstraint<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
@@ -543,7 +549,8 @@ pub mod tests {
 
     #[test]
     fn close_propagates_through_push_when_right_input_closed() {
-        let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
+        let mut biun =
+            Biunion::<BiunionConstraint<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))

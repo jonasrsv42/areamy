@@ -52,17 +52,17 @@ impl<NodeType: Node> At for NodeType {}
 mod tests {
     use crate::biunion::Left;
     use crate::node::biunion::routine::tests::MockBiunion;
-    use crate::node::biunion::work::node::Node as BiunionNode;
     use crate::node::line::routine::tests::MockLine;
-    use crate::node::line::work::node::Node as LineNode;
-    use crate::work::{Biunion, Line};
+    use crate::work::{Biunion, BiunionConstraint, Line, LineConstraint};
     use crate::{At, DefaultThread, Schedules, Tees, Trackable, Writes};
     use std::sync::Mutex;
 
     type Signal = Trackable<&'static str>;
-    type TestLine = Line<'static, LineNode<usize, usize, Signal, DefaultThread, MockLine>>;
-    type TestBiunion =
-        Biunion<'static, BiunionNode<usize, usize, usize, Signal, DefaultThread, MockBiunion>>;
+    type TestLine = Line<'static, LineConstraint<usize, usize, Signal, DefaultThread, MockLine>>;
+    type TestBiunion = Biunion<
+        'static,
+        BiunionConstraint<usize, usize, usize, Signal, DefaultThread, MockBiunion>,
+    >;
 
     /// Endpoints resolve to the node through a `&mut` binding, as in a subgraph fn.
     #[test]

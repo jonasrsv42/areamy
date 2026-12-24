@@ -1,10 +1,8 @@
 use crate::error::Error;
 use crate::graph::{Add, Downstream, Edge, Get, In, Multiplicity, Select};
-use crate::node::bifurcation::work::node::{Bifurcation, Types as BifurcationTypes};
-use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
 use crate::node::biunion::{Left, Right};
-use crate::node::line::work::node::{Line, Types as LineTypes};
-use crate::work::{DynSink, Workable};
+use crate::node::{bifurcation, biunion, line};
+use crate::work::{Bifurcation, Biunion, DynSink, Line, Workable};
 
 mod upstream;
 
@@ -35,7 +33,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Line<'params, T>
 where
-    T: LineTypes<In: 'params, Signal: 'params>,
+    T: line::work::Types<In: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Self;
@@ -47,7 +45,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Bifurcation<'params, T>
 where
-    T: BifurcationTypes<In: 'params, Signal: 'params>,
+    T: bifurcation::work::Types<In: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Self;
@@ -59,7 +57,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Left>
 where
-    T: BiunionTypes<Left: 'params, Signal: 'params>,
+    T: biunion::work::Types<Left: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Biunion<'params, T>;
@@ -73,7 +71,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Right>
 where
-    T: BiunionTypes<Right: 'params, Signal: 'params>,
+    T: biunion::work::Types<Right: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Biunion<'params, T>;

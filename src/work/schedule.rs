@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Add, Connection, Unary};
+use crate::graph::{self, Add, Unary};
 use crate::work::Workable;
 
 /// [`Schedules`] is the schedule-only edge: `down.schedules(up)?` moves `up` into `down`, which
@@ -23,7 +23,7 @@ pub trait Schedules<'params> {
     }
 }
 
-impl<NodeType: Connection> Schedules<'_> for NodeType {}
+impl<NodeType: graph::Node> Schedules<'_> for NodeType {}
 
 #[cfg(test)]
 mod tests {

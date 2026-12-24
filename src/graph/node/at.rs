@@ -1,4 +1,4 @@
-use crate::graph::{Connection, Multiplicity};
+use crate::graph::{Multiplicity, Node};
 
 mod select;
 mod select_mut;
@@ -46,7 +46,7 @@ pub trait At: Sized {
 }
 
 // Bounded on the impl, so `&mut` bindings and guards autoderef to the node.
-impl<NodeType: Connection> At for NodeType {}
+impl<NodeType: Node> At for NodeType {}
 
 #[cfg(test)]
 mod tests {

@@ -3,7 +3,7 @@
 use super::sender::Sender;
 use super::shared::{Freed, Inner, Shared, State, close, close_infallible, wake_all};
 use crate::error::Error;
-use crate::graph::{self, BoxAs, Connection, Get, Inlet};
+use crate::graph::{self, BoxAs, Get, Inlet};
 use crate::{closed, fatal};
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -270,7 +270,8 @@ impl<MessageType> Receiver<MessageType> {
     }
 }
 
-impl<MessageType> Connection for Receiver<MessageType> {}
+/// Stands in for the input it feeds, so a writer opens on it.
+impl<MessageType> graph::Node for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
     type Message = MessageType;

@@ -2,7 +2,7 @@ use crate::closed;
 use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Add, Closeable, Connection, Edge, Get, In, Multiplicity, Out, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, In, Multiplicity, Out, Outputs};
 use crate::message::Message;
 use crate::node::bifurcation::Sides;
 use crate::node::bifurcation::routine::BifurcationRoutine;
@@ -99,7 +99,7 @@ pub struct Bifurcation<'params, T: Types> {
     pub(super) pending: Pending<T>,
 }
 
-impl<T: Types> Connection for Bifurcation<'_, T> {}
+impl<T: Types> graph::Node for Bifurcation<'_, T> {}
 
 impl<T: Types> Threaded for Bifurcation<'_, T> {
     type ThreadId = T::ThreadId;
@@ -408,7 +408,7 @@ pub mod tests {
     /// A parent that only counts how often it is worked.
     struct Counted(Arc<AtomicUsize>);
 
-    impl Connection for Counted {}
+    impl graph::Node for Counted {}
 
     impl Threaded for Counted {
         type ThreadId = DefaultThread;
@@ -617,7 +617,7 @@ pub mod tests {
         let _deadline = deadline(DEADLINE);
         // Create a mock workable that returns Closed error
         struct ClosingWorkable;
-        impl Connection for ClosingWorkable {}
+        impl graph::Node for ClosingWorkable {}
         impl Threaded for ClosingWorkable {
             type ThreadId = DefaultThread;
         }

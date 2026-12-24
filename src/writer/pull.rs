@@ -15,7 +15,7 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{self, Connection, Get};
+use crate::graph::{self, Get};
 use crate::pull::Pullable;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
@@ -89,8 +89,7 @@ where
     }
 }
 
-/// [WriterBuffer] is a [Pullable] [Connection] in our graph.
-impl<MessageType, ThreadIdType> Connection for WriterBuffer<MessageType, ThreadIdType> {}
+impl<MessageType, ThreadIdType> graph::Node for WriterBuffer<MessageType, ThreadIdType> {}
 
 impl<ConnectionType, MessageType, ThreadIdType> Get<ConnectionType>
     for WriterBuffer<MessageType, ThreadIdType>

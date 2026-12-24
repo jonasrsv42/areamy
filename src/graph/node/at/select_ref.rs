@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Connection, Get, Multiplicity, Unary};
+use crate::graph::{Get, Multiplicity, Node, Unary};
 use core::marker::PhantomData;
 
 /// [`SelectRef`] is a node borrowed at one [Multiplicity] to [Get] from, exposed as [Unary].
@@ -18,10 +18,7 @@ impl<'node, NodeType, MultiplicityType> SelectRef<'node, NodeType, MultiplicityT
     }
 }
 
-impl<NodeType: Connection, MultiplicityType> Connection
-    for SelectRef<'_, NodeType, MultiplicityType>
-{
-}
+impl<NodeType: Node, MultiplicityType> Node for SelectRef<'_, NodeType, MultiplicityType> {}
 
 impl<ConnectionType, NodeType, MultiplicityType> Get<ConnectionType, Unary>
     for SelectRef<'_, NodeType, MultiplicityType>

@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Add, Connection};
+use crate::graph::{self, Add};
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::tests::support::{DEADLINE, deadline};
@@ -28,7 +28,7 @@ const IMPOSSIBLE_STACK: usize = usize::MAX / 2;
 /// Records the name of the OS thread it runs on, then closes.
 struct RecordName<ThreadIdType>(Arc<Mutex<Option<String>>>, PhantomData<ThreadIdType>);
 
-impl<ThreadIdType> Connection for RecordName<ThreadIdType> {}
+impl<ThreadIdType> graph::Node for RecordName<ThreadIdType> {}
 
 impl<ThreadIdType: ThreadId> Threaded for RecordName<ThreadIdType> {
     type ThreadId = ThreadIdType;
@@ -244,7 +244,7 @@ impl Drop for DropFlag {
     }
 }
 
-impl Connection for DropFlag {}
+impl graph::Node for DropFlag {}
 
 impl Threaded for DropFlag {
     type ThreadId = NamedThread;

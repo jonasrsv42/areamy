@@ -4,9 +4,9 @@ use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::fatal;
 use crate::graph::{
-    Add, Closeable, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
+    self, Add, Closeable, Downstream, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush,
+    TryPushable,
 };
-use crate::graph::{Connection, Downstream};
 use crate::message::Message;
 #[cfg(test)]
 use crate::poll::context::mock::noop_context;
@@ -182,8 +182,8 @@ impl Node {
     }
 }
 
-/// Mark that our node will act as a connection in a graph.
-impl Connection for Node {}
+/// The graph's verbs can be called on our node.
+impl graph::Node for Node {}
 
 impl Threaded for Node {
     type ThreadId = DefaultThread;

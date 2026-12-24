@@ -2,7 +2,7 @@
 
 use crate::Workable;
 use crate::error::Error;
-use crate::graph::Connection;
+use crate::graph;
 use crate::thread::{ThreadId, Threaded};
 use crate::{closed, fatal};
 use core::marker::PhantomData;
@@ -15,7 +15,7 @@ impl<T> ImmediateClose<T> {
         Self(PhantomData)
     }
 }
-impl<T> Connection for ImmediateClose<T> {}
+impl<T> graph::Node for ImmediateClose<T> {}
 impl<T: ThreadId> Threaded for ImmediateClose<T> {
     type ThreadId = T;
 }
@@ -32,7 +32,7 @@ impl<T> WorkError<T> {
         Self(PhantomData)
     }
 }
-impl<T> Connection for WorkError<T> {}
+impl<T> graph::Node for WorkError<T> {}
 impl<T: ThreadId> Threaded for WorkError<T> {
     type ThreadId = T;
 }
@@ -49,7 +49,7 @@ impl<T> Panicker<T> {
         Self(PhantomData)
     }
 }
-impl<T> Connection for Panicker<T> {}
+impl<T> graph::Node for Panicker<T> {}
 impl<T: ThreadId> Threaded for Panicker<T> {
     type ThreadId = T;
 }

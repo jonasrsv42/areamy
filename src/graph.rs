@@ -4,7 +4,7 @@
 //! A [Message] is what travels. The rest of the vocabulary splits by whether it names a side:
 //!
 //! - A **node** has ends, where messages enter and leave it, and keeps something at each. What
-//!   describes a node names a side: [Edge] states the message at an end, such as
+//!   describes an end names a side: [Edge] states the message at an end, such as
 //!   `Edge<Out<Left>>`, and [Add] stores a connection at one. The side is [Unary], the
 //!   default, where a node has one end in that direction.
 //! - A **connection** is what runs between nodes at run time. It has no side: an [Outlet] carries
@@ -12,9 +12,7 @@
 //!
 //! The verbs join one end to one end. With [Via] a node owns a node; with [Pushes] a node pushes
 //! into a connection it gets from downstream. [At] names one end of a node that has several, so a
-//! verb sees a node with one.
-//!
-//! [Connection] marks anything a node can hold, so an owned upstream node is one too.
+//! verb sees a node with one. [Node] marks what a verb is called on.
 //!
 //! [tests] builds a node out of this vocabulary; `src/graph/misuse.rs` holds wiring that must not
 //! compile.
@@ -73,12 +71,11 @@ pub mod tests;
 mod via;
 
 pub use connection::{
-    BoxAs, Closeable, Connection, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush,
-    TryPushable,
+    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush, TryPushable,
 };
 pub use message::Message;
 pub use node::{
-    Add, At, Edge, Get, In, Multiplicity, Out, Outputs, Select, SelectMut, SelectRef, Unary,
+    Add, At, Edge, Get, In, Multiplicity, Node, Out, Outputs, Select, SelectMut, SelectRef, Unary,
 };
 pub use pushes::Pushes;
 pub use via::{Downstream, Via};

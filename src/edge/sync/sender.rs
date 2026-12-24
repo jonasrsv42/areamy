@@ -74,14 +74,6 @@ impl<MessageType> Clone for Sender<MessageType> {
     }
 }
 
-impl<MessageType> Sender<MessageType> {
-    /// Stop counting as a producer, once. True when this was the last one: the caller closes.
-    fn release(&mut self) -> bool {
-        !mem::replace(&mut self.released, true)
-            && self.shared.producer_count.fetch_sub(1, Ordering::AcqRel) == 1
-    }
-}
-
 impl<MessageType> Drop for Sender<MessageType> {
     fn drop(&mut self) {
         if self.release() {
@@ -91,6 +83,12 @@ impl<MessageType> Drop for Sender<MessageType> {
 }
 
 impl<MessageType> Sender<MessageType> {
+    /// Stop counting as a producer, once. True when this was the last one: the caller closes.
+    fn release(&mut self) -> bool {
+        !mem::replace(&mut self.released, true)
+            && self.shared.producer_count.fetch_sub(1, Ordering::AcqRel) == 1
+    }
+
     /// Push a message onto the back of the queue. On a full bounded edge, blocks until the
     /// receiver pops or the edge closes. Returns [`crate::error::ErrorKind::Closed`] if the
     /// receiver has been dropped or the edge has been closed.

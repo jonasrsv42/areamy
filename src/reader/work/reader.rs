@@ -6,10 +6,7 @@ use crate::work::{Upstream, Workable};
 
 /// A [`Reader`] owns a node and works it on read. See [Reads].
 #[must_use = "a reader owns the node it drives; dropping it drops the subgraph"]
-pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread>
-where
-    ThreadIdType: ThreadId,
-{
+pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread> {
     workable: Box<dyn Workable<ThreadId = ThreadIdType> + 'params>,
     /// Unbounded: read on the producer's own thread, and one `work()` may push past any bound.
     buffer: Receiver<MessageType>,

@@ -26,7 +26,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use core::task;
 
 type Signal = Trackable<&'static str>;
-type Inlet = input::sync::Receiver<usize, Signal>;
+type Inlet = input::sync::Receiver<Message<usize>>;
 type Outlet = edge::sync::Sender<Message<usize>>;
 type Node<R> = node::Node<usize, usize, Signal, DefaultThread, R, Inlet, Fanout<Outlet>>;
 
@@ -42,7 +42,7 @@ struct Line<R: LineRoutine<usize, usize>> {
     input: Input<Node<R>>,
     work: Work<Node<R>>,
     output: Output<Node<R>>,
-    upstream: input::sync::Sender<usize, Signal>,
+    upstream: input::sync::Sender<Message<usize>>,
     downstream: edge::sync::Receiver<Message<usize>>,
     /// Whether Output's waker fired.
     output_woken: Rc<Cell<bool>>,
@@ -213,7 +213,7 @@ struct Parked<R: LineRoutine<usize, usize> = MockLine> {
     input: Input<Node<R>>,
     work: Work<Node<R>>,
     output: Output<Node<R>>,
-    upstream: input::sync::Sender<usize, Signal>,
+    upstream: input::sync::Sender<Message<usize>>,
     input_wakes: Rc<Cell<usize>>,
     work_wakes: Rc<Cell<usize>>,
     output_wakes: Arc<AtomicUsize>,

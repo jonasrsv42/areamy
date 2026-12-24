@@ -9,12 +9,10 @@ use crate::signal::Origin;
 pub trait Sink: graph::Sink + Schedule {}
 impl<T: graph::Sink + Schedule> Sink for T {}
 
-/// A boxed poll [`Sink`], as poll nodes hold their outputs.
-pub type DynSink<'params, DataType, SignalType> =
-    Box<dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params>;
+/// The `dyn` [`Sink`] a poll [`Sync`](crate::poll::Sync) edge is boxed as.
+pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
-impl<'params, DataType, SignalType> FollowsData
-    for dyn Sink<Message = Message<DataType, SignalType>> + Send + core::marker::Sync + 'params
+impl<'params, DataType, SignalType> FollowsData for DynSink<'params, Message<DataType, SignalType>>
 where
     DataType: 'params,
     SignalType: Origin + 'params,
@@ -24,11 +22,11 @@ where
     }
 }
 
-impl<'params, T> BoxAs<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> for T
+impl<'params, T> BoxAs<DynSink<'params, T::Message>> for T
 where
-    T: Sink + Send + core::marker::Sync + 'params,
+    T: Sink + Send + Sync + 'params,
 {
-    fn box_as(self) -> Box<dyn Sink<Message = T::Message> + Send + core::marker::Sync + 'params> {
+    fn box_as(self) -> Box<DynSink<'params, T::Message>> {
         Box::new(self)
     }
 }

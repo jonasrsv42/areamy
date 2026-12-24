@@ -8,20 +8,19 @@
 
 use super::null::Null;
 use crate::edge::fanout::Fanout;
+use crate::graph;
 use crate::graph::marker::Connection;
-use crate::message::Message;
 use crate::poll::graph::Reserved;
 use crate::poll::input;
-use crate::poll::{self, Sink};
-use crate::signal::Origin;
+use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
 /// The kind of a poll builder's edge, implemented by the markers [`Sync`], [`Async`],
 /// [`Deferred`] and [`Direct`]. It resolves, through GATs, the storage the builder uses for its
 /// input, its output and its reserved node.
 pub trait Kind: Connection {
-    type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId>;
-    type Output<'params, OutType, SignalType: Origin>;
+    type Input<'params, MessageType, ThreadIdType: ThreadId>;
+    type Output<'params, MessageType: graph::Message>;
     /// The input's node, reserved at mint: `Deferred` and `Async` hold it; `Sync` keeps it in its
     /// input.
     type Reservation<ThreadIdType: ThreadId>;
@@ -51,31 +50,28 @@ impl Connection for Deferred {}
 impl Connection for Direct {}
 
 impl Kind for Sync {
-    type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
-        input::sync::Input<InType, SignalType, ThreadIdType>;
-    type Output<'params, OutType, SignalType: Origin> =
-        Fanout<poll::DynSink<'params, OutType, SignalType>>;
+    type Input<'params, MessageType, ThreadIdType: ThreadId> =
+        input::sync::Input<MessageType, ThreadIdType>;
+    type Output<'params, MessageType: graph::Message> = Fanout<Box<DynSink<'params, MessageType>>>;
     type Reservation<ThreadIdType: ThreadId> = ();
 }
 
 impl Kind for Async {
-    type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
-        input::r#async::Input<'params, InType, SignalType, ThreadIdType>;
-    type Output<'params, OutType, SignalType: Origin> = Linktime;
+    type Input<'params, MessageType, ThreadIdType: ThreadId> =
+        input::r#async::Input<'params, MessageType, ThreadIdType>;
+    type Output<'params, MessageType: graph::Message> = Linktime;
     type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
 impl Kind for Deferred {
-    type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
-        Null<InType, SignalType>;
-    type Output<'params, OutType, SignalType: Origin> = Null<OutType, SignalType>;
+    type Input<'params, MessageType, ThreadIdType: ThreadId> = Null<MessageType>;
+    type Output<'params, MessageType: graph::Message> = Null<MessageType>;
     type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
 impl Kind for Direct {
-    type Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> =
-        Null<InType, SignalType>;
-    type Output<'params, OutType, SignalType: Origin> =
-        Box<dyn Sink<Message = Message<OutType, SignalType>> + Send + 'params>;
+    type Input<'params, MessageType, ThreadIdType: ThreadId> = Null<MessageType>;
+    type Output<'params, MessageType: graph::Message> =
+        Box<dyn Sink<Message = MessageType> + Send + 'params>;
     type Reservation<ThreadIdType: ThreadId> = ();
 }

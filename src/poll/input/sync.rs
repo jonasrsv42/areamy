@@ -3,11 +3,10 @@
 
 pub use crate::edge::waking::{Receiver, Sender};
 use crate::poll::graph::Reserved;
-use crate::signal::Origin;
 use crate::thread::ThreadId;
 
 /// Sync input edge paired with the node it wakes, reserved at mint.
-pub struct Input<DataType, SignalType: Origin, ThreadIdType: ThreadId> {
-    pub edge: Receiver<DataType, SignalType>,
+pub struct Input<MessageType, ThreadIdType: ThreadId> {
+    pub edge: Receiver<MessageType>,
     pub reserved: Reserved<ThreadIdType>,
 }

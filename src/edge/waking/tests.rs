@@ -2,6 +2,7 @@ use super::*;
 use crate::Trackable;
 use crate::edge::sync::tests::{join_within, wait_until};
 use crate::error::ErrorKind;
+use crate::message::Message;
 use crate::poll::Sink as PollSink;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::Parker;
@@ -16,28 +17,28 @@ use std::thread;
 type Signal = Trackable<&'static str>;
 
 /// A pop on an empty edge takes nothing and reports whether it is closed.
-fn closed_and_empty(rx: &Receiver<usize, Signal>) -> bool {
+fn closed_and_empty(rx: &Receiver<Message<usize>>) -> bool {
     matches!(rx.inner.poll(), Err(e) if e.is_closed())
 }
 
 fn _assert_sender_send_sync() {
     fn require_send_sync<T: Send + Sync>() {}
-    require_send_sync::<Sender<usize, Signal>>();
+    require_send_sync::<Sender<Message<usize>>>();
 }
 
 fn _assert_receiver_send() {
     fn require_send<T: Send>() {}
-    require_send::<Receiver<usize, Signal>>();
+    require_send::<Receiver<Message<usize>>>();
 }
 
 /// Both sink kinds: work parents and poll parents can push into it.
-fn _assert_sender_is_both_sinks(rx: &Receiver<usize, Signal>) {
+fn _assert_sender_is_both_sinks(rx: &Receiver<Message<usize>>) {
     let _: Box<DynSink<'static, Message<usize>>> = Box::new(rx.sender());
     let _: Box<dyn PollSink<Message = Message<usize, Signal>> + Send + Sync> =
         Box::new(rx.sender());
 }
 
-fn counted(bound: Option<NonZeroUsize>) -> (Receiver<usize, Signal>, Arc<AtomicUsize>) {
+fn counted(bound: Option<NonZeroUsize>) -> (Receiver<Message<usize>>, Arc<AtomicUsize>) {
     let (waker, wakes) = counting_waker();
     (Receiver::new(waker.sync, bound), wakes)
 }
@@ -50,7 +51,7 @@ fn wakes(counter: &Arc<AtomicUsize>) -> usize {
 /// the edge, so a wake under the edge lock deadlocks instead of passing.
 #[derive(Default)]
 struct Probe {
-    rx: Mutex<Option<Receiver<usize, Signal>>>,
+    rx: Mutex<Option<Receiver<Message<usize>>>>,
     seen: Mutex<Vec<(usize, bool)>>,
 }
 
@@ -69,7 +70,7 @@ impl Wake for Probe {
 }
 
 /// An edge whose consumer waker is a [Probe] holding it, plus one sender.
-fn probed() -> (Arc<Probe>, Sender<usize, Signal>) {
+fn probed() -> (Arc<Probe>, Sender<Message<usize>>) {
     let probe = Arc::new(Probe::default());
     let rx = Receiver::new(Waker::from(probe.clone()), None);
     let tx = rx.sender();
@@ -163,7 +164,7 @@ fn every_drop_wakes_and_only_the_last_closes() {
 }
 
 /// A scheduled sender on `rx` (bound 1), refused once: nothing woken yet.
-fn refused(rx: &Receiver<usize, Signal>) -> (Sender<usize, Signal>, Arc<AtomicUsize>) {
+fn refused(rx: &Receiver<Message<usize>>) -> (Sender<Message<usize>>, Arc<AtomicUsize>) {
     let mut tx = rx.sender();
     let (waker, counter) = counting_waker();
     Schedule::schedule(&mut tx, waker);
@@ -211,7 +212,7 @@ fn a_scheduled_sender_is_woken_by_receiver_drop() {
 #[test]
 fn blocked_push_wakes_after_it_lands() {
     let parker = Parker::new();
-    let rx = Receiver::<usize, Signal>::new(parker.waker(), NonZeroUsize::new(1));
+    let rx = Receiver::<Message<usize>>::new(parker.waker(), NonZeroUsize::new(1));
     // Kept alive: dropping the last sender would close the edge.
     let first = rx.sender();
     first.push_back(Message::Data(1)).unwrap();
@@ -272,7 +273,7 @@ fn a_racing_push_never_strands_the_consumer() {
     let _deadline = deadline(DEADLINE);
     const MESSAGES: usize = 10_000;
     let parker = Parker::new();
-    let rx = Receiver::<usize, Signal>::new(parker.waker(), None);
+    let rx = Receiver::<Message<usize>>::new(parker.waker(), None);
     let tx = rx.sender();
     let producer = thread::spawn(move || {
         for i in 0..MESSAGES {

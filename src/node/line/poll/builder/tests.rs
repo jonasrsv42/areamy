@@ -2,19 +2,19 @@
 
 use super::node::Node;
 use super::options::Options;
-use super::types::PollLine;
+use super::types::{PollLine, Types};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Edge, Get, Out, TryPushable};
+use crate::graph::{Edge, Get, Out, Receivable, TryPushable};
 use crate::message::Message;
 use crate::node::line::poll::routine::tests::MockLine;
 use crate::poll::Budget;
 use crate::poll::context::mock::noop_context;
-use crate::poll::edge::{self, Null};
+use crate::poll::edge::{self, Async, Deferred, Direct, Null};
 use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::traits::Upstream;
-use crate::thread::Threaded;
+use crate::thread::{ThreadId, Threaded};
 use crate::wake::mock::noop_local_waker;
 use crate::{Pushable, Pushes, Trackable, Via, work};
 use core::num::NonZeroUsize;
@@ -87,6 +87,17 @@ macro_rules! deferred {
             $reservations,
         )
     };
+}
+
+/// Checked by the compiler, never run: no bound on the data, so none a same-thread node must meet.
+/// The builder crosses to its thread; its messages don't.
+#[expect(dead_code)]
+fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
+    fn builds<'params, ThreadIdType: ThreadId, N: GraphBuilder<'params, ThreadIdType>>() {}
+    fn owned<'params, N: Upstream<'params>>() {}
+    builds::<T::ThreadId, Node<'params, Async, Deferred, T>>();
+    builds::<T::ThreadId, Node<'params, Async, Direct, T>>();
+    owned::<Node<'params, Async, Deferred, T>>();
 }
 
 // ============================================================
@@ -165,6 +176,35 @@ fn sync_deferred_as_parent() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations).input();
     assert_eq!(built_as_parent(node, reservations).nodes.len(), 3);
+}
+
+/// Its owner's edge gets what it outputs, at most its output budget per poll.
+#[test]
+fn an_owned_node_feeds_its_owner_within_its_budget() {
+    let mut reservations = Reservations::new();
+    let options = Options {
+        bound: None,
+        budget: Budget::default().output(NonZeroUsize::MIN),
+    };
+    let node =
+        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
+            mock_factory(),
+            &mut reservations,
+            options,
+        )
+        .input();
+    let mut upstream: Box<WorkSink> = Get::get(&node).unwrap();
+    for value in 0..3 {
+        upstream.push(Message::Data(value)).unwrap();
+    }
+    let mut graph = reservations.local();
+    let (sender, mut owner) = edge::channel(noop_local_waker(), None);
+    Upstream::build(Box::new(node), sender, &mut graph).unwrap();
+    let mut runtime = graph.finish().unwrap().0;
+    let _ = poll(&mut runtime, 0).unwrap();
+    let _ = poll(&mut runtime, 2).unwrap();
+    assert_eq!(owner.try_recv().unwrap(), Some(Message::Data(0)));
+    assert_eq!(owner.try_recv().unwrap(), None);
 }
 
 #[test]

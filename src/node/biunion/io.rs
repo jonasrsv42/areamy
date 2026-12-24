@@ -73,8 +73,8 @@ impl<Left, Right, OutType, OriginType, LeftWriterType, RightWriterType, ReaderTy
 where
     Left: Send + Sync,
     Right: Debug + Send + Sync,
-    OutType: Debug + Send + Sync + 'static,
-    OriginType: Origin + Clone + Send + Sync + 'static,
+    OutType: Debug + Send + Sync,
+    OriginType: Origin + Clone + Send + Sync,
     LeftWriterType: Sink<Message = Message<Left, Trackable<OriginType>>>,
     RightWriterType: Sink<Message = Message<Right, Trackable<OriginType>>>,
     ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,

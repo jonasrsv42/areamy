@@ -20,10 +20,10 @@ use core::marker::PhantomData;
 /// The types a [Bifurcation] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
 pub trait Types {
-    type In: Send + Sync + 'static;
+    type In: Send + Sync;
     type Left: Clone + Send + Sync;
     type Right: Clone + Send + Sync;
-    type Signal: Origin + Clone + Send + Sync + 'static;
+    type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
     type Routine: BifurcationRoutine<Self::In, Self::Left, Self::Right>;
 }
@@ -36,10 +36,10 @@ pub struct Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>(
 impl<InType, Left, Right, SignalType, ThreadIdType, RoutineType> Types
     for Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>
 where
-    InType: Send + Sync + 'static,
+    InType: Send + Sync,
     Left: Clone + Send + Sync,
     Right: Clone + Send + Sync,
-    SignalType: Origin + Clone + Send + Sync + 'static,
+    SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BifurcationRoutine<InType, Left, Right>,
 {
@@ -157,10 +157,10 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
 impl<'params, InType, Left, Right, SignalType, ThreadIdType, RoutineType>
     Bifurcation<'params, Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>>
 where
-    InType: Send + Sync + 'static,
+    InType: Send + Sync,
     Left: Clone + Send + Sync,
     Right: Clone + Send + Sync,
-    SignalType: Origin + Clone + Send + Sync + 'static,
+    SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BifurcationRoutine<InType, Left, Right>,
 {

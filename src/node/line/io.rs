@@ -66,8 +66,8 @@ where
 impl<InType, OutType, OriginType, WriterType, ReaderType> LineIo<WriterType, ReaderType>
 where
     InType: Send + Sync,
-    OutType: Debug + Send + Sync + 'static,
-    OriginType: Origin + Clone + Send + Sync + 'static,
+    OutType: Debug + Send + Sync,
+    OriginType: Origin + Clone + Send + Sync,
     WriterType: Sink<Message = Message<InType, Trackable<OriginType>>>,
     ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {

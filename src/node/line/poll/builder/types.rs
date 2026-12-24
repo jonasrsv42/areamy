@@ -11,9 +11,9 @@ use core::marker::PhantomData;
 
 /// A poll line's data, signal, thread and routine factory. Bounds every build needs live here.
 pub trait Types<'params>: 'params {
-    type In: 'static;
-    type Out: 'static;
-    type Signal: Origin + Clone + Send + core::marker::Sync + 'static;
+    type In;
+    type Out;
+    type Signal: Origin + Clone + Send + core::marker::Sync;
     type ThreadId: ThreadId;
     type Factory: LineRoutineFactory<'params, Routine: LineRoutine<Self::In, Self::Out>>;
 }
@@ -26,9 +26,9 @@ pub struct PollLine<InType, OutType, Signal, ThreadIdType, Factory>(
 impl<'params, InType, OutType, Signal, ThreadIdType, Factory> Types<'params>
     for PollLine<InType, OutType, Signal, ThreadIdType, Factory>
 where
-    InType: 'static,
-    OutType: 'static,
-    Signal: Origin + Clone + Send + core::marker::Sync + 'static,
+    InType: 'params,
+    OutType: 'params,
+    Signal: Origin + Clone + Send + core::marker::Sync + 'params,
     ThreadIdType: ThreadId,
     Factory: LineRoutineFactory<'params>,
     Factory::Routine: LineRoutine<InType, OutType>,

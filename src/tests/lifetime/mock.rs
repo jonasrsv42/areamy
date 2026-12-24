@@ -1,8 +1,9 @@
 //! Shared mock routines + thread markers for the lifetime test module.
 //!
-//! Each routine holds a non-`'static` borrow (`&'a usize`) — what makes
+//! Most routines hold a non-`'static` borrow (`&'a usize`) — what makes
 //! it interesting is that the borrow is held by a graph node and must
 //! flow through the entire cascade (routine → node → thread → bundle).
+//! The last ones borrow nothing themselves: their messages do.
 
 use crate::Accept;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
@@ -269,3 +270,108 @@ impl<'a> Closeable for BorrowingSink<'a> {
 pub(super) fn box_borrowing_sink<'a>(s: BorrowingSink<'a>) -> Box<DynSink<'a, Message<usize>>> {
     Box::new(s)
 }
+
+// ============================================================
+// Routines whose messages borrow (sync)
+// ============================================================
+
+/// Trims each `&str`: the output is a slice of the input's text.
+#[derive(Default)]
+pub(super) struct Trim<'a>(VecDeque<&'a str>);
+
+impl<'a> crate::Send<&'a str> for Trim<'a> {
+    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+        self.0.push_back(message.trim());
+        Ok(())
+    }
+}
+
+impl<'a> crate::Next<&'a str> for Trim<'a> {
+    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+        Ok(self.0.pop_front())
+    }
+}
+
+impl crate::Flush for Trim<'_> {
+    fn flush(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl<'a> LineRoutine<&'a str, &'a str> for Trim<'a> {}
+
+/// Splits `key=value` at the first `=`: the trimmed key goes left, the value right.
+#[derive(Default)]
+pub(super) struct SplitKey<'a> {
+    left: VecDeque<&'a str>,
+    right: VecDeque<&'a str>,
+}
+
+impl<'a> crate::Send<&'a str> for SplitKey<'a> {
+    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+        let (key, value) = message
+            .split_once('=')
+            .ok_or_else(|| crate::fatal!("no key in {message}"))?;
+        self.left.push_back(key.trim());
+        self.right.push_back(value.trim());
+        Ok(())
+    }
+}
+
+impl<'a> crate::Next<&'a str, bifurcation::Left> for SplitKey<'a> {
+    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+        Ok(self.left.pop_front())
+    }
+}
+
+impl<'a> crate::Next<&'a str, bifurcation::Right> for SplitKey<'a> {
+    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+        Ok(self.right.pop_front())
+    }
+}
+
+impl crate::Flush for SplitKey<'_> {
+    fn flush(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl<'a> BifurcationRoutine<&'a str, &'a str, &'a str> for SplitKey<'a> {}
+
+/// Passes both sides on unchanged.
+#[derive(Default)]
+pub(super) struct Merge<'a>(VecDeque<&'a str>);
+
+impl<'a> crate::Send<&'a str, biunion::Left> for Merge<'a> {
+    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+        self.0.push_back(message);
+        Ok(())
+    }
+}
+
+impl<'a> crate::Send<&'a str, biunion::Right> for Merge<'a> {
+    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+        self.0.push_back(message);
+        Ok(())
+    }
+}
+
+impl<'a> crate::Next<&'a str> for Merge<'a> {
+    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+        Ok(self.0.pop_front())
+    }
+}
+
+impl crate::Flush for Merge<'_> {
+    fn flush(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl<'a> BiunionRoutine<&'a str, &'a str, &'a str> for Merge<'a> {}
+
+/// A signal that borrows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Cue<'a>(pub(super) &'a str);
+
+impl crate::Origin for Cue<'_> {}

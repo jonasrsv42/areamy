@@ -17,7 +17,10 @@
 //! - Borrowed Sync poll output sink — exercises `Kind::Output<'params>` (see [`poll`])
 //! - Borrowed parent pushing into a poll node via `pushes` —
 //!   exercises `Get<dyn ... + 'params>` selection (see [`poll`])
+//!
+//! Messages that borrow, rather than routines, are in [`message`] (and [`reader`]).
 
+mod message;
 mod mock;
 mod poll;
 mod pull;

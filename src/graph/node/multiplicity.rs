@@ -1,13 +1,10 @@
-/// [`Multiplicity`] is an identifier of connection of a node.
-/// For a node with multiple outbound or inbound connections each connection can
-/// be identified with a multiplicity. A [crate::node::line] always has a [Unary]
-/// multiplicity since there's only one output and input. But [crate::node::biunion]
-/// will have special multiplicity for input edges to differentiate them and
-/// [crate::node::bifurcation] for output edges.
+/// A [`Multiplicity`] names one of a node's ends: its side. A node with one end in a direction
+/// uses [Unary]; a node with several gives each its own marker, such as the two inputs of a
+/// [crate::node::biunion].
 pub trait Multiplicity {}
 
-/// [`Unary`] is the default multiplicity of all [Connection](crate::Connection). Implying that
-/// it is unique and only one.
+/// [`Unary`] is the side of an end that is the only one in its direction, and the default wherever
+/// a side is named.
 pub struct Unary {}
 
 /// [Unary] is a [Multiplicity]

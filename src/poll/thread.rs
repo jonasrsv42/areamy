@@ -331,19 +331,16 @@ mod tests {
     #[test]
     fn on_done_multiple_callbacks_fire_in_registration_order() {
         let _deadline = deadline(DEADLINE);
+        let order = Mutex::new(Vec::<u32>::new());
         let mut thread = Thread::<IoThread>::new();
         let node = thread.line(MockLine::new).input().output();
 
         let mut input: InputHandle = Get::get(&node).unwrap();
         thread.add(node);
 
-        let order = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let o1 = order.clone();
-        let o2 = order.clone();
-        let o3 = order.clone();
-        thread.on_done(move |_| o1.lock().unwrap().push(1));
-        thread.on_done(move |_| o2.lock().unwrap().push(2));
-        thread.on_done(move |_| o3.lock().unwrap().push(3));
+        thread.on_done(|_| order.lock().unwrap().push(1));
+        thread.on_done(|_| order.lock().unwrap().push(2));
+        thread.on_done(|_| order.lock().unwrap().push(3));
 
         std::thread::scope(|s| {
             let handle = thread.start(s);

@@ -399,16 +399,13 @@ mod tests {
 
     #[test]
     fn on_done_multiple_callbacks_fire_in_registration_order() {
+        let order = Mutex::new(Vec::<u32>::new());
         let mut thread = ThreadStream::<'_, TestThread>::new();
         thread.add(Box::new(ImmediateClose::new())).unwrap();
 
-        let order = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let o1 = order.clone();
-        let o2 = order.clone();
-        let o3 = order.clone();
-        thread.on_done(move |_| o1.lock().unwrap().push(1));
-        thread.on_done(move |_| o2.lock().unwrap().push(2));
-        thread.on_done(move |_| o3.lock().unwrap().push(3));
+        thread.on_done(|_| order.lock().unwrap().push(1));
+        thread.on_done(|_| order.lock().unwrap().push(2));
+        thread.on_done(|_| order.lock().unwrap().push(3));
 
         std::thread::scope(|s| {
             let _ = thread.start(s).join();

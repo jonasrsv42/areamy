@@ -145,17 +145,14 @@ mod tests {
     fn multiple_registrations_all_fire_in_order() {
         let thread_a = WorkError::<ThreadA>::new().stream();
 
-        let order = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let o1 = order.clone();
-        let o2 = order.clone();
-        let o3 = order.clone();
+        let order = Mutex::new(Vec::<u32>::new());
 
         let mut bundle = ThreadBundle::new();
         bundle
             .add(thread_a)
-            .on_first_error(move |_| o1.lock().unwrap().push(1))
-            .on_first_error(move |_| o2.lock().unwrap().push(2))
-            .on_first_error(move |_| o3.lock().unwrap().push(3));
+            .on_first_error(|_| order.lock().unwrap().push(1))
+            .on_first_error(|_| order.lock().unwrap().push(2))
+            .on_first_error(|_| order.lock().unwrap().push(3));
 
         std::thread::scope(|s| {
             let _ = bundle.start(s).join();

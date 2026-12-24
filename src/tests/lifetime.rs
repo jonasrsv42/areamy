@@ -19,9 +19,7 @@
 //!   exercises `Get<dyn ... + 'params>` selection (see [`poll`])
 //!
 //! Messages that borrow, rather than routines, are in [`message`] (and [`reader`]).
-//! Thread callbacks that borrow are in [`callback`].
 
-mod callback;
 mod message;
 mod mock;
 mod poll;

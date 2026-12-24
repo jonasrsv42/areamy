@@ -78,7 +78,7 @@ fn test_non_cloneable_pull_pipeline() {
 
 #[test]
 fn test_non_cloneable_pull_signal() {
-    let buffer: WriterBuffer<Box<usize>, BoxedOrigin, _> = WriterBuffer::new();
+    let buffer: WriterBuffer<Message<Box<usize>, BoxedOrigin>, _> = WriterBuffer::new();
     let mut writer = Writer::of(&buffer).unwrap();
 
     let line1 = buffer.then(BoxIncrementer::new());

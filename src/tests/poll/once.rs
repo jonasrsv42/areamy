@@ -39,7 +39,7 @@ fn once_line<'params>(
 ) -> (
     poll::Thread<'params, OnceThread>,
     Writer<'params, Message<usize>>,
-    Receiver<usize, Signal>,
+    Receiver<Message<usize>>,
 ) {
     let mut thread = poll::Thread::<OnceThread>::new();
     let mut node = thread
@@ -66,7 +66,7 @@ fn once_line<'params>(
 }
 
 /// The next message; `None` once the edge is closed and empty, or on timeout.
-fn read(output: &Receiver<usize, Signal>) -> Option<Msg> {
+fn read(output: &Receiver<Message<usize>>) -> Option<Msg> {
     let deadline = Instant::now() + TIMEOUT;
     while Instant::now() < deadline {
         match output.poll() {
@@ -78,7 +78,7 @@ fn read(output: &Receiver<usize, Signal>) -> Option<Msg> {
     None
 }
 
-fn read_n(output: &Receiver<usize, Signal>, count: usize) -> Vec<Msg> {
+fn read_n(output: &Receiver<Message<usize>>, count: usize) -> Vec<Msg> {
     (0..count).map_while(|_| read(output)).collect()
 }
 

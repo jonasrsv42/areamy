@@ -11,8 +11,8 @@
 //! - `remote`: one frame at a time from the bench thread into one line of an idle graph. A remote
 //!   wake polls only its own id.
 
+use crate::harness::Metric;
 use crate::harness::cpu_clock::CpuClock;
-use crate::harness::{Metric, Signal};
 use crate::support::SyncHop;
 use areamy::error::Error;
 use areamy::graph::Get;
@@ -59,14 +59,14 @@ struct Scaled<'p, D> {
     drive: D,
     idle: Vec<Closing>,
     /// The idle lines' output: never pushed to.
-    sink: Receiver<usize, Signal>,
+    sink: Receiver<Message<usize>>,
 }
 
 /// `count` one-hop lines into `output`, each from its own open input.
 fn lines(
     thread: &mut Thread<'_, ScaleThread>,
     count: usize,
-    output: &Receiver<usize, Signal>,
+    output: &Receiver<Message<usize>>,
 ) -> Vec<Closing> {
     (0..count)
         .map(|_| {
@@ -84,7 +84,7 @@ fn scaled<'p, D>(
     ids: usize,
     mut thread: Thread<'p, ScaleThread>,
     active: usize,
-    sink: Receiver<usize, Signal>,
+    sink: Receiver<Message<usize>>,
     drive: D,
 ) -> Scaled<'p, D> {
     let idle = lines(&mut thread, ids / LINE - active, &sink);
@@ -183,7 +183,7 @@ fn spinning<'p>(ids: usize) -> Scaled<'p, Spinning> {
 /// One input per line, all read back off `output`.
 struct Lines {
     inputs: Vec<Closing>,
-    output: Receiver<usize, Signal>,
+    output: Receiver<Message<usize>>,
     /// The poll thread's clock, once it has run.
     clock: Option<CpuClock>,
 }

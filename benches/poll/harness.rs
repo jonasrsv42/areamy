@@ -19,7 +19,7 @@ mod running;
 
 use crate::support::AudioFrame;
 use areamy::sync::Receiver;
-use areamy::{Message, ThreadBundle, Trackable, work};
+use areamy::{Message, ThreadBundle, work};
 use cpu_clock::CpuClock;
 use criterion::measurement::WallTime;
 use criterion::{BenchmarkGroup, SamplingMode, Throughput};
@@ -28,9 +28,8 @@ use std::fmt;
 use std::thread;
 use std::time::Duration;
 
-pub type Signal = Trackable<&'static str>;
 pub type Input = Box<work::DynSink<'static, Message<AudioFrame>>>;
-pub type Output = Receiver<AudioFrame, Signal>;
+pub type Output = Receiver<Message<AudioFrame>>;
 
 /// Frames per measured batch.
 pub const BATCH: usize = 1000;

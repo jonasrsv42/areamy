@@ -87,14 +87,13 @@ impl<MessageType: graph::Message> Closeable for Writer<'_, MessageType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
     use crate::edge::sync::Receiver;
     use crate::edge::sync::tests::{join_within, wait_until};
     use core::num::NonZeroUsize;
     use std::thread;
 
     struct MockNode {
-        input: Receiver<usize, Trackable<&'static str>>,
+        input: Receiver<Message<usize>>,
     }
 
     impl Connection for MockNode {}

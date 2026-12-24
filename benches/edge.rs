@@ -3,8 +3,8 @@
 #[cfg(feature = "trace")]
 compile_error!("benches time with `trace` off: its logs fire on every full edge");
 
+use areamy::Message;
 use areamy::sync::Receiver;
-use areamy::{Message, Trackable};
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::num::NonZeroUsize;
@@ -12,12 +12,10 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
-type Signal = Trackable<&'static str>;
-
 const BOUND: NonZeroUsize = NonZeroUsize::new(64).unwrap();
 
 fn same_thread(c: &mut Criterion) {
-    let receiver = Receiver::<u64, Signal>::new();
+    let receiver = Receiver::<Message<u64>>::new();
     let sender = receiver.sender();
 
     let mut group = c.benchmark_group("edge/same_thread");
@@ -38,7 +36,7 @@ fn cross_thread(c: &mut Criterion) {
     // Producer thread bursts `iters` messages; the consumer blocks on each.
     group.bench_function("burst", |b| {
         b.iter_custom(|iters| {
-            let receiver = Receiver::<u64, Signal>::new();
+            let receiver = Receiver::<Message<u64>>::new();
             let sender = receiver.sender();
             // Spawned before the clock starts, released once it has.
             let go = Arc::new(Barrier::new(2));
@@ -65,7 +63,7 @@ fn cross_thread(c: &mut Criterion) {
     // Same burst, but the producer blocks whenever 64 messages are queued.
     group.bench_function("bounded_burst", |b| {
         b.iter_custom(|iters| {
-            let receiver = Receiver::<u64, Signal>::bounded(BOUND);
+            let receiver = Receiver::<Message<u64>>::bounded(BOUND);
             let sender = receiver.sender();
             // Spawned before the clock starts, released once it has.
             let go = Arc::new(Barrier::new(2));
@@ -91,8 +89,8 @@ fn cross_thread(c: &mut Criterion) {
 
     // One message there and back through an echo thread.
     group.bench_function("ping_pong", |b| {
-        let to_echo = Receiver::<u64, Signal>::new();
-        let from_echo = Receiver::<u64, Signal>::new();
+        let to_echo = Receiver::<Message<u64>>::new();
+        let from_echo = Receiver::<Message<u64>>::new();
         let to_echo_sender = to_echo.sender();
         let from_echo_sender = from_echo.sender();
 

@@ -23,7 +23,7 @@ mod tests {
 
     #[test]
     fn pushable_sender_can_push() {
-        let rx = Receiver::<usize, Trackable<&'static str>>::new();
+        let rx = Receiver::<Message<usize>>::new();
         let mut tx = rx.sender();
         push(&mut tx, 5);
         assert_eq!(rx.read_all().unwrap(), vec![Message::Data(5)]);
@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn pushable_boxed_dyn_can_push() {
-        let rx = Receiver::<usize, Trackable<&'static str>>::new();
+        let rx = Receiver::<Message<usize>>::new();
         let mut pushable: Box<dyn Pushable<Message = Message<usize, Trackable<&'static str>>>> =
             Box::new(rx.sender());
         push(&mut pushable, 5);
@@ -40,8 +40,8 @@ mod tests {
 
     #[test]
     fn pushable_boxed_concrete_can_push() {
-        let rx = Receiver::<usize, Trackable<&'static str>>::new();
-        let mut pushable: Box<Sender<usize, Trackable<&'static str>>> = Box::new(rx.sender());
+        let rx = Receiver::<Message<usize>>::new();
+        let mut pushable: Box<Sender<Message<usize>>> = Box::new(rx.sender());
         push(&mut pushable, 5);
         assert_eq!(rx.read_all().unwrap(), vec![Message::Data(5)]);
     }

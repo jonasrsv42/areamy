@@ -189,7 +189,7 @@ mod tests {
     fn suspended_pulled_does_not_pull() {
         let (counter, pulls) = counter();
         let mut pulled = work::Pulled::of(counter);
-        let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
+        let side = Receiver::<Message<usize>>::bounded(NonZeroUsize::MIN);
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut pulled, edge).unwrap();
 

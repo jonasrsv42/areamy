@@ -22,7 +22,7 @@ fn assert_closed<T: core::fmt::Debug>(result: Result<T, Error>) {
 
 #[test]
 fn sync_edge_read_front() -> Result<(), Error> {
-    let rx = Receiver::<usize, Signal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.push_back(Message::Data(1))?;
     tx.push_back(Message::Flush("f".into()))?;
@@ -37,7 +37,7 @@ fn sync_edge_read_front() -> Result<(), Error> {
 
 #[test]
 fn sync_edge_poll() -> Result<(), Error> {
-    let rx = Receiver::<usize, Signal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.push_back(Message::Flush("f".into()))?;
     tx.close()?;
@@ -49,7 +49,7 @@ fn sync_edge_poll() -> Result<(), Error> {
 
 #[test]
 fn sync_edge_read_all() -> Result<(), Error> {
-    let rx = Receiver::<usize, Signal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.push_back(Message::Data(1))?;
     tx.push_back(Message::Flush("f".into()))?;
@@ -66,14 +66,14 @@ fn sync_edge_read_all() -> Result<(), Error> {
 /// No producer can ever wake a blocking read, so it reports Closed.
 #[test]
 fn sync_edge_read_without_producers_is_closed() {
-    let rx = Receiver::<usize, Signal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     assert_closed(rx.read_front());
     assert_closed(rx.wait_front());
 }
 
 #[test]
 fn sync_edge_close_by_drop() -> Result<(), Error> {
-    let rx = Receiver::<usize, Signal>::new();
+    let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     tx.push_back(Message::Flush("f".into()))?;
     drop(tx);

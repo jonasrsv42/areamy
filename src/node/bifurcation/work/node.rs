@@ -85,7 +85,7 @@ pub struct Bifurcation<'params, T: Types> {
     pub outputs: Fanouts<'params, T>,
 
     /// Input edge.
-    pub input: Receiver<T::In, T::Signal>,
+    pub input: Receiver<Message<T::In, T::Signal>>,
 
     /// Per side: a Flush or Marker held until that side's routine outputs are out.
     pub(super) pending: Pending<T>,
@@ -215,7 +215,7 @@ where
 /// (`Full`) when re-entered.
 fn next_input<T: Types>(
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
-    input: &Receiver<T::In, T::Signal>,
+    input: &Receiver<Message<T::In, T::Signal>>,
 ) -> Result<Incoming<Message<T::In, T::Signal>>, Error> {
     loop {
         match input.poll() {
@@ -269,7 +269,7 @@ fn accept<T: Types>(
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Bifurcation<'params, T>
 where
     ConnectionType: Connection + ?Sized,
-    Receiver<T::In, T::Signal>: Get<ConnectionType>,
+    Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input)
@@ -342,7 +342,7 @@ pub mod tests {
         Bifurcation<'static, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>>;
     type Edge = Box<DynSink<'static, Message<usize>>>;
 
-    fn receiver(bound: Option<NonZeroUsize>) -> Receiver<usize, TestSignal> {
+    fn receiver(bound: Option<NonZeroUsize>) -> Receiver<Message<usize>> {
         match bound {
             Some(bound) => Receiver::bounded(bound),
             None => Receiver::new(),
@@ -358,8 +358,8 @@ pub mod tests {
     ) -> (
         Hold,
         Writer<'static, Message<usize>>,
-        Receiver<usize, TestSignal>,
-        Receiver<usize, TestSignal>,
+        Receiver<Message<usize>>,
+        Receiver<Message<usize>>,
     ) {
         let mut bifurcation: Hold = Bifurcation::of(HoldBifurcation::new(wait));
         let (left, right) = (receiver(left), receiver(right));
@@ -371,7 +371,7 @@ pub mod tests {
         (bifurcation, writer, left, right)
     }
 
-    fn drain(receiver: &Receiver<usize, TestSignal>) -> Vec<Message<usize, TestSignal>> {
+    fn drain(receiver: &Receiver<Message<usize>>) -> Vec<Message<usize, TestSignal>> {
         core::iter::from_fn(|| receiver.poll().unwrap()).collect()
     }
 
@@ -574,8 +574,8 @@ pub mod tests {
         let mut bifur =
             Bifurcation::<Node<_, _, _, _, DefaultThread, _>>::of(MockBifurcation::new());
 
-        let left_output = Receiver::<usize, Trackable<&'static str>>::new();
-        let right_output = Receiver::<usize, Trackable<&'static str>>::new();
+        let left_output = Receiver::<Message<usize>>::new();
+        let right_output = Receiver::<Message<usize>>::new();
 
         Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
             &mut bifur,
@@ -625,8 +625,8 @@ pub mod tests {
         Add::<dyn Workable<ThreadId = DefaultThread>>::add(&mut bifur, Box::new(ClosingWorkable))
             .unwrap();
 
-        let left_output = Receiver::<usize, Trackable<&'static str>>::new();
-        let right_output = Receiver::<usize, Trackable<&'static str>>::new();
+        let left_output = Receiver::<Message<usize>>::new();
+        let right_output = Receiver::<Message<usize>>::new();
 
         Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
             &mut bifur,

@@ -77,7 +77,6 @@ impl<EdgeType: TryPushable + Schedule + Closeable> Rotate for Single<EdgeType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
     use crate::edge::sync::{Receiver, Sender};
     use crate::error::ErrorKind;
     use crate::message::Message;
@@ -85,13 +84,11 @@ mod tests {
     use core::num::NonZeroUsize;
     use core::sync::atomic::Ordering;
 
-    type Signal = Trackable<&'static str>;
-
     /// Not `Clone`: a [Single] must never need one.
     #[derive(Debug, PartialEq)]
     struct Owned(usize);
 
-    fn single(bound: usize) -> (Single<Sender<Owned, Signal>>, Receiver<Owned, Signal>) {
+    fn single(bound: usize) -> (Single<Sender<Message<Owned>>>, Receiver<Message<Owned>>) {
         let receiver = Receiver::bounded(NonZeroUsize::new(bound).unwrap());
         (Single::from(receiver.sender()), receiver)
     }

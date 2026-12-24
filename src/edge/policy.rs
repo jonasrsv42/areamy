@@ -121,13 +121,10 @@ where
 mod tests {
     use super::*;
     use crate::Message;
-    use crate::Trackable;
     use crate::edge::sync::Receiver;
     use crate::graph::tests::Bounded;
     use crate::tests::support::{DEADLINE, deadline};
     use core::num::NonZeroUsize;
-
-    type TestSignal = Trackable<&'static str>;
 
     #[test]
     fn try_push_hands_back_when_full() {
@@ -156,7 +153,7 @@ mod tests {
 
     #[test]
     fn try_push_stuck_signal_is_forwarded_on_retry() {
-        let rx = Receiver::<f64, TestSignal>::bounded(NonZeroUsize::MIN);
+        let rx = Receiver::<Message<f64>>::bounded(NonZeroUsize::MIN);
         let mut edge = FollowData::new(rx.sender());
         assert_eq!(edge.try_push(Message::Data(1.0)).unwrap(), TryPush::Pushed);
 
@@ -187,7 +184,7 @@ mod tests {
     #[test]
     fn a_signal_passes_only_right_behind_data() {
         let _deadline = deadline(DEADLINE);
-        let edge = Receiver::<f64, TestSignal>::new();
+        let edge = Receiver::<Message<f64>>::new();
         let mut follow = FollowData::new(edge.sender());
 
         // No data yet: dropped.

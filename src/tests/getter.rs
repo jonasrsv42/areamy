@@ -107,7 +107,7 @@ fn poll_parent_into_work_children() {
         _tag: &tag,
         outputs: Vec::new(),
     };
-    let receiver = Receiver::<usize, Signal>::new();
+    let receiver = Receiver::<Message<usize>>::new();
     parent.pushes(&receiver).unwrap();
     parent.pushes(&receiver.sender()).unwrap();
 
@@ -115,7 +115,7 @@ fn poll_parent_into_work_children() {
         Line::of(MockWaitLine::new(1));
     parent.pushes(&line).unwrap();
 
-    let buffer = WriterBuffer::<usize, Signal, DefaultThread>::new();
+    let buffer = WriterBuffer::<Message<usize>, DefaultThread>::new();
     parent.pushes(&buffer).unwrap();
 
     let bifurcation: Bifurcation<
@@ -157,15 +157,15 @@ fn work_parent_still_served() {
     let line: Line<LineNode<usize, usize, Signal, DefaultThread, MockWaitLine>> =
         Line::of(MockWaitLine::new(1));
     parent.pushes(&line).unwrap();
-    let receiver = Receiver::<usize, Signal>::new();
+    let receiver = Receiver::<Message<usize>>::new();
     parent.pushes(&receiver).unwrap();
-    let boxed: Box<dyn Get<WorkSink<'_, usize>>> = Box::new(Receiver::<usize, Signal>::new());
+    let boxed: Box<dyn Get<WorkSink<'_, usize>>> = Box::new(Receiver::<Message<usize>>::new());
     parent.pushes(&boxed).unwrap();
     assert_eq!(parent.outputs.len(), 3);
 }
 
 /// A concrete `Get` beside the generic one: no overlap, both resolve.
-impl Get<dyn Workable<ThreadId = DefaultThread>> for Receiver<u8, Signal> {
+impl Get<dyn Workable<ThreadId = DefaultThread>> for Receiver<Message<u8>> {
     fn get(&self) -> Result<Box<dyn Workable<ThreadId = DefaultThread>>, Error> {
         Err(closed!())
     }
@@ -173,7 +173,7 @@ impl Get<dyn Workable<ThreadId = DefaultThread>> for Receiver<u8, Signal> {
 
 #[test]
 fn a_concrete_get_coexists_with_the_generic_one() {
-    let receiver = Receiver::<u8, Signal>::new();
+    let receiver = Receiver::<Message<u8>>::new();
     let workable: Result<Box<dyn Workable<ThreadId = DefaultThread>>, Error> = Get::get(&receiver);
     assert!(workable.is_err());
     let mut sink: Box<WorkSink<'_, u8>> = Get::get(&receiver).unwrap();

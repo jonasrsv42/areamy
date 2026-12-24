@@ -35,7 +35,7 @@
 //! use areamy::{Message, error::ErrorKind};
 //!
 //! // Create a receiver and mint two producers.
-//! let rx = Receiver::<i32, usize>::new();
+//! let rx = Receiver::<Message<i32, usize>>::new();
 //! let mut a = rx.sender();
 //! let mut b = rx.sender();
 //!

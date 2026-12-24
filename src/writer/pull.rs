@@ -15,11 +15,9 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::Get;
 use crate::graph::marker::Connection;
-use crate::message::Message;
+use crate::graph::{self, Get};
 use crate::pull::Pullable;
-use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
@@ -40,7 +38,7 @@ use core::num::NonZeroUsize;
 /// use areamy::pull::WriterBuffer;
 /// use areamy::work::Writer;
 ///
-/// let mut buffer = WriterBuffer::<usize, usize, DefaultThread>::new();
+/// let mut buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
 /// let mut writer = Writer::of(&buffer).unwrap();
 ///
 /// // Push data into the buffer
@@ -51,23 +49,17 @@ use core::num::NonZeroUsize;
 /// assert_eq!(buffer.pull().unwrap(), Message::Data(1));
 /// assert_eq!(buffer.pull().unwrap(), Message::Data(2));
 /// ```
-pub struct WriterBuffer<DataType, SignalType, ThreadIdType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-{
+pub struct WriterBuffer<MessageType, ThreadIdType> {
     /// The input queue to the [Pullable] chain.
-    pub input: Receiver<DataType, SignalType>,
+    pub input: Receiver<MessageType>,
 
     /// The threadId of the downstream chain.
     thread: PhantomData<ThreadIdType>,
 }
 
-impl<DataType, SignalType, ThreadIdType> WriterBuffer<DataType, SignalType, ThreadIdType>
+impl<MessageType, ThreadIdType> WriterBuffer<MessageType, ThreadIdType>
 where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
+    MessageType: graph::Message + Send + Sync,
     ThreadIdType: ThreadId,
 {
     pub fn new() -> Self {
@@ -88,11 +80,9 @@ where
     }
 }
 
-impl<DataType, SignalType, ThreadIdType> Default
-    for WriterBuffer<DataType, SignalType, ThreadIdType>
+impl<MessageType, ThreadIdType> Default for WriterBuffer<MessageType, ThreadIdType>
 where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
+    MessageType: graph::Message + Send + Sync,
     ThreadIdType: ThreadId,
 {
     fn default() -> Self {
@@ -101,48 +91,30 @@ where
 }
 
 /// [WriterBuffer] is a [Pullable] [Connection] in our graph.
-impl<DataType, SignalType, ThreadIdType> Connection
-    for WriterBuffer<DataType, SignalType, ThreadIdType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-{
-}
+impl<MessageType, ThreadIdType> Connection for WriterBuffer<MessageType, ThreadIdType> {}
 
-impl<ConnectionType, DataType, SignalType, ThreadIdType> Get<ConnectionType>
-    for WriterBuffer<DataType, SignalType, ThreadIdType>
+impl<ConnectionType, MessageType, ThreadIdType> Get<ConnectionType>
+    for WriterBuffer<MessageType, ThreadIdType>
 where
     ConnectionType: Connection + ?Sized,
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-    Receiver<DataType, SignalType>: Get<ConnectionType>,
+    Receiver<MessageType>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input)
     }
 }
 
-impl<DataType, SignalType, ThreadIdType> Threaded
-    for WriterBuffer<DataType, SignalType, ThreadIdType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-{
+impl<MessageType, ThreadIdType: ThreadId> Threaded for WriterBuffer<MessageType, ThreadIdType> {
     type ThreadId = ThreadIdType;
 }
 
 /// [WriterBuffer] is [Pullable] - it serves as the root node of a [Pullable] subgraph.
-impl<DataType, SignalType, ThreadIdType> Pullable
-    for WriterBuffer<DataType, SignalType, ThreadIdType>
+impl<MessageType, ThreadIdType> Pullable for WriterBuffer<MessageType, ThreadIdType>
 where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
+    MessageType: graph::Message + Send + Sync,
     ThreadIdType: ThreadId,
 {
-    type Message = Message<DataType, SignalType>;
+    type Message = MessageType;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
         self.input.read_front()
@@ -152,13 +124,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DefaultThread;
     use crate::graph::{Pushable, TryPush, TryPushable};
     use crate::work::Writer;
+    use crate::{DefaultThread, Message};
 
     #[test]
     fn writer_buffer_can_be_pushed_and_pulled() {
-        let mut buffer = WriterBuffer::<usize, usize, DefaultThread>::new();
+        let mut buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
         let mut writer = Writer::of(&buffer).unwrap();
 
         writer.push(Message::Data(5)).unwrap();
@@ -170,7 +142,8 @@ mod tests {
 
     #[test]
     fn a_bounded_writer_buffer_refuses_until_pulled() {
-        let mut buffer = WriterBuffer::<usize, usize, DefaultThread>::bounded(NonZeroUsize::MIN);
+        let mut buffer =
+            WriterBuffer::<Message<usize, usize>, DefaultThread>::bounded(NonZeroUsize::MIN);
         let mut writer = Writer::of(&buffer).unwrap();
 
         assert_eq!(writer.try_push(Message::Data(5)).unwrap(), TryPush::Pushed);

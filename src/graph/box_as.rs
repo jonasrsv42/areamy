@@ -11,8 +11,8 @@ use crate::graph::marker::Connection;
 /// ```compile_fail,E0277
 /// use areamy::graph::Get;
 /// use areamy::sync::{Receiver, Sender};
-/// let receiver = Receiver::<usize, areamy::Trackable<&'static str>>::new();
-/// let _ = Get::<Sender<usize, areamy::Trackable<&'static str>>>::get(&receiver);
+/// let receiver = Receiver::<areamy::Message<usize>>::new();
+/// let _ = Get::<Sender<areamy::Message<usize>>>::get(&receiver);
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be lifted into `{ConnectionType}`",

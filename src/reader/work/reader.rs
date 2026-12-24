@@ -1,26 +1,15 @@
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::message::Message;
-use crate::signal::{Origin, Trackable};
+use crate::graph::{Edge, Message, Out};
 use crate::thread::{DefaultThread, ThreadId};
 use crate::work::{Upstream, Workable};
 
 /// A [`Reader`] owns a node and works it on read. See [Reads].
 #[must_use = "a reader owns the node it drives; dropping it drops the subgraph"]
-pub struct Reader<
-    'params,
-    DataType,
-    SignalType = Trackable<&'static str>,
-    ThreadIdType = DefaultThread,
-> where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-{
+pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread> {
     workable: Box<dyn Workable<ThreadId = ThreadIdType> + 'params>,
     /// Unbounded: read on the producer's own thread, and one `work()` may push past any bound.
-    buffer: Receiver<DataType, SignalType>,
+    buffer: Receiver<MessageType>,
 }
 
 /// [`Reads`] owns a node and reads its output on this thread: `let mut out = node.reader()?`.
@@ -30,45 +19,38 @@ pub struct Reader<
 /// `bifurcation.at::<Right>().reader()?`. The data type is an optional annotation:
 /// `node.reader::<Frame>()?`. The thread is [DefaultThread]; for another, use [Reader::of]. To
 /// read a node something else owns, use [crate::Tees::tee].
-pub trait Reads<'params, SignalType>: Sized {
+pub trait Reads: Edge<Out> + Sized {
     /// Owns this node and reads its output.
-    fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
+    fn reader<'params, DataType>(self) -> Result<Reader<'params, Self::Message>, Error>
     where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = DefaultThread>;
-}
-
-impl<'params, NodeType: Connection, SignalType> Reads<'params, SignalType> for NodeType {
-    fn reader<DataType>(self) -> Result<Reader<'params, DataType, SignalType>, Error>
-    where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = DefaultThread>,
+        Self::Message: Message<Data = DataType> + Send + Sync + 'params,
+        Self: Upstream<'params, ThreadId = DefaultThread>,
     {
         Reader::of(self)
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType>
-    Reader<'params, DataType, SignalType, ThreadIdType>
+impl<NodeType: Edge<Out>> Reads for NodeType {}
+
+impl<'params, MessageType, ThreadIdType> Reader<'params, MessageType, ThreadIdType>
 where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
+    MessageType: Message + Send + Sync + 'params,
     ThreadIdType: ThreadId,
 {
     /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
     /// [DefaultThread]; otherwise use [Reads::reader].
     pub fn of(
-        node: impl Upstream<'params, Message = Message<DataType, SignalType>, ThreadId = ThreadIdType>,
+        node: impl Upstream<'params, Message = MessageType, ThreadId = ThreadIdType>,
     ) -> Result<Self, Error> {
         let buffer = Receiver::new();
         let workable = node.feed(Box::new(buffer.sender()))?;
         Ok(Self { workable, buffer })
     }
+}
 
+impl<MessageType, ThreadIdType: ThreadId> Reader<'_, MessageType, ThreadIdType> {
     /// Works the node until it has output, then returns the oldest message.
-    pub fn read(&mut self) -> Result<Message<DataType, SignalType>, Error> {
+    pub fn read(&mut self) -> Result<MessageType, Error> {
         let mut output_is_empty = self.buffer.is_empty()?;
         while output_is_empty {
             self.workable.work()?;
@@ -81,14 +63,12 @@ where
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> crate::reader::Reader
-    for Reader<'params, DataType, SignalType, ThreadIdType>
+impl<MessageType, ThreadIdType> crate::reader::Reader for Reader<'_, MessageType, ThreadIdType>
 where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
+    MessageType: Message + Send + Sync,
     ThreadIdType: ThreadId,
 {
-    type Message = Message<DataType, SignalType>;
+    type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::read(self)
@@ -102,12 +82,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Add, Edge, Out, Pushable};
+    use crate::graph::marker::Connection;
+    use crate::graph::{Add, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
     use crate::work::{Bifurcation, DynSink, Line};
-    use crate::{At, Tees, Via, Writes, bifurcation};
+    use crate::{At, Message, Tees, Trackable, Via, Writes, bifurcation};
     use alloc::sync::Arc;
     use std::sync::Mutex;
 
@@ -263,7 +244,7 @@ mod tests {
         let mut writer = head.writer().unwrap();
         let mut router = head.via(Bifurcation::of(MockBifurcation::new())).unwrap();
         let mut left = router.at_mut::<bifurcation::Left>().tee::<usize>().unwrap();
-        let mut right: Reader<'_, usize, Trackable<&'static str>, OtherThread> =
+        let mut right: Reader<'_, Message<usize>, OtherThread> =
             Reader::of(router.at::<bifurcation::Right>()).unwrap();
 
         writer.push(Message::Data(1)).unwrap();

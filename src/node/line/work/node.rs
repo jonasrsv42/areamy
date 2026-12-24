@@ -63,7 +63,7 @@ pub struct Line<'params, T: Types> {
     pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
     /// Input to our current node that upstreams push into.
-    pub input: Receiver<T::In, T::Signal>,
+    pub input: Receiver<Message<T::In, T::Signal>>,
 
     /// A Flush or Marker held until the routine is drained; outputs go out one per round.
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
@@ -152,7 +152,7 @@ where
 fn next_message<T: Types>(
     worker: &mut T::Routine,
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
-    input: &Receiver<T::In, T::Signal>,
+    input: &Receiver<Message<T::In, T::Signal>>,
     pending: &mut Option<Message<T::Out, T::Signal>>,
 ) -> Result<Incoming<Message<T::Out, T::Signal>>, Error> {
     loop {
@@ -193,7 +193,7 @@ fn next_message<T: Types>(
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Line<'params, T>
 where
     ConnectionType: Connection + ?Sized,
-    Receiver<T::In, T::Signal>: Get<ConnectionType>,
+    Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input)
@@ -455,7 +455,7 @@ pub mod tests {
     #[test]
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut line: TestLine<MockWaitLine> = Line::of(MockWaitLine::new(1));
-        let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
+        let side = Receiver::<Message<usize>>::bounded(NonZeroUsize::MIN);
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut line, edge).unwrap();
         let mut writer = line.writer().unwrap();

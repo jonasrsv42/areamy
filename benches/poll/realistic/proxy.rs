@@ -14,13 +14,15 @@
 //! - `steady`: the mic sends one frame per period and the model echoes each as it comes: no burst
 //!   anywhere, so a change that only helps bursts shows as none here.
 
-use crate::harness::{self, Bench, Graph, Metric, Signal};
+use crate::harness::{self, Bench, Graph, Metric};
 use crate::support::{AudioFrame, SyncHop};
 use areamy::error::Error;
 use areamy::graph::Get;
 use areamy::sync::Receiver;
 use areamy::work::Line;
-use areamy::{Flush, LineRoutine, Next, Pushes, Streams, ThreadBundle, ThreadId, Via, poll};
+use areamy::{
+    Flush, LineRoutine, Message, Next, Pushes, Streams, ThreadBundle, ThreadId, Via, poll,
+};
 use criterion::Criterion;
 use std::collections::VecDeque;
 use std::mem;
@@ -97,7 +99,7 @@ macro_rules! graph {
             let back = graph.line(SyncHop::new).input();
             model.pushes(&back).unwrap();
             let mut down = hops!(graph, back; $($down)*).output();
-            let speaker = Receiver::<AudioFrame, Signal>::new();
+            let speaker = Receiver::<Message<AudioFrame>>::new();
             down.pushes(&speaker).unwrap();
             graph.add(down);
 

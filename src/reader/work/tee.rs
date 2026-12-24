@@ -1,18 +1,12 @@
 use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
-use crate::graph::marker::{Connection, Unary};
-use crate::graph::{Add, BoxAs, Outputs};
-use crate::message::Message;
-use crate::signal::{Origin, Trackable};
+use crate::graph::marker::Unary;
+use crate::graph::{Add, BoxAs, Message, Outputs};
 
 /// A tee [`Reader`] buffers what a node it doesn't own pushes. See [Tees].
-pub struct Reader<DataType, SignalType = Trackable<&'static str>>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+pub struct Reader<MessageType> {
     /// Unbounded: the node never waits for this reader, which may be on the node's own thread.
-    buffer: Receiver<DataType, SignalType>,
+    buffer: Receiver<MessageType>,
 }
 
 /// [`Tees`] reads a node's output without owning it: `let mut out = node.tee()?`. The node
@@ -24,23 +18,12 @@ where
 ///
 /// The tee gets every message the node pushes, signals included. A poll node tees once it has
 /// `.output()`.
-pub trait Tees<SignalType> {
+pub trait Tees: Outputs<Unary> {
     /// Adds a buffered output to this node and returns its reader.
-    fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
+    fn tee<DataType>(&mut self) -> Result<Reader<Self::Message>, Error>
     where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Outputs<Unary>,
-        Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>;
-}
-
-impl<NodeType: Connection, SignalType> Tees<SignalType> for NodeType {
-    fn tee<DataType>(&mut self) -> Result<Reader<DataType, SignalType>, Error>
-    where
-        DataType: Send + Sync + 'static,
-        SignalType: Origin + Send + Sync + 'static,
-        Self: Outputs<Unary>,
-        Sender<DataType, SignalType>: BoxAs<<Self as Outputs<Unary>>::Sink>,
+        Self::Message: Message<Data = DataType> + Send + Sync,
+        Sender<Self::Message>: BoxAs<Self::Sink>,
     {
         let buffer = Receiver::new();
         Add::add(self, buffer.sender().box_as())?;
@@ -48,24 +31,18 @@ impl<NodeType: Connection, SignalType> Tees<SignalType> for NodeType {
     }
 }
 
-impl<DataType, SignalType> Reader<DataType, SignalType>
-where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
-{
+impl<NodeType: Outputs<Unary>> Tees for NodeType {}
+
+impl<MessageType> Reader<MessageType> {
     /// Blocks until the node pushes, then returns the oldest message.
-    pub fn read(&mut self) -> Result<Message<DataType, SignalType>, Error> {
+    pub fn read(&mut self) -> Result<MessageType, Error> {
         let output = self.buffer.read_front()?;
         Ok(output)
     }
 }
 
-impl<DataType, SignalType> crate::reader::Reader for Reader<DataType, SignalType>
-where
-    DataType: Send + Sync + 'static,
-    SignalType: Origin + Send + Sync + 'static,
-{
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: Message + Send + Sync> crate::reader::Reader for Reader<MessageType> {
+    type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::read(self)
@@ -79,10 +56,11 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Workable;
+    use crate::graph::marker::Connection;
     use crate::graph::{Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::DynSink;
+    use crate::{Message, Trackable, Workable};
 
     struct MockNode {
         output: Message<usize, Trackable<&'static str>>,

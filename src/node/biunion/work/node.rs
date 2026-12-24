@@ -357,7 +357,7 @@ pub mod tests {
     #[test]
     fn closed_output_ends_the_round_with_closed() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
-        let output = Receiver::<usize, TestSignal>::new();
+        let output = Receiver::<Message<usize>>::new();
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(output.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
@@ -416,7 +416,7 @@ pub mod tests {
     #[test]
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
-        let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
+        let side = Receiver::<Message<usize>>::bounded(NonZeroUsize::MIN);
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
@@ -518,7 +518,7 @@ pub mod tests {
     fn close_propagates_through_push_when_left_input_closed() {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
-        let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
+        let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
             .unwrap();
 
@@ -537,7 +537,7 @@ pub mod tests {
     fn close_propagates_through_push_when_right_input_closed() {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
-        let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
+        let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
             .unwrap();
 
@@ -576,7 +576,7 @@ pub mod tests {
         )
         .unwrap();
 
-        let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
+        let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
             .unwrap();
 

@@ -13,7 +13,6 @@ mod tests {
     use super::*;
     use crate::DefaultThread;
     use crate::Message;
-    use crate::Trackable;
     use crate::edge::sync::Receiver;
     use crate::graph::tests::Node;
 
@@ -22,7 +21,7 @@ mod tests {
         let mut node = Node::new();
 
         let input = node.input.sender();
-        let output = Receiver::<usize, Trackable<&'static str>>::new();
+        let output = Receiver::<Message<usize>>::new();
 
         node.outputs.push(Box::new(output.sender()));
 
@@ -52,7 +51,7 @@ mod tests {
         let mut node = Node::new();
 
         let input = node.input.sender();
-        let output = Receiver::<usize, Trackable<&'static str>>::new();
+        let output = Receiver::<Message<usize>>::new();
 
         node.outputs.push(Box::new(output.sender()));
         let mut boxed: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(node);

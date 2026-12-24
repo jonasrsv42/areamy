@@ -1,7 +1,5 @@
 //! The state both ends of an edge share, behind one lock.
 
-use crate::message::Message;
-use crate::signal::Origin;
 use alloc::collections::VecDeque;
 use core::mem;
 use core::num::NonZeroUsize;
@@ -26,8 +24,8 @@ pub enum State {
     Exhausted,
 }
 
-pub(super) struct Inner<DataType, SignalType: Origin> {
-    pub(super) buffer: VecDeque<Message<DataType, SignalType>>,
+pub(super) struct Inner<MessageType> {
+    pub(super) buffer: VecDeque<MessageType>,
     pub(super) closed: bool,
     /// The receiver is parked on `not_empty`; pushes only notify it when set.
     pub(super) consumer_waiting: bool,
@@ -46,15 +44,15 @@ pub(super) struct Inner<DataType, SignalType: Origin> {
     pub(super) refused: Vec<Waker>,
 }
 
-impl<DataType, SignalType: Origin> Inner<DataType, SignalType> {
+impl<MessageType> Inner<MessageType> {
     pub(super) fn is_full(&self) -> bool {
         self.bound
             .is_some_and(|bound| self.buffer.len() >= bound.get())
     }
 }
 
-pub(super) struct Shared<DataType, SignalType: Origin> {
-    pub(super) inner: Mutex<Inner<DataType, SignalType>>,
+pub(super) struct Shared<MessageType> {
+    pub(super) inner: Mutex<Inner<MessageType>>,
     /// Wakes the receiver when a message arrives or the edge closes.
     pub(super) not_empty: Condvar,
     /// Wakes producers blocked on a full bounded edge when a pop frees room or the edge closes.
@@ -66,9 +64,7 @@ pub(super) struct Shared<DataType, SignalType: Origin> {
 ///
 /// Drop paths cannot panic and must still wake a blocked receiver even
 /// if a previous panic poisoned the inner mutex.
-pub(super) fn close_infallible<DataType, SignalType: Origin>(
-    shared: &Shared<DataType, SignalType>,
-) {
+pub(super) fn close_infallible<MessageType>(shared: &Shared<MessageType>) {
     let inner = shared
         .inner
         .lock()
@@ -78,9 +74,9 @@ pub(super) fn close_infallible<DataType, SignalType: Origin>(
 
 /// Every close path ends here, so none forgets a step: mark the edge closed, wake everyone
 /// waiting on it, release the lock.
-pub(super) fn close<DataType, SignalType: Origin>(
-    shared: &Shared<DataType, SignalType>,
-    mut inner: MutexGuard<'_, Inner<DataType, SignalType>>,
+pub(super) fn close<MessageType>(
+    shared: &Shared<MessageType>,
+    mut inner: MutexGuard<'_, Inner<MessageType>>,
 ) {
     // Set before notifying, under the lock: every woken waiter re-checks `closed` after
     // re-locking.

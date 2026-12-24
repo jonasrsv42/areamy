@@ -72,7 +72,7 @@ pub mod tests {
 
     #[test]
     fn line_nosync_readers_basic() {
-        let buffer = WriterBuffer::<usize, usize, DefaultThread>::new();
+        let buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
         let mut writer = Writer::of(&buffer).unwrap();
 
         let mut line = buffer.then(Identity::new());

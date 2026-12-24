@@ -191,7 +191,7 @@ impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Def
     ///
     /// ```compile_fail,E0277
     /// use areamy::poll::future::{Input, input, line::FutureRoutine, output};
-    /// use areamy::{DefaultThread, Pushes, Trackable, poll, sync::Receiver};
+    /// use areamy::{DefaultThread, Message, Pushes, poll, sync::Receiver};
     ///
     /// struct NotClone;
     ///
@@ -209,7 +209,7 @@ impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Def
     ///     ))
     ///     .input()
     ///     .output();
-    /// let downstream = Receiver::<NotClone, Trackable<&'static str>>::new();
+    /// let downstream = Receiver::<Message<NotClone>>::new();
     /// node.pushes(&downstream).unwrap();
     /// ```
     pub fn output(self) -> Node<'params, InEdgeType, Sync, T>

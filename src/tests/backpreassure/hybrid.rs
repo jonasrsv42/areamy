@@ -3,7 +3,7 @@
 //! the writer, and nothing is lost.
 
 use super::future::echo;
-use super::{Msg, Signal, data, one, push, read_n, settled};
+use super::{Msg, data, one, push, read_n, settled};
 use crate::edge::sync::Receiver;
 use crate::graph::Closeable;
 use crate::message::Message;
@@ -37,7 +37,7 @@ fn a_stalled_sink_stops_pull_work_and_poll_stages_back_to_the_writer() {
         + 1; // the sink
 
     // Pull stage, run by the first work thread: writer → bounded buffer → pull line.
-    let buffer = WriterBuffer::<usize, Signal, PullStage>::bounded(one());
+    let buffer = WriterBuffer::<Message<usize>, PullStage>::bounded(one());
     let mut writer: Writer<'static, Message<usize>> = buffer.writer().unwrap();
     let pulled = work::Pulled::of(buffer.then(MockWaitLine::new(1)));
     let mut first = pulled

@@ -3,9 +3,7 @@
 use super::shared::{Inner, Shared, close_infallible};
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{BoxAs, Closeable, Get, Outlet, Pushable, Schedule, TryPush, TryPushable};
-use crate::message::Message;
-use crate::signal::Origin;
+use crate::graph::{self, BoxAs, Closeable, Get, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::sync::Arc;
@@ -24,8 +22,8 @@ use std::sync::MutexGuard;
 /// [`Schedule`]: after a [`TryPush::Full`], the scheduled waker is woken once the receiver pops
 /// or the edge closes; if bound, a [`TryPush::Stuck`] is already owed that wake. A clone is
 /// unbound, and an unbound `Full` records nothing.
-pub struct Sender<DataType, SignalType: Origin> {
-    pub(super) shared: Arc<Shared<DataType, SignalType>>,
+pub struct Sender<MessageType> {
+    pub(super) shared: Arc<Shared<MessageType>>,
     /// The edge's progress when this handle was last refused. Reset by [`Schedule`] (that
     /// refusal recorded no wake for the new waker); otherwise never cleared: only a drain frees
     /// room, so after any successful push progress has moved past it.
@@ -40,11 +38,7 @@ pub struct Sender<DataType, SignalType: Origin> {
 /// Wakes once, after a refused `try_push_back` (`Full`), at the next pop or close.
 /// Re-scheduling replaces the waker; a refusal already recorded still wakes the old one, once.
 /// Same target: no-op.
-impl<DataType, SignalType> Schedule for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         // Same target: its refusal, if any, is already recorded; keep it, so no second entry.
         if self
@@ -61,11 +55,7 @@ where
     }
 }
 
-impl<DataType, SignalType> Clone for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Clone for Sender<MessageType> {
     fn clone(&self) -> Self {
         // A done producer's clone is done too: it can't reopen what it finished.
         if !self.released {
@@ -84,15 +74,7 @@ where
     }
 }
 
-impl<DataType, SignalType: Origin> Sender<DataType, SignalType> {
-    /// Stop counting as a producer, once. True when this was the last one: the caller closes.
-    fn release(&mut self) -> bool {
-        !mem::replace(&mut self.released, true)
-            && self.shared.producer_count.fetch_sub(1, Ordering::AcqRel) == 1
-    }
-}
-
-impl<DataType, SignalType: Origin> Drop for Sender<DataType, SignalType> {
+impl<MessageType> Drop for Sender<MessageType> {
     fn drop(&mut self) {
         if self.release() {
             close_infallible(&self.shared);
@@ -100,15 +82,17 @@ impl<DataType, SignalType: Origin> Drop for Sender<DataType, SignalType> {
     }
 }
 
-impl<DataType, SignalType> Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Sender<MessageType> {
+    /// Stop counting as a producer, once. True when this was the last one: the caller closes.
+    fn release(&mut self) -> bool {
+        !mem::replace(&mut self.released, true)
+            && self.shared.producer_count.fetch_sub(1, Ordering::AcqRel) == 1
+    }
+
     /// Push a message onto the back of the queue. On a full bounded edge, blocks until the
     /// receiver pops or the edge closes. Returns [`crate::error::ErrorKind::Closed`] if the
     /// receiver has been dropped or the edge has been closed.
-    pub fn push_back(&self, message: Message<DataType, SignalType>) -> Result<(), Error> {
+    pub fn push_back(&self, message: MessageType) -> Result<(), Error> {
         if self.released {
             return Err(closed!());
         }
@@ -129,8 +113,8 @@ where
     /// absorbs spurious wakeups.
     fn wait_for_room<'a>(
         &'a self,
-        mut inner: MutexGuard<'a, Inner<DataType, SignalType>>,
-    ) -> Result<MutexGuard<'a, Inner<DataType, SignalType>>, Error> {
+        mut inner: MutexGuard<'a, Inner<MessageType>>,
+    ) -> Result<MutexGuard<'a, Inner<MessageType>>, Error> {
         // Count in while still holding the lock, before waiting: a pop reads the count under the
         // same lock, so it can't miss us.
         inner.producers_waiting += 1;
@@ -155,10 +139,7 @@ where
     /// Push a message without ever blocking. A full bounded edge hands it back: as
     /// [`TryPush::Stuck`] if nothing popped since this handle was last refused, else as
     /// [`TryPush::Full`]. Returns `Closed` if the edge is closed, even when it is also full.
-    pub fn try_push_back(
-        &mut self,
-        message: Message<DataType, SignalType>,
-    ) -> Result<TryPush<Message<DataType, SignalType>>, Error> {
+    pub fn try_push_back(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         if self.released {
             return Err(closed!());
         }
@@ -186,7 +167,7 @@ where
 
     /// Notify the receiver only if it is blocked, after releasing the lock. The flag is set and
     /// cleared under the lock, and there is at most one waiter (`Receiver` is `!Sync`).
-    fn wake_consumer(&self, mut inner: MutexGuard<'_, Inner<DataType, SignalType>>) {
+    fn wake_consumer(&self, mut inner: MutexGuard<'_, Inner<MessageType>>) {
         // Read and clear under the lock: the receiver sets it under the same lock before waiting.
         let consumer_waiting = mem::take(&mut inner.consumer_waiting);
         // Unlock before notifying, so the woken receiver doesn't immediately block on our lock.
@@ -207,60 +188,34 @@ where
     }
 }
 
-impl<DataType, SignalType> Connection for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Connection for Sender<MessageType> {}
+
+impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
+    type Message = MessageType;
 }
 
-impl<DataType, SignalType> Outlet for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-    type Message = Message<DataType, SignalType>;
-}
-
-impl<DataType, SignalType> TryPushable for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-    fn try_push(
-        &mut self,
-        message: Message<DataType, SignalType>,
-    ) -> Result<TryPush<Message<DataType, SignalType>>, Error> {
+impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
+    fn try_push(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         self.try_push_back(message)
     }
 }
 
-impl<DataType, SignalType> Pushable for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
-    fn push(&mut self, message: Message<DataType, SignalType>) -> Result<(), Error> {
+impl<MessageType: graph::Message> Pushable for Sender<MessageType> {
+    fn push(&mut self, message: MessageType) -> Result<(), Error> {
         self.push_back(message)
     }
 }
 
-impl<DataType, SignalType> Closeable for Sender<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Closeable for Sender<MessageType> {
     fn close(&mut self) -> Result<(), Error> {
         Sender::close(self)
     }
 }
 
-impl<ConnectionType, DataType, SignalType> Get<ConnectionType> for Sender<DataType, SignalType>
+impl<ConnectionType, MessageType> Get<ConnectionType> for Sender<MessageType>
 where
     ConnectionType: Connection + ?Sized,
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    Sender<DataType, SignalType>: BoxAs<ConnectionType>,
+    Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Ok(self.clone().box_as())

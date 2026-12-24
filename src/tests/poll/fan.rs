@@ -28,7 +28,7 @@ use crate::poll::future::{Input, input, output};
 ///                  └→ node_c → output_c
 /// ```
 ///
-/// Uses SyncBridge (Mutex) for `pushes` edges between async nodes.
+/// Uses a sync bridge (Mutex) for `pushes` edges between async nodes.
 /// For zero-Mutex local edges, use `via` fan-in — but that enforces DAG.
 /// `pushes` edges allow fan-out at the cost of Mutex.
 #[test]

@@ -1,6 +1,6 @@
 //! Async poll graph traits.
 //!
-//! [Upstream] is a parent node config that receives an output edge and adds its nodes to the
+//! [Upstream] is a parent node: it receives an output edge and adds its nodes to the
 //! graph. Child nodes build their parents during
 //! [GraphBuilder::build](crate::poll::graph::GraphBuilder::build).
 

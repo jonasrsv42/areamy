@@ -7,7 +7,7 @@
 //!   bundle that pairs the receiver with the node it wakes, reserved at mint.
 //!
 //! - `async`: same-thread input from one or more async parent
-//!   nodes. `async::Input` pairs the parent configs with the node their
+//!   nodes. `async::Input` pairs the parents with the node their
 //!   edges wake; data flows at runtime through same-thread [`edge::poll`](super::edge::poll)
 //!   edges built from those parents.
 

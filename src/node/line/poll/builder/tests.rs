@@ -35,7 +35,7 @@ fn built(
     graph.finish().unwrap().0
 }
 
-/// The same for `node` built as a parent, feeding a fresh edge.
+/// The same for `node` built as a parent, and the edge it feeds.
 fn built_as_parent(
     node: impl Upstream<
         'static,
@@ -43,11 +43,14 @@ fn built_as_parent(
         ThreadId = TestThread,
     >,
     reservations: Reservations<TestThread>,
-) -> Runtime<'static, TestThread> {
+) -> (
+    Runtime<'static, TestThread>,
+    edge::Receiver<Message<usize, Trackable<&'static str>>>,
+) {
     let mut graph = reservations.local();
-    let (sender, _receiver) = edge::channel(noop_local_waker(), None);
+    let (sender, owner) = edge::channel(noop_local_waker(), None);
     Box::new(node).build(sender, &mut graph).unwrap();
-    graph.finish().unwrap().0
+    (graph.finish().unwrap().0, owner)
 }
 
 /// Polls the built node at `id` once.
@@ -175,7 +178,7 @@ fn multiple_parents_output_sync() {
 fn sync_deferred_as_parent() {
     let mut reservations = Reservations::new();
     let node = deferred!(&mut reservations).input();
-    assert_eq!(built_as_parent(node, reservations).nodes.len(), 3);
+    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 3);
 }
 
 /// Its owner's edge gets what it outputs, at most its output budget per poll.
@@ -197,10 +200,7 @@ fn an_owned_node_feeds_its_owner_within_its_budget() {
     for value in 0..3 {
         upstream.push(Message::Data(value)).unwrap();
     }
-    let mut graph = reservations.local();
-    let (sender, mut owner) = edge::channel(noop_local_waker(), None);
-    Upstream::build(Box::new(node), sender, &mut graph).unwrap();
-    let mut runtime = graph.finish().unwrap().0;
+    let (mut runtime, mut owner) = built_as_parent(node, reservations);
     let _ = poll(&mut runtime, 0).unwrap();
     let _ = poll(&mut runtime, 2).unwrap();
     assert_eq!(owner.try_recv().unwrap(), Some(Message::Data(0)));
@@ -211,7 +211,7 @@ fn an_owned_node_feeds_its_owner_within_its_budget() {
 fn async_deferred_as_parent() {
     let mut reservations = Reservations::new();
     let node = MockParent.via(deferred!(&mut reservations)).unwrap();
-    assert_eq!(built_as_parent(node, reservations).nodes.len(), 3);
+    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 3);
 }
 
 // ============================================================

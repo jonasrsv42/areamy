@@ -5,14 +5,14 @@
 //!
 //! - `.input()` — resolves input to Sync
 //! - `.output()` — resolves output to Sync
-//! - `.sink(sink)` — requires resolved input, resolves output to Direct
+//! - `.sink(sink)` — resolves output to Direct
 //! - `up.via(node)` — resolves input to Async (adds parent `up`)
 //! - `thread.add(node)` — requires resolved input, any output
 //! - consumed by `node.via(down)` — requires resolved input, Deferred output
 //!
 //! Builder type states:
 //! - `Node<Deferred, Deferred>` — fully unresolved, returned by `thread.line()`
-//! - `Node<Deferred, Sync>` — output resolved first, input pending
+//! - `Node<Deferred, Sync>`, `Node<Deferred, Direct>` — output resolved first, input pending
 //! - `Node<Sync, Deferred>` — sync in, consumed as parent or sink
 //! - `Node<Async, Deferred>` — async in, consumed as parent or sink
 //! - `Node<Sync, Sync>` — sync in, sync out (terminal)
@@ -160,7 +160,7 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
 }
 
 // ============================================================
-// .input() / .output() — Sync, in either order
+// .input(), then .output() or .sink(), in either order
 // ============================================================
 
 impl<'params, OutEdgeType: Kind, T: Types<'params>> Node<'params, Deferred, OutEdgeType, T> {
@@ -224,43 +224,14 @@ impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Def
             _phantom: PhantomData,
         }
     }
-}
 
-// ============================================================
-// .sink() — a caller-provided sink, once the input is resolved
-// ============================================================
-
-impl<'params, T> Node<'params, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-{
     /// Resolve output to a caller-provided [`Sink`] — the value-resolving
     /// mirror of [`via`](crate::Via::via) on the output side. Single
     /// consumer: pushes move into the sink, never cloned.
     pub fn sink(
         self,
         sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
-    ) -> Node<'params, Sync, Direct, T> {
-        Node {
-            reservation: (),
-            factory: self.factory,
-            input: self.input,
-            output: Box::new(sink),
-            options: self.options,
-            _phantom: PhantomData,
-        }
-    }
-}
-
-impl<'params, T: Types<'params>> Node<'params, Async, Deferred, T> {
-    /// Resolve output to a caller-provided [`Sink`] — the value-resolving
-    /// mirror of [`via`](crate::Via::via) on the output side. Single
-    /// consumer: pushes move into the sink, never cloned.
-    pub fn sink(
-        self,
-        sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
-    ) -> Node<'params, Async, Direct, T> {
+    ) -> Node<'params, InEdgeType, Direct, T> {
         Node {
             reservation: self.reservation,
             factory: self.factory,

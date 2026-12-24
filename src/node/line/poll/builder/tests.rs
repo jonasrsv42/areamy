@@ -195,6 +195,22 @@ fn parent_direct_sink() {
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
+#[test]
+fn direct_sink_before_input() {
+    let mut reservations = Reservations::new();
+    let node = deferred!(&mut reservations).sink(Null::new()).input();
+    assert_eq!(built(node, reservations).nodes.len(), 3);
+}
+
+#[test]
+fn direct_sink_before_parent() {
+    let mut reservations = Reservations::new();
+    let node = MockParent
+        .via(deferred!(&mut reservations).sink(Null::new()))
+        .unwrap();
+    assert_eq!(built(node, reservations).nodes.len(), 3);
+}
+
 // ============================================================
 // Options reach the built phases
 // ============================================================

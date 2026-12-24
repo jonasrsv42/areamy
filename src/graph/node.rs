@@ -16,8 +16,15 @@ pub use multiplicity::{Multiplicity, Unary};
 pub use outputs::Outputs;
 
 /// A [`Node`] is a value the graph's verbs are called on, such as a line, or one side of a node
-/// that has several. A reference or a lock guard to a node is not a [`Node`], so a verb called
-/// through one reaches the node behind it.
+/// that has several.
+///
+/// Each verb is implemented once, for every [`Node`], so this marker is what narrows where a verb
+/// applies:
+///
+/// - A reference or a lock guard to a node is not a [`Node`], so a verb called through one is
+///   resolved on the node behind it, and its types are inferred from that node.
+/// - A verb called on something that is not a node is refused at that call, naming [`Node`],
+///   instead of failing further on in what the verb requires.
 ///
 /// Implement it for a hand-written node. It has no methods.
 pub trait Node {}

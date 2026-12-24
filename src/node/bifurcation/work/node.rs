@@ -371,7 +371,7 @@ pub mod tests {
         (bifurcation, writer, left, right)
     }
 
-    fn drain(receiver: &Receiver<Message<usize>>) -> Vec<Message<usize, TestSignal>> {
+    fn drain(receiver: &Receiver<Message<usize>>) -> Vec<Message<usize>> {
         core::iter::from_fn(|| receiver.poll().unwrap()).collect()
     }
 

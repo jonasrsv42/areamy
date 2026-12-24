@@ -1,28 +1,11 @@
 //! [Fanout] pushes each message into N edges and holds the one an edge refused.
 use crate::edge::deadlock::deadlock;
-use crate::edge::rotate::Rotate;
+use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
 use crate::graph::marker::Connection;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
-
-/// Outcome of pushing one message through an output: a [Fanout], or any [Rotate].
-#[must_use = "a suspended output must be resumed before anything new is pushed"]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rotation {
-    /// Every edge took the message.
-    Complete,
-    /// This edge refused; the output holds the message until a retry (or [Fanout::resume])
-    /// delivers it.
-    Suspended(usize),
-}
-
-impl Rotation {
-    pub fn is_suspended(self) -> bool {
-        matches!(self, Rotation::Suspended(_))
-    }
-}
 
 /// Edge `index` refused `refused`; `rest` is the source for the edges after it, `None` when
 /// `index` is the last edge.

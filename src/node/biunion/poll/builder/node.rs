@@ -17,21 +17,14 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
-use crate::node::biunion;
-use crate::node::biunion::Inputs;
+use crate::node::biunion::{self, Inputs};
 use crate::poll::DynSink;
-use crate::poll::edge::{Async, Deferred, InputKind, Null, OutputKind, Sync};
+use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
-use crate::poll::input;
+use crate::poll::input::{self, Wired};
 use crate::poll::thread::Thread;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
-
-/// Builder input edges grouped together.
-pub struct BuilderInput<'params, LeftEdge: InputKind, RightEdge: InputKind, T: Types<'params>> {
-    pub left: LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
-    pub right: RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
-}
 
 /// Biunion node builder.
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
@@ -42,10 +35,11 @@ where
     OutEdge: OutputKind,
     T: Types<'params>,
 {
-    pub(crate) reservation:
-        Inputs<LeftEdge::Reservation<T::ThreadId>, RightEdge::Reservation<T::ThreadId>>,
     pub(crate) factory: T::Factory,
-    pub(crate) input: BuilderInput<'params, LeftEdge, RightEdge, T>,
+    pub(crate) input: Inputs<
+        LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
+        RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
+    >,
     pub(crate) output: OutEdge::Output<'params, Message<T::Out, T::Signal>>,
     pub(crate) options: Options,
     pub(crate) _phantom: PhantomData<fn() -> T>,
@@ -63,16 +57,12 @@ where
 
 /// Only the states that can be owned: a thread checks the ones it takes by
 /// [GraphBuilder](crate::poll::graph::GraphBuilder).
-impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Sync, Deferred, T> {
-    type ThreadId = T::ThreadId;
-}
-impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Async, Deferred, T> {
-    type ThreadId = T::ThreadId;
-}
-impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Sync, Deferred, T> {
-    type ThreadId = T::ThreadId;
-}
-impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Async, Deferred, T> {
+impl<'params, LeftEdge, RightEdge, T> Threaded for Node<'params, LeftEdge, RightEdge, Deferred, T>
+where
+    LeftEdge: Wired,
+    RightEdge: Wired,
+    T: Types<'params>,
+{
     type ThreadId = T::ThreadId;
 }
 
@@ -153,15 +143,11 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
         options: Options,
     ) -> Self {
         Self {
+            factory,
             // Reserved at mint: a node never added leaves its slots empty at build.
-            reservation: Inputs {
+            input: Inputs {
                 left: reservations.reserve(),
                 right: reservations.reserve(),
-            },
-            factory,
-            input: BuilderInput {
-                left: (),
-                right: (),
             },
             output: Null::new(),
             options,
@@ -187,7 +173,6 @@ where
         T::Out: Clone + Send + core::marker::Sync,
     {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),

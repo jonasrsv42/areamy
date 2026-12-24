@@ -42,7 +42,7 @@ use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
-use crate::poll::input::{self, Ready};
+use crate::poll::input::{self, Ready, Wired};
 use crate::poll::thread::Thread;
 use crate::poll::traits::Upstream;
 use crate::poll::{Budget, DynSink, Phase, Sink};
@@ -57,7 +57,6 @@ where
     OutEdgeType: OutputKind,
     T: Types<'params>,
 {
-    reservation: InEdgeType::Reservation<T::ThreadId>,
     factory: T::Factory,
     input: InEdgeType::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
     output: OutEdgeType::Output<'params, Message<T::Out, T::Signal>>,
@@ -78,10 +77,11 @@ where
 }
 
 /// Only the states that can be owned: a thread checks the ones it takes by [GraphBuilder].
-impl<'params, T: Types<'params>> Threaded for Node<'params, Sync, Deferred, T> {
-    type ThreadId = T::ThreadId;
-}
-impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> {
+impl<'params, InEdgeType, T> Threaded for Node<'params, InEdgeType, Deferred, T>
+where
+    InEdgeType: Wired,
+    T: Types<'params>,
+{
     type ThreadId = T::ThreadId;
 }
 
@@ -148,10 +148,9 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
         options: Options,
     ) -> Self {
         Self {
-            // Reserved at mint: a node never added leaves its slot empty at build.
-            reservation: reservations.reserve(),
             factory,
-            input: (),
+            // Reserved at mint: a node never added leaves its slot empty at build.
+            input: reservations.reserve(),
             output: Null::new(),
             options,
             _phantom: PhantomData,
@@ -169,13 +168,12 @@ impl<'params, OutEdgeType: OutputKind, T: Types<'params>> Node<'params, Deferred
     where
         T::In: Send + core::marker::Sync,
     {
-        let waker = self.reservation.waker().clone();
+        let waker = self.input.waker().clone();
         Node {
-            reservation: (),
             factory: self.factory,
             input: input::sync::Input {
                 edge: input::sync::Receiver::new(waker, self.options.bound),
-                reserved: self.reservation,
+                reserved: self.input,
             },
             output: self.output,
             options: self.options,
@@ -216,7 +214,6 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
         T::Out: Clone + Send + core::marker::Sync,
     {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),
@@ -233,7 +230,6 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
         sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
     ) -> Node<'params, InEdgeType, Direct, T> {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Box::new(sink),
@@ -259,10 +255,11 @@ where
 
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         Ok(Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: input::r#async::Input {
                 parents: vec![Box::new(upstream)],
+                reserved: self.input,
+                bound: self.options.bound,
             },
             output: self.output,
             options: self.options,
@@ -376,86 +373,21 @@ fn assemble<'params, T, TargetType, OutputType>(
 // GraphBuilder — calls factory.create() on the poll thread
 // ============================================================
 
-/// Terminal: Node<Sync, Sync>
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Sync, T>
+/// Any wired input, such as [Sync] or [Async], and any output. `Self: Send` repeats
+/// [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
+impl<'params, InEdgeType, OutEdgeType, T> GraphBuilder<'params, T::ThreadId>
+    for Node<'params, InEdgeType, OutEdgeType, T>
 where
+    InEdgeType: Wired,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-    T::Out: Clone + Send + core::marker::Sync,
+    OutEdgeType::Built<'params, Message<T::Out, T::Signal>>:
+        Rotate<Message = Message<T::Out, T::Signal>>,
+    Self: Send,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self.input.ready(graph);
-        assemble::<T, _, _>(self.factory, input, self.output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Child: Node<Async, Sync>
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Async, Sync, T>
-where
-    T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
-        assemble::<T, _, _>(self.factory, input, self.output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Terminal with a caller-provided sink: Node<Sync, Direct>
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Direct, T>
-where
-    T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self.input.ready(graph);
-        let output = Single::from(self.output);
-        assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Child with a caller-provided sink: Node<Async, Direct>
-impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
-    for Node<'params, Async, Direct, T>
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
-        let output = Single::from(self.output);
-        assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Sink: Node<Sync, Deferred>
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self.input.ready(graph);
-        let output = Single::from(self.output);
-        assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Sink: Node<Async, Deferred>
-impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
-    for Node<'params, Async, Deferred, T>
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
-        let output = Single::from(self.output);
+        let input = InEdgeType::ready(self.input, graph)?;
+        let output: OutEdgeType::Built<'params, _> = self.output.into();
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
     }
@@ -465,35 +397,20 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
 // Upstream — calls factory.create() on async thread
 // ============================================================
 
-/// Node<Sync, Deferred>
-impl<'params, T> Upstream<'params> for Node<'params, Sync, Deferred, T>
+/// Any wired input; the output is the edge its owner made.
+impl<'params, InEdgeType, T> Upstream<'params> for Node<'params, InEdgeType, Deferred, T>
 where
+    InEdgeType: Wired,
     T: Types<'params>,
-    T::In: Send + core::marker::Sync,
+    Self: Send,
 {
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let input = self.input.ready(graph);
+        let input = InEdgeType::ready(self.input, graph)?;
         let output = Single::from(edge);
-        assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Node<Async, Deferred>
-impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Deferred, T> {
-    fn build(
-        self: Box<Self>,
-        output_edge: edge::Sender<Self::Message>,
-        graph: &mut Graph<'params, T::ThreadId>,
-    ) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
-        let output = Single::from(output_edge);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
     }

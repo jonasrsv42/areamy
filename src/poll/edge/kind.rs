@@ -6,25 +6,28 @@
 
 use super::null::Null;
 use crate::edge::fanout::Fanout;
+use crate::edge::single::Single;
 use crate::graph;
 use crate::poll::graph::Reserved;
 use crate::poll::input;
 use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
-/// How a poll builder's input is wired: [`Deferred`] until it is, then [`Sync`] or [`Async`]. It
-/// names the storage the builder keeps for the input and its reserved node.
-pub trait InputKind {
+/// How a poll builder's input is wired: [`Deferred`] until it is, then a wired kind such as
+/// [`Sync`] or [`Async`]. It names the storage the builder keeps for the input, the input's
+/// reserved node included.
+pub trait InputKind: 'static {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId>;
-    /// The input's node, reserved at mint: `Deferred` and `Async` hold it; `Sync` keeps it in its
-    /// input.
-    type Reservation<ThreadIdType: ThreadId>;
 }
 
-/// How a poll builder's output is wired: [`Deferred`] until it is, then [`Sync`] or [`Direct`]. It
-/// names the storage the builder keeps for the output.
-pub trait OutputKind {
-    type Output<'params, MessageType: graph::Message>;
+/// How a poll builder's output is wired: [`Deferred`] until it is, then a kind such as [`Sync`]
+/// or [`Direct`]. It names the storage the builder keeps for the output, and what the node
+/// drains into.
+pub trait OutputKind: 'static {
+    type Output<'params, MessageType: graph::Message>: Into<Self::Built<'params, MessageType>>;
+    /// What the output becomes when its node is built. It can hold a message, so it is made on the
+    /// poll thread, and the builder is [Send] even for data that isn't.
+    type Built<'params, MessageType: graph::Message>;
 }
 
 /// Wired across threads: an input reads a [`waking`](crate::edge::waking) edge that producers
@@ -44,29 +47,30 @@ pub struct Direct;
 impl InputKind for Sync {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
         input::sync::Input<MessageType, ThreadIdType>;
-    type Reservation<ThreadIdType: ThreadId> = ();
 }
 
 impl InputKind for Async {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
         input::r#async::Input<'params, MessageType, ThreadIdType>;
-    type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
 impl InputKind for Deferred {
-    type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> = ();
-    type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
+    type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
+        Reserved<ThreadIdType>;
 }
 
 impl OutputKind for Sync {
     type Output<'params, MessageType: graph::Message> = Fanout<Box<DynSink<'params, MessageType>>>;
+    type Built<'params, MessageType: graph::Message> = Self::Output<'params, MessageType>;
 }
 
 impl OutputKind for Deferred {
     type Output<'params, MessageType: graph::Message> = Null<MessageType>;
+    type Built<'params, MessageType: graph::Message> = Single<Self::Output<'params, MessageType>>;
 }
 
 impl OutputKind for Direct {
     type Output<'params, MessageType: graph::Message> =
         Box<dyn Sink<Message = MessageType> + Send + 'params>;
+    type Built<'params, MessageType: graph::Message> = Single<Self::Output<'params, MessageType>>;
 }

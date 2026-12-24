@@ -1,6 +1,6 @@
 use crate::error::Error;
+use crate::graph::Get;
 use crate::graph::marker::{Connection, Multiplicity, Unary};
-use crate::graph::{Edge, Get, In};
 use core::marker::PhantomData;
 
 /// [`SelectRef`] is a node borrowed at one [Multiplicity] to [Get] from, exposed as [Unary].
@@ -34,12 +34,4 @@ where
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         self.node.get()
     }
-}
-
-impl<NodeType, MultiplicityType> Edge<In> for SelectRef<'_, NodeType, MultiplicityType>
-where
-    NodeType: Edge<In<MultiplicityType>>,
-    MultiplicityType: Multiplicity,
-{
-    type Message = NodeType::Message;
 }

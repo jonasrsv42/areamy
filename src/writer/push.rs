@@ -1,7 +1,7 @@
 use crate::edge::deadlock::deadlock;
 use crate::error::Error;
 use crate::graph::marker::{Connection, Unary};
-use crate::graph::{self, Closeable, Edge, Get, In, Outlet, Pushable, TryPush, TryPushable};
+use crate::graph::{self, Closeable, Get, Outlet, Pushable, TryPush, TryPushable};
 use crate::message::Message;
 use crate::work::DynSink;
 
@@ -42,17 +42,17 @@ impl<NodeType: Connection> Writes for NodeType {}
 /// feed: `node.expects::<Frame>()`. A type annotation only; it connects nothing.
 ///
 /// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().expects::<Frame>()`.
-pub trait Expects: Edge<In> {
+pub trait Expects<'params, MessageType: graph::Message> {
     /// Pins the input's data type; connects nothing.
     fn expects<DataType>(&self)
     where
-        Self::Message: graph::Message<Data = DataType>,
-        Self: Get<DynSink<'static, Self::Message>, Unary>,
+        MessageType: graph::Message<Data = DataType>,
+        Self: Get<DynSink<'params, MessageType>, Unary>,
     {
     }
 }
 
-impl<NodeType: Edge<In>> Expects for NodeType {}
+impl<NodeType: Connection, MessageType: graph::Message> Expects<'_, MessageType> for NodeType {}
 
 impl<MessageType: graph::Message> Outlet for Writer<'_, MessageType> {
     type Message = MessageType;

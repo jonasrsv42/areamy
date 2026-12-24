@@ -1,4 +1,4 @@
-//! GraphBuilder and Upstream impls for all biunion edge combinations.
+//! Builds a biunion whose inputs are both wired.
 
 use super::node::Node;
 use super::types::Types;
@@ -10,9 +10,9 @@ use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::factory::{BiunionRoutineFactory, BiunionWakers};
 use crate::node::biunion::poll::node;
-use crate::poll::edge::{self, Async, Deferred, Sync};
+use crate::poll::edge::{self, Deferred, OutputKind};
 use crate::poll::graph::{Graph, GraphBuilder};
-use crate::poll::input::Ready;
+use crate::poll::input::{Ready, Wired};
 use crate::poll::traits::Upstream;
 use crate::poll::{Budget, Phase};
 
@@ -67,243 +67,45 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     graph.add(output_slot, phases.output);
 }
 
-// ============================================================
-// Both Sync inputs
-// ============================================================
-
-/// Sync, Sync → Sync output
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Sync, Sync, T>
+/// Any wired inputs, any output. `Self: Send` repeats [GraphBuilder]'s own bound: every state is,
+/// but not visibly for any kind.
+impl<'params, LeftEdge, RightEdge, OutEdge, T> GraphBuilder<'params, T::ThreadId>
+    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
+    LeftEdge: Wired,
+    RightEdge: Wired,
+    OutEdge: OutputKind,
     T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-    T::Right: Send + core::marker::Sync,
-    T::Out: Clone + Send + core::marker::Sync,
+    OutEdge::Built<'params, Message<T::Out, T::Signal>>:
+        Rotate<Message = Message<T::Out, T::Signal>>,
+    Self: Send,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph);
+        let left = LeftEdge::ready(self.input.left, graph)?;
+        let right = RightEdge::ready(self.input.right, graph)?;
         let inputs = Inputs { left, right };
-        assemble::<T, _, _, _>(
-            self.factory,
-            inputs,
-            self.output,
-            self.options.budget,
-            graph,
-        );
-        Ok(())
-    }
-}
-
-/// Sync, Sync → Deferred output (sink)
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-    T::Right: Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph);
-        let inputs = Inputs { left, right };
-        let output = Single::from(self.output);
+        let output: OutEdge::Built<'params, _> = self.output.into();
         assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
         Ok(())
     }
 }
 
-/// Sync, Sync → Deferred output (consumed as parent)
-impl<'params, T> Upstream<'params> for Node<'params, Sync, Sync, Deferred, T>
+/// Any wired inputs; the output is the edge its owner made.
+impl<'params, LeftEdge, RightEdge, T> Upstream<'params>
+    for Node<'params, LeftEdge, RightEdge, Deferred, T>
 where
+    LeftEdge: Wired,
+    RightEdge: Wired,
     T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-    T::Right: Send + core::marker::Sync,
+    Self: Send,
 {
     fn build(
         self: Box<Self>,
         edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph);
-        let inputs = Inputs { left, right };
-        let output = Single::from(edge);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-// ============================================================
-// Async left, Sync right
-// ============================================================
-
-/// Async, Sync → Sync output
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Async, Sync, Sync, T>
-where
-    T: Types<'params>,
-    T::Right: Send + core::marker::Sync,
-    T::Out: Clone + Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph);
-        let inputs = Inputs { left, right };
-        assemble::<T, _, _, _>(
-            self.factory,
-            inputs,
-            self.output,
-            self.options.budget,
-            graph,
-        );
-        Ok(())
-    }
-}
-
-/// Async, Sync → Deferred output (sink)
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Async, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::Right: Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph);
-        let inputs = Inputs { left, right };
-        let output = Single::from(self.output);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Async, Sync → Deferred output (consumed as parent)
-impl<'params, T> Upstream<'params> for Node<'params, Async, Sync, Deferred, T>
-where
-    T: Types<'params>,
-    T::Right: Send + core::marker::Sync,
-{
-    fn build(
-        self: Box<Self>,
-        edge: edge::Sender<Self::Message>,
-        graph: &mut Graph<'params, T::ThreadId>,
-    ) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph);
-        let inputs = Inputs { left, right };
-        let output = Single::from(edge);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-// ============================================================
-// Sync left, Async right
-// ============================================================
-
-/// Sync, Async → Sync output
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Async, Sync, T>
-where
-    T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-    T::Out: Clone + Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph)?;
-        let inputs = Inputs { left, right };
-        assemble::<T, _, _, _>(
-            self.factory,
-            inputs,
-            self.output,
-            self.options.budget,
-            graph,
-        );
-        Ok(())
-    }
-}
-
-/// Sync, Async → Deferred output (sink)
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Sync, Async, Deferred, T>
-where
-    T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph)?;
-        let inputs = Inputs { left, right };
-        let output = Single::from(self.output);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Sync, Async → Deferred output (consumed as parent)
-impl<'params, T> Upstream<'params> for Node<'params, Sync, Async, Deferred, T>
-where
-    T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-{
-    fn build(
-        self: Box<Self>,
-        edge: edge::Sender<Self::Message>,
-        graph: &mut Graph<'params, T::ThreadId>,
-    ) -> Result<(), Error> {
-        let left = self.input.left.ready(graph);
-        let right = self.input.right.ready(graph)?;
-        let inputs = Inputs { left, right };
-        let output = Single::from(edge);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-// ============================================================
-// Both Async inputs
-// ============================================================
-
-/// Async, Async → Sync output
-impl<'params, T> GraphBuilder<'params, T::ThreadId> for Node<'params, Async, Async, Sync, T>
-where
-    T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph)?;
-        let inputs = Inputs { left, right };
-        assemble::<T, _, _, _>(
-            self.factory,
-            inputs,
-            self.output,
-            self.options.budget,
-            graph,
-        );
-        Ok(())
-    }
-}
-
-/// Async, Async → Deferred output (sink)
-impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
-    for Node<'params, Async, Async, Deferred, T>
-{
-    fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph)?;
-        let inputs = Inputs { left, right };
-        let output = Single::from(self.output);
-        assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
-        Ok(())
-    }
-}
-
-/// Async, Async → Deferred output (consumed as parent)
-impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Async, Deferred, T> {
-    fn build(
-        self: Box<Self>,
-        edge: edge::Sender<Self::Message>,
-        graph: &mut Graph<'params, T::ThreadId>,
-    ) -> Result<(), Error> {
-        let left = self.input.left.ready(graph)?;
-        let right = self.input.right.ready(graph)?;
+        let left = LeftEdge::ready(self.input.left, graph)?;
+        let right = RightEdge::ready(self.input.right, graph)?;
         let inputs = Inputs { left, right };
         let output = Single::from(edge);
         assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);

@@ -1,7 +1,7 @@
 //! No-op sink. Discards all data pushed to it.
 //!
-//! Used as output for sink nodes (no downstream consumers): given to `.sink(..)`, and
-//! what a [`Deferred`](super::traits::Deferred) output pushes into.
+//! Used as output for sink nodes (no downstream consumers): given to `.sink(..)`, and what a
+//! [`Deferred`](super::kind::Deferred) output pushes into.
 
 use crate::error::Error;
 use crate::graph::marker::Connection;

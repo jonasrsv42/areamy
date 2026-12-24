@@ -33,7 +33,7 @@ pub mod writer;
 pub use typing::{Combine, Composable, Contains, Decomposable, Generates};
 
 pub use edge::sync;
-pub use graph::marker::{self, Connection};
+pub use graph::Connection;
 pub use graph::{At, Pushes, Via};
 pub use graph::{Closeable, Inlet, Outlet, Pushable, Receivable, TryPush, TryPushable};
 pub use message::Message;

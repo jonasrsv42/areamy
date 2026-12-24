@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::{Connection, Multiplicity, Unary};
-use crate::graph::{Add, Edge, Get, Out, Outputs};
+use crate::graph::{Add, Connection, Edge, Get, Multiplicity, Out, Outputs, Unary};
 use core::marker::PhantomData;
 
 /// [`SelectMut`] is a node borrowed at one [Multiplicity], exposed as [Unary]. See

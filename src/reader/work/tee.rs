@@ -1,7 +1,6 @@
 use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
-use crate::graph::marker::Unary;
-use crate::graph::{Add, BoxAs, Message, Outputs};
+use crate::graph::{Add, BoxAs, Message, Outputs, Unary};
 
 /// A tee [`Reader`] buffers what a node it doesn't own pushes. See [Tees].
 pub struct Reader<MessageType> {
@@ -56,8 +55,7 @@ impl<MessageType: Message + Send + Sync> crate::reader::Reader for Reader<Messag
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::marker::Connection;
-    use crate::graph::{Edge, Out};
+    use crate::graph::{Connection, Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::DynSink;
     use crate::{Message, Trackable, Workable};

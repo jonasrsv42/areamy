@@ -12,8 +12,7 @@
 //! caller reaches this thread in a sequential `bundle.join()`.
 
 use crate::error::Error;
-use crate::graph::Add;
-use crate::graph::marker::Connection;
+use crate::graph::{Add, Connection};
 use crate::thread::SpawnOptions;
 use crate::thread::callback::{self, InitGuard, OnDone};
 use crate::thread::done::Done;

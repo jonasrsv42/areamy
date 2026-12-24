@@ -1,6 +1,6 @@
 use super::{NodeState, Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::node::biunion;
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;

@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 
 mod default;
 

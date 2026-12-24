@@ -8,9 +8,7 @@
 use crate::Accept;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::error::Error;
-use crate::graph::Schedule;
-use crate::graph::TryPush;
-use crate::graph::marker::Connection;
+use crate::graph::{Connection, Schedule, TryPush};
 use crate::poll::Context;
 use crate::poll::DynSink;
 use crate::tests::mock::WakingOutput;

@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::Get;
-use crate::graph::marker::{Connection, Multiplicity, Unary};
+use crate::graph::{Connection, Get, Multiplicity, Unary};
 use core::marker::PhantomData;
 
 /// [`SelectRef`] is a node borrowed at one [Multiplicity] to [Get] from, exposed as [Unary].

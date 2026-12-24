@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::Add;
-use crate::graph::marker::Connection;
+use crate::graph::{Add, Connection};
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::tests::support::{DEADLINE, deadline};

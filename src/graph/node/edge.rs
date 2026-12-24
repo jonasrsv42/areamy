@@ -1,5 +1,4 @@
-use crate::graph::Message;
-use crate::graph::marker::{Multiplicity, Unary};
+use crate::graph::{Message, Multiplicity, Unary};
 use core::marker::PhantomData;
 
 /// A node's data end at an identifier: the [Message] that enters or leaves the node there.

@@ -2,7 +2,7 @@
 
 use crate::edge::sync;
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::graph::{
     self, BoxAs, Closeable, Get, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush,
     TryPushable,

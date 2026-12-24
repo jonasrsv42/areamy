@@ -1,7 +1,6 @@
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{Add, Edge, Out, Outputs};
+use crate::graph::{Add, Connection, Edge, Out, Outputs};
 use crate::pull::Pullable;
 use crate::thread::Threaded;
 use crate::work::{DynSink, Workable};
@@ -84,9 +83,7 @@ mod tests {
     use crate::edge::sync::Receiver;
     use crate::edge::sync::tests::{join_within, wait_until};
     use crate::error::Error;
-    use crate::graph::Add;
-    use crate::graph::Pushable;
-    use crate::graph::marker::Connection;
+    use crate::graph::{Add, Connection, Pushable};
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
     use crate::pull::WriterBuffer;
     use crate::signal::Origin;

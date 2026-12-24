@@ -1,7 +1,7 @@
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
-use crate::graph::marker::{Connection, Multiplicity};
+use crate::graph::{Connection, Multiplicity};
 use crate::poll::{self, BiunionWakers, Context, LineWakers};
 use crate::sync::Receiver;
 use crate::thread::{ThreadId, Threaded};

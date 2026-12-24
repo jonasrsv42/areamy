@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::{Multiplicity, Unary};
-use crate::graph::{Add, Edge, Out, Select};
+use crate::graph::{Add, Edge, Multiplicity, Out, Select, Unary};
 use crate::thread::Threaded;
 use crate::work::{DynSink, Workable};
 

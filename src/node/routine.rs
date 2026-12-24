@@ -7,7 +7,7 @@
 //! or the various routine implementations such as [crate::node::line::routine::LineRoutine]
 
 use crate::error::Error;
-use crate::graph::marker::{Multiplicity, Unary};
+use crate::graph::{Multiplicity, Unary};
 use crate::poll::Context;
 
 /// [`Send`] trait is used to implement an input for a routine.  

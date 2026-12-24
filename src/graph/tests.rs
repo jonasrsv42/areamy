@@ -3,11 +3,10 @@
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::fatal;
-use crate::graph::Downstream;
-use crate::graph::marker::Connection;
 use crate::graph::{
     Add, Closeable, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
 };
+use crate::graph::{Connection, Downstream};
 use crate::message::Message;
 #[cfg(test)]
 use crate::poll::context::mock::noop_context;

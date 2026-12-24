@@ -1,4 +1,4 @@
-use crate::graph::marker::Multiplicity;
+use crate::graph::Multiplicity;
 
 pub struct Left {}
 pub struct Right {}

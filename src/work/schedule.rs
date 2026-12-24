@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::Add;
-use crate::graph::marker::{Connection, Unary};
+use crate::graph::{Add, Connection, Unary};
 use crate::work::Workable;
 
 /// [`Schedules`] is the schedule-only edge: `down.schedules(up)?` moves `up` into `down`, which

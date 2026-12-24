@@ -1,7 +1,6 @@
 use crate::edge::policy::FollowData;
 use crate::error::Error;
-use crate::graph::marker::Unary;
-use crate::graph::{Add, BoxAs, Get, Message, Outputs, Pushes};
+use crate::graph::{Add, BoxAs, Get, Message, Outputs, Pushes, Unary};
 
 impl<NodeType> Pushes for NodeType
 where

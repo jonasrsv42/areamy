@@ -1,5 +1,5 @@
 use crate::graph;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 
 mod default;
 mod pushable;

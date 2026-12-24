@@ -2,7 +2,7 @@
 
 use crate::Workable;
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::thread::{ThreadId, Threaded};
 use crate::{closed, fatal};
 use core::marker::PhantomData;

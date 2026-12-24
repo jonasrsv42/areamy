@@ -15,8 +15,7 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{self, Get};
+use crate::graph::{self, Connection, Get};
 use crate::pull::Pullable;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;

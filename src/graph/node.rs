@@ -1,3 +1,6 @@
+//! A node's ends, and what it keeps at them. Everything here names a side, such as
+//! [`Edge<Out<Left>>`](Edge).
+
 mod add;
 mod at;
 mod edge;

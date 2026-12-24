@@ -1,6 +1,6 @@
-//! What a poll line builder carries besides its edge kinds.
+//! What a poll [`Line`](super::node::Line) is built from besides its kinds.
 //!
-//! The edge kinds stay direct parameters of [`Node`](super::node::Node): impls pick by them.
+//! The kinds stay direct parameters of the node: impls pick by them.
 //! The rest ride along unchanged through every transition, so they are one parameter.
 
 use crate::node::line::poll::factory::LineRoutineFactory;
@@ -19,12 +19,12 @@ pub trait Types<'params>: 'params {
 }
 
 /// [Types] from its parts, so `thread.line(factory)` infers them.
-pub struct PollLine<InType, OutType, Signal, ThreadIdType, Factory>(
+pub struct LineConstraint<InType, OutType, Signal, ThreadIdType, Factory>(
     PhantomData<fn() -> (InType, OutType, Signal, ThreadIdType, Factory)>,
 );
 
 impl<'params, InType, OutType, Signal, ThreadIdType, Factory> Types<'params>
-    for PollLine<InType, OutType, Signal, ThreadIdType, Factory>
+    for LineConstraint<InType, OutType, Signal, ThreadIdType, Factory>
 where
     InType: 'params,
     OutType: 'params,

@@ -1,17 +1,18 @@
-//! Biunion node builder with edge kind typestates.
+//! [Biunion], the poll node that runs a [BiunionRoutine](crate::poll::BiunionRoutine), from
+//! [`Thread::biunion`](crate::poll::Thread::biunion).
 //!
-//! Created via [`poll::Thread::biunion`](crate::poll::Thread). Edge kinds
-//! are resolved via typestate transitions, in any order:
+//! Its three kinds, left and right input then output, say how each end is wired. Wiring an end
+//! changes its kind, in any order:
 //!
-//! - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
-//! - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
-//! - `.output()` → resolve output to Sync
+//! - `.at::<Left>().input()`: the left input is Sync
+//! - `up.via(node.at::<Left>())`: the left input is Async, and the biunion owns `up`
+//! - `.output()`: the output is Sync
 //!
 //! Both input nodes are reserved at mint, so nodes mint in any order and a node never added
 //! leaves its slots empty at build.
 
-use super::options::Options;
-use super::types::{PollBiunion, Types};
+use super::builder::Options;
+use super::types::{BiunionConstraint, Types};
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
 use crate::graph::{self, Add, Edge, Get, In, Out, Outputs};
@@ -25,74 +26,79 @@ use crate::poll::thread::Thread;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
-/// Biunion node builder.
+pub mod build;
+pub mod resolve;
+
+/// A poll node with two inputs and one output, wired as `LeftKind`, `RightKind` and `OutKind` say.
+/// See the [module docs](self) for how they change.
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
-pub struct Node<'params, LeftEdge, RightEdge, OutEdge, T>
+pub struct Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     pub(crate) factory: T::Factory,
     pub(crate) input: Inputs<
-        LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
-        RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
+        LeftKind::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
+        RightKind::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
     >,
-    pub(crate) output: OutEdge::Output<'params, Message<T::Out, T::Signal>>,
+    pub(crate) output: OutKind::Output<'params, Message<T::Out, T::Signal>>,
     pub(crate) options: Options,
     pub(crate) _phantom: PhantomData<fn() -> T>,
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> graph::Node
-    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+impl<'params, LeftKind, RightKind, OutKind, T> graph::Node
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
 }
 
 /// Only the states that can be owned: a thread checks the ones it takes by
 /// [GraphBuilder](crate::poll::graph::GraphBuilder).
-impl<'params, LeftEdge, RightEdge, T> Threaded for Node<'params, LeftEdge, RightEdge, Deferred, T>
+impl<'params, LeftKind, RightKind, T> Threaded
+    for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
-    LeftEdge: Wired,
-    RightEdge: Wired,
+    LeftKind: Wired,
+    RightKind: Wired,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<In<biunion::Left>>
-    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<In<biunion::Left>>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::Left, T::Signal>;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<In<biunion::Right>>
-    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<In<biunion::Right>>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::Right, T::Signal>;
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Edge<Out>
-    for Node<'params, LeftEdge, RightEdge, OutEdge, T>
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<Out>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::Out, T::Signal>;
@@ -103,7 +109,7 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a biunion node with two deferred inputs and deferred output.
+    /// Create a [Biunion] with no end wired.
     ///
     /// Resolve inputs and output via wiring methods:
     /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
@@ -112,22 +118,22 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     pub fn biunion<LeftType, RightType, OutType, SignalType, FactoryType>(
         &mut self,
         factory: FactoryType,
-    ) -> Node<
+    ) -> Biunion<
         'params,
         Deferred,
         Deferred,
         Deferred,
-        PollBiunion<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
-        PollBiunion<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Node::deferred(factory, self.reservations())
+        Biunion::deferred(factory, self.reservations())
     }
 }
 
-impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> {
+impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, T> {
     pub(crate) fn deferred(
         factory: T::Factory,
         reservations: &mut Reservations<T::ThreadId>,
@@ -159,19 +165,19 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
 // .output() — Sync
 // ============================================================
 
-impl<'params, LeftEdge, RightEdge, T> Node<'params, LeftEdge, RightEdge, Deferred, T>
+impl<'params, LeftKind, RightKind, T> Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
     T: Types<'params>,
 {
     /// Resolve the output to [`Sync`], which pushes into every edge `pushes` adds, so its data
     /// must be `Clone`. Data that isn't leaves by one edge: `node.via(consumer)`.
-    pub fn output(self) -> Node<'params, LeftEdge, RightEdge, Sync, T>
+    pub fn output(self) -> Biunion<'params, LeftKind, RightKind, Sync, T>
     where
         T::Out: Clone + Send + core::marker::Sync,
     {
-        Node {
+        Biunion {
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),
@@ -185,12 +191,12 @@ where
 // Get<_, Left/Right> — Sync inputs with multiplicity
 // ============================================================
 
-impl<'params, ConnectionType, RightEdge, OutEdge, T> Get<ConnectionType, biunion::Left>
-    for Node<'params, Sync, RightEdge, OutEdge, T>
+impl<'params, ConnectionType, RightKind, OutKind, T> Get<ConnectionType, biunion::Left>
+    for Biunion<'params, Sync, RightKind, OutKind, T>
 where
     ConnectionType: ?Sized,
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
@@ -199,12 +205,12 @@ where
     }
 }
 
-impl<'params, ConnectionType, LeftEdge, OutEdge, T> Get<ConnectionType, biunion::Right>
-    for Node<'params, LeftEdge, Sync, OutEdge, T>
+impl<'params, ConnectionType, LeftKind, OutKind, T> Get<ConnectionType, biunion::Right>
+    for Biunion<'params, LeftKind, Sync, OutKind, T>
 where
     ConnectionType: ?Sized,
-    LeftEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
@@ -217,11 +223,11 @@ where
 // Add<DynSink> — Sync output
 // ============================================================
 
-impl<'params, LeftEdge, RightEdge, T> Add<<Self as Outputs>::Sink>
-    for Node<'params, LeftEdge, RightEdge, Sync, T>
+impl<'params, LeftKind, RightKind, T> Add<<Self as Outputs>::Sink>
+    for Biunion<'params, LeftKind, RightKind, Sync, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -231,10 +237,10 @@ where
     }
 }
 
-impl<'params, LeftEdge, RightEdge, T> Outputs for Node<'params, LeftEdge, RightEdge, Sync, T>
+impl<'params, LeftKind, RightKind, T> Outputs for Biunion<'params, LeftKind, RightKind, Sync, T>
 where
-    LeftEdge: InputKind,
-    RightEdge: InputKind,
+    LeftKind: InputKind,
+    RightKind: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {

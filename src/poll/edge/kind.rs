@@ -1,8 +1,7 @@
-//! Kind markers for poll builders: how each end of a node is wired.
+//! Kind markers for poll nodes: how each end of a node is wired.
 //!
-//! Used as type parameters on a builder's `Node`, such as the line's
-//! [`Node`](crate::node::line::poll::builder::node::Node), to select storage and control which
-//! wiring methods are available.
+//! Used as type parameters on a poll node, such as [`Line`](crate::poll::Line), to select storage
+//! and control which wiring methods are available.
 
 use super::null::Null;
 use crate::edge::fanout::Fanout;
@@ -13,20 +12,20 @@ use crate::poll::input;
 use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
-/// How a poll builder's input is wired: [`Deferred`] until it is, then a wired kind such as
-/// [`Sync`] or [`Async`]. It names the storage the builder keeps for the input, the input's
+/// How a poll node's input is wired: [`Deferred`] until it is, then a wired kind such as
+/// [`Sync`] or [`Async`]. It names the storage the node keeps for the input, the input's
 /// reserved node included.
 pub trait InputKind: 'static {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId>;
 }
 
-/// How a poll builder's output is wired: [`Deferred`] until it is, then a kind such as [`Sync`]
-/// or [`Direct`]. It names the storage the builder keeps for the output, and what the node
+/// How a poll node's output is wired: [`Deferred`] until it is, then a kind such as [`Sync`]
+/// or [`Direct`]. It names the storage the node keeps for the output, and what the node
 /// drains into.
 pub trait OutputKind: 'static {
     type Output<'params, MessageType: graph::Message>: Into<Self::Built<'params, MessageType>>;
     /// What the output becomes when its node is built. It can hold a message, so it is made on the
-    /// poll thread, and the builder is [Send] even for data that isn't.
+    /// poll thread, and the node is [Send] even for data that isn't.
     type Built<'params, MessageType: graph::Message>;
 }
 
@@ -41,7 +40,7 @@ pub struct Async;
 /// owner takes it, or, run by its thread, the node drops what it outputs.
 pub struct Deferred;
 
-/// An output into one caller-provided [`Sink`], stored in the builder.
+/// An output into one caller-provided [`Sink`], stored in the node.
 pub struct Direct;
 
 impl InputKind for Sync {

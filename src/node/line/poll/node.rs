@@ -1,26 +1,21 @@
-//! Unified async node builder parameterized by edge kind markers.
+//! [Line], the poll node that runs a [LineRoutine](crate::poll::LineRoutine), from
+//! [`Thread::line`](crate::poll::Thread::line).
 //!
-//! Created via [`Thread::line`](crate::poll::Thread). Edge kinds
-//! are resolved via typestate transitions:
+//! Its two kinds, input then output, say how each end is wired. Wiring an end changes its kind:
 //!
-//! - `.input()` — resolves input to Sync
-//! - `.output()` — resolves output to Sync
-//! - `.sink(sink)` — resolves output to Direct
-//! - `up.via(node)` — resolves input to Async (adds parent `up`)
-//! - `thread.add(node)` — requires resolved input, any output
-//! - consumed by `node.via(down)` — requires resolved input, Deferred output
+//! - `.input()`: the input is Sync
+//! - `up.via(line)`: the input is Async, and the line owns `up`
+//! - `.output()`: the output is Sync
+//! - `.sink(sink)`: the output is Direct
 //!
-//! Builder type states:
-//! - `Node<Deferred, Deferred>` — fully unresolved, returned by `thread.line()`
-//! - `Node<Deferred, Sync>`, `Node<Deferred, Direct>` — output resolved first, input pending
-//! - `Node<Sync, Deferred>` — sync in, consumed as parent or sink
-//! - `Node<Async, Deferred>` — async in, consumed as parent or sink
-//! - `Node<Sync, Sync>` — sync in, sync out (terminal)
-//! - `Node<Async, Sync>` — async in, sync out (owns parents)
-//! - `Node<Sync, Direct>` — sync in, caller's sink out (terminal)
-//! - `Node<Async, Direct>` — async in, caller's sink out (owns parents)
+//! So a line's state is its type, such as:
 //!
-//! `Deferred` output is wired at build time when consumed by `node.via(down)`.
+//! - `Line<Deferred, Deferred>`: nothing wired, as `thread.line()` returns it
+//! - `Line<Sync, Deferred>`: fed across threads; a node can own it, by `line.via(down)`
+//! - `Line<Async, Sync>`: owns its parents, and pushes into every edge `pushes` adds
+//!
+//! `thread.add(line)` takes a wired input and any output; `line.via(down)` takes a wired input
+//! and a Deferred output, which it wires when the graph is built.
 //!
 //! The input's node is reserved at mint, so nodes mint in any order and a node never added
 //! leaves its slot empty at build.
@@ -29,8 +24,8 @@
 //! (crosses threads during spawn). The routine is created on the async
 //! thread and does NOT need to be [Send].
 
-use super::options::Options;
-use super::types::{PollLine, Types};
+use super::builder::Options;
+use super::types::{LineConstraint, Types};
 use crate::edge::fanout::Fanout;
 use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
@@ -48,17 +43,18 @@ use crate::poll::{Budget, DynSink, Phase, Sink};
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
-/// Unified async node builder.
+/// A poll node with one input and one output, wired as `InKind` and `OutKind` say. See the
+/// [module docs](self) for its states.
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
-pub struct Node<'params, InEdgeType, OutEdgeType, T>
+pub struct Line<'params, InKind, OutKind, T>
 where
-    InEdgeType: InputKind,
-    OutEdgeType: OutputKind,
+    InKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     factory: T::Factory,
-    input: InEdgeType::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
-    output: OutEdgeType::Output<'params, Message<T::Out, T::Signal>>,
+    input: InKind::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
+    output: OutKind::Output<'params, Message<T::Out, T::Signal>>,
     options: Options,
     _phantom: PhantomData<fn() -> T>,
 }
@@ -67,36 +63,36 @@ where
 // graph::Node — all variants
 // ============================================================
 
-impl<'params, InEdgeType, OutEdgeType, T> graph::Node for Node<'params, InEdgeType, OutEdgeType, T>
+impl<'params, InKind, OutKind, T> graph::Node for Line<'params, InKind, OutKind, T>
 where
-    InEdgeType: InputKind,
-    OutEdgeType: OutputKind,
+    InKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
 }
 
 /// Only the states that can be owned: a thread checks the ones it takes by [GraphBuilder].
-impl<'params, InEdgeType, T> Threaded for Node<'params, InEdgeType, Deferred, T>
+impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
 where
-    InEdgeType: Wired,
+    InKind: Wired,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;
 }
 
-impl<'params, InEdgeType, OutEdgeType, T> Edge<In> for Node<'params, InEdgeType, OutEdgeType, T>
+impl<'params, InKind, OutKind, T> Edge<In> for Line<'params, InKind, OutKind, T>
 where
-    InEdgeType: InputKind,
-    OutEdgeType: OutputKind,
+    InKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::In, T::Signal>;
 }
 
-impl<'params, InEdgeType, OutEdgeType, T> Edge<Out> for Node<'params, InEdgeType, OutEdgeType, T>
+impl<'params, InKind, OutKind, T> Edge<Out> for Line<'params, InKind, OutKind, T>
 where
-    InEdgeType: InputKind,
-    OutEdgeType: OutputKind,
+    InKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::Out, T::Signal>;
@@ -107,7 +103,7 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a node with deferred edge kinds.
+    /// Create a [Line] with neither end wired.
     ///
     /// Resolve input and output via wiring methods:
     /// - `.input()` → resolve input to Sync
@@ -117,22 +113,22 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     pub fn line<InType, OutType, SignalType, FactoryType>(
         &mut self,
         factory: FactoryType,
-    ) -> Node<
+    ) -> Line<
         'params,
         Deferred,
         Deferred,
-        PollLine<InType, OutType, SignalType, ThreadIdType, FactoryType>,
+        LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
-        PollLine<InType, OutType, SignalType, ThreadIdType, FactoryType>:
+        LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Node::deferred(factory, self.reservations())
+        Line::deferred(factory, self.reservations())
     }
 }
 
-/// Node<Deferred, Deferred> — unresolved, input slot reserved.
-impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
+/// Line<Deferred, Deferred> — unresolved, input slot reserved.
+impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     pub(crate) fn deferred(
         factory: T::Factory,
         reservations: &mut Reservations<T::ThreadId>,
@@ -161,14 +157,14 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
 // .input(), then .output() or .sink(), in either order
 // ============================================================
 
-impl<'params, OutEdgeType: OutputKind, T: Types<'params>> Node<'params, Deferred, OutEdgeType, T> {
+impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, OutKind, T> {
     /// Resolve input to [`Sync`]: a sync→poll bridge receiver woken by the reserved node.
-    pub fn input(self) -> Node<'params, Sync, OutEdgeType, T>
+    pub fn input(self) -> Line<'params, Sync, OutKind, T>
     where
         T::In: Send + core::marker::Sync,
     {
         let waker = self.input.waker().clone();
-        Node {
+        Line {
             factory: self.factory,
             input: input::sync::Input {
                 edge: input::sync::Receiver::new(waker, self.options.bound),
@@ -181,7 +177,7 @@ impl<'params, OutEdgeType: OutputKind, T: Types<'params>> Node<'params, Deferred
     }
 }
 
-impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType, Deferred, T> {
+impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferred, T> {
     /// Resolve output to [`Sync`], which pushes into every edge `pushes` adds, so its data must be
     /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
     ///
@@ -208,11 +204,11 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
     /// let downstream = Receiver::<Message<NotClone>>::new();
     /// node.pushes(&downstream).unwrap();
     /// ```
-    pub fn output(self) -> Node<'params, InEdgeType, Sync, T>
+    pub fn output(self) -> Line<'params, InKind, Sync, T>
     where
         T::Out: Clone + Send + core::marker::Sync,
     {
-        Node {
+        Line {
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),
@@ -227,8 +223,8 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
     pub fn sink(
         self,
         sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
-    ) -> Node<'params, InEdgeType, Direct, T> {
-        Node {
+    ) -> Line<'params, InKind, Direct, T> {
+        Line {
             factory: self.factory,
             input: self.input,
             output: Box::new(sink),
@@ -243,17 +239,17 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
 // ============================================================
 
 /// `up.via(line)`: first parent, input Deferred → Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
-    for Node<'params, Deferred, OutEdgeType, T>
+impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
+    for Line<'params, Deferred, OutKind, T>
 where
-    OutEdgeType: OutputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
-    type Out = Node<'params, Async, OutEdgeType, T>;
+    type Out = Line<'params, Async, OutKind, T>;
 
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
-        Ok(Node {
+        Ok(Line {
             factory: self.factory,
             input: input::r#async::Input {
                 parents: vec![Box::new(upstream)],
@@ -268,10 +264,10 @@ where
 }
 
 /// `up.via(line)`: further parent (fan-in), input stays Async.
-impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
-    for Node<'params, Async, OutEdgeType, T>
+impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
+    for Line<'params, Async, OutKind, T>
 where
-    OutEdgeType: OutputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
@@ -287,11 +283,10 @@ where
 // Get — Sync input only
 // ============================================================
 
-impl<'params, ConnectionType, OutEdgeType, T> Get<ConnectionType>
-    for Node<'params, Sync, OutEdgeType, T>
+impl<'params, ConnectionType, OutKind, T> Get<ConnectionType> for Line<'params, Sync, OutKind, T>
 where
     ConnectionType: ?Sized,
-    OutEdgeType: OutputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
@@ -304,9 +299,9 @@ where
 // Add<DynSink> — Sync output only
 // ============================================================
 
-impl<'params, InEdgeType, T> Add<<Self as Outputs>::Sink> for Node<'params, InEdgeType, Sync, T>
+impl<'params, InKind, T> Add<<Self as Outputs>::Sink> for Line<'params, InKind, Sync, T>
 where
-    InEdgeType: InputKind,
+    InKind: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -316,9 +311,9 @@ where
     }
 }
 
-impl<'params, InEdgeType, T> Outputs for Node<'params, InEdgeType, Sync, T>
+impl<'params, InKind, T> Outputs for Line<'params, InKind, Sync, T>
 where
-    InEdgeType: InputKind,
+    InKind: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -374,19 +369,19 @@ fn assemble<'params, T, TargetType, OutputType>(
 
 /// Any wired input, such as [Sync] or [Async], and any output. `Self: Send` repeats
 /// [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
-impl<'params, InEdgeType, OutEdgeType, T> GraphBuilder<'params, T::ThreadId>
-    for Node<'params, InEdgeType, OutEdgeType, T>
+impl<'params, InKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
+    for Line<'params, InKind, OutKind, T>
 where
-    InEdgeType: Wired,
-    OutEdgeType: OutputKind,
+    InKind: Wired,
+    OutKind: OutputKind,
     T: Types<'params>,
-    OutEdgeType::Built<'params, Message<T::Out, T::Signal>>:
+    OutKind::Built<'params, Message<T::Out, T::Signal>>:
         Rotate<Message = Message<T::Out, T::Signal>>,
     Self: Send,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = InEdgeType::ready(self.input, graph)?;
-        let output: OutEdgeType::Built<'params, _> = self.output.into();
+        let input = InKind::ready(self.input, graph)?;
+        let output: OutKind::Built<'params, _> = self.output.into();
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
     }
@@ -397,9 +392,9 @@ where
 // ============================================================
 
 /// Any wired input; the output is the edge its owner made.
-impl<'params, InEdgeType, T> Upstream<'params> for Node<'params, InEdgeType, Deferred, T>
+impl<'params, InKind, T> Upstream<'params> for Line<'params, InKind, Deferred, T>
 where
-    InEdgeType: Wired,
+    InKind: Wired,
     T: Types<'params>,
     Self: Send,
 {
@@ -408,7 +403,7 @@ where
         edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let input = InEdgeType::ready(self.input, graph)?;
+        let input = InKind::ready(self.input, graph)?;
         let output = Single::from(edge);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())

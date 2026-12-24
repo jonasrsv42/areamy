@@ -1,9 +1,9 @@
 //! Resolving one side of a biunion's input, named with [`At::at`](crate::At::at).
 
-use super::node::Node;
-use super::types::Types;
+use super::Biunion;
 use crate::error::Error;
 use crate::graph::{Downstream, Edge, In, Select};
+use crate::node::biunion::poll::types::Types;
 use crate::node::biunion::{self, Inputs};
 use crate::poll::edge::{Async, Deferred, InputKind, OutputKind, Sync};
 use crate::poll::input;
@@ -11,19 +11,19 @@ use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
 /// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
-impl<'params, RightEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
-    for Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
+impl<'params, RightKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
+    for Select<Biunion<'params, Deferred, RightKind, OutKind, T>, biunion::Left>
 where
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
-    type Out = Node<'params, Async, RightEdge, OutEdge, T>;
+    type Out = Biunion<'params, Async, RightKind, OutKind, T>;
 
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let node = self.into_node();
-        Ok(Node {
+        Ok(Biunion {
             factory: node.factory,
             options: node.options,
             input: Inputs {
@@ -41,19 +41,19 @@ where
 }
 
 /// `up.via(node.at::<Right>())`: right Deferred → Async, keeping its reserved node.
-impl<'params, LeftEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
-    for Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
+impl<'params, LeftKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
+    for Select<Biunion<'params, LeftKind, Deferred, OutKind, T>, biunion::Right>
 where
-    LeftEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
-    type Out = Node<'params, LeftEdge, Async, OutEdge, T>;
+    type Out = Biunion<'params, LeftKind, Async, OutKind, T>;
 
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let node = self.into_node();
-        Ok(Node {
+        Ok(Biunion {
             factory: node.factory,
             options: node.options,
             input: Inputs {
@@ -70,22 +70,22 @@ where
     }
 }
 
-impl<'params, RightEdge, OutEdge, T>
-    Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
+impl<'params, RightKind, OutKind, T>
+    Select<Biunion<'params, Deferred, RightKind, OutKind, T>, biunion::Left>
 where
-    RightEdge: InputKind,
-    OutEdge: OutputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     /// Resolve the left input to [`Sync`]: a sync→poll bridge woken by its reserved node.
-    pub fn input(self) -> Node<'params, Sync, RightEdge, OutEdge, T>
+    pub fn input(self) -> Biunion<'params, Sync, RightKind, OutKind, T>
     where
         T::Left: Send + core::marker::Sync,
     {
         let node = self.into_node();
         let reserved = node.input.left;
         let waker = reserved.waker().clone();
-        Node {
+        Biunion {
             factory: node.factory,
             options: node.options,
             input: Inputs {
@@ -101,22 +101,22 @@ where
     }
 }
 
-impl<'params, LeftEdge, OutEdge, T>
-    Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
+impl<'params, LeftKind, OutKind, T>
+    Select<Biunion<'params, LeftKind, Deferred, OutKind, T>, biunion::Right>
 where
-    LeftEdge: InputKind,
-    OutEdge: OutputKind,
+    LeftKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     /// Resolve the right input to [`Sync`]: a sync→poll bridge woken by its reserved node.
-    pub fn input(self) -> Node<'params, LeftEdge, Sync, OutEdge, T>
+    pub fn input(self) -> Biunion<'params, LeftKind, Sync, OutKind, T>
     where
         T::Right: Send + core::marker::Sync,
     {
         let node = self.into_node();
         let reserved = node.input.right;
         let waker = reserved.waker().clone();
-        Node {
+        Biunion {
             factory: node.factory,
             options: node.options,
             input: Inputs {

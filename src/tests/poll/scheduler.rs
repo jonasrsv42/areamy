@@ -3,7 +3,7 @@
 
 use crate::edge::sync::tests::wait_until;
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder, NodeId, Reserved};
 use crate::poll::{Context, Pollable};

@@ -2,8 +2,7 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{Add, Closeable, Edge, Get, Out, Outputs, TryPush, TryPushable};
+use crate::graph::{Add, Closeable, Connection, Edge, Get, Out, Outputs, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::bifurcation::routine::tests::MockBifurcation;
 use crate::node::bifurcation::work::node::Node as BifurcationNode;

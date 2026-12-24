@@ -3,8 +3,7 @@
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
-use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Schedule, TryPushable};
+use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPushable};
 use crate::wake;
 
 /// A fan-out of one: the edge takes the move, so the data type need not be `Clone`.

@@ -1,8 +1,7 @@
 //! Fan-in and fan-out: merges, multiple sinks, and direct sinks.
 
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{Schedule, TryPush};
+use crate::graph::{Connection, Schedule, TryPush};
 use crate::poll;
 use crate::signal::Trackable;
 use crate::sync::Receiver;

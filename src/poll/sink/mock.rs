@@ -2,8 +2,7 @@
 
 use crate::Trackable;
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::wake;
 use alloc::sync::Arc;

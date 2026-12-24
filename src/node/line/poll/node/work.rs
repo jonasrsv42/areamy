@@ -1,6 +1,6 @@
 use super::{Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::node::poll::Drive;
 use crate::poll::Context;
 use crate::poll::Pollable;

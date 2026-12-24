@@ -1,5 +1,4 @@
-use crate::graph::marker::{Connection, Unary};
-use crate::graph::{self, Get};
+use crate::graph::{self, Connection, Get, Unary};
 use crate::work::DynSink;
 
 /// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer](super::Writer) can

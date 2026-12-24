@@ -3,8 +3,7 @@ use crate::edge::deadlock::deadlock;
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
-use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Connection, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
 
 /// Edge `index` refused `refused`; `rest` is the source for the edges after it, `None` when

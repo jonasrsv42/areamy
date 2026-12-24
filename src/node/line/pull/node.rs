@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::pull::Pullable;

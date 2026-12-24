@@ -32,7 +32,7 @@ pub(crate) fn work_each<'params, ThreadIdType: ThreadId>(
 mod tests {
     use super::*;
     use crate::closed;
-    use crate::graph::marker::Connection;
+    use crate::graph::Connection;
     use crate::thread::Threaded;
     use alloc::sync::Arc;
     use core::mem;

@@ -2,8 +2,9 @@
 
 use super::shared::{Inner, Shared, close_infallible};
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{self, BoxAs, Closeable, Get, Outlet, Pushable, Schedule, TryPush, TryPushable};
+use crate::graph::{
+    self, BoxAs, Closeable, Connection, Get, Outlet, Pushable, Schedule, TryPush, TryPushable,
+};
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::sync::Arc;

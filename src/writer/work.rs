@@ -1,7 +1,8 @@
 use crate::edge::deadlock::deadlock;
 use crate::error::Error;
-use crate::graph::marker::{Connection, Unary};
-use crate::graph::{self, Closeable, Get, Outlet, Pushable, TryPush, TryPushable};
+use crate::graph::{
+    self, Closeable, Connection, Get, Outlet, Pushable, TryPush, TryPushable, Unary,
+};
 use crate::message::Message;
 use crate::work::DynSink;
 

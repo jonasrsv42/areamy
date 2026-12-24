@@ -1,4 +1,4 @@
-use crate::graph::marker::{Connection, Multiplicity};
+use crate::graph::{Connection, Multiplicity};
 
 mod select;
 mod select_mut;

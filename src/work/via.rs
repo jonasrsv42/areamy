@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::Multiplicity;
-use crate::graph::{Add, Downstream, Edge, Get, In, Select};
+use crate::graph::{Add, Downstream, Edge, Get, In, Multiplicity, Select};
 use crate::node::bifurcation::work::node::{Bifurcation, Types as BifurcationTypes};
 use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
 use crate::node::biunion::{Left, Right};

@@ -3,8 +3,7 @@
 use super::sender::Sender;
 use super::shared::{Freed, Inner, Shared, State, close, close_infallible, wake_all};
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{self, BoxAs, Get, Inlet};
+use crate::graph::{self, BoxAs, Connection, Get, Inlet};
 use crate::{closed, fatal};
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;

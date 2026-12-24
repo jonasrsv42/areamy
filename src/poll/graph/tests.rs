@@ -1,5 +1,5 @@
 use super::*;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::poll::Context;
 use crate::tests::support::live_bytes;
 use crate::thread::Threaded;

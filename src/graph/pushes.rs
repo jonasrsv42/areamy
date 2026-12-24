@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::marker::Unary;
-use crate::graph::{Get, Message, Outputs};
+use crate::graph::{Get, Message, Outputs, Unary};
 
 /// [`Pushes`] is the data-only edge: `up.pushes(&down)?`. `up` keeps running where it is and
 /// pushes into `down`'s input.

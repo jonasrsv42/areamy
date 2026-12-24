@@ -1,6 +1,5 @@
 use crate::error::Error;
-use crate::graph::Get;
-use crate::graph::marker::{Connection, Multiplicity};
+use crate::graph::{Connection, Get, Multiplicity};
 
 impl<ConnectionType: Connection + ?Sized, MultiplicityType: Multiplicity, GetType>
     Get<ConnectionType, MultiplicityType> for Box<GetType>

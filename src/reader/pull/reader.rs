@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::graph;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::pull::Pullable;
 use crate::reader;
 use crate::thread::{DefaultThread, Threaded};

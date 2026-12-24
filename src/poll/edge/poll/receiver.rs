@@ -3,8 +3,7 @@
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
-use crate::graph::marker::Connection;
-use crate::graph::{Inlet, Receivable};
+use crate::graph::{Connection, Inlet, Receivable};
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 

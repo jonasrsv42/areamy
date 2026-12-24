@@ -5,7 +5,7 @@
 //!
 //! - A **node** has ends, where messages enter and leave it, and keeps something at each. What
 //!   describes a node names a side: [Edge] states the message at an end, such as
-//!   `Edge<Out<Left>>`, and [Add] stores a connection at one. The side is [marker::Unary], the
+//!   `Edge<Out<Left>>`, and [Add] stores a connection at one. The side is [Unary], the
 //!   default, where a node has one end in that direction.
 //! - A **connection** is what runs between nodes at run time. It has no side: an [Outlet] carries
 //!   one type of message, and traits such as [Pushable] and [Closeable] say what it can do.
@@ -14,7 +14,7 @@
 //! into a connection it gets from downstream. [At] names one end of a node that has several, so a
 //! verb sees a node with one.
 //!
-//! [marker::Connection] marks anything a node can hold, so an owned upstream node is one too.
+//! [Connection] marks anything a node can hold, so an owned upstream node is one too.
 //!
 //! [tests] builds a node out of this vocabulary; `src/graph/misuse.rs` holds wiring that must not
 //! compile.
@@ -51,7 +51,7 @@
 //!
 //! Areamy [std::marker::Sync] graphs make liberal use of [Dynamic Dispatch](https://doc.rust-lang.org/1.8.0/book/trait-objects.html#dynamic-dispatch) to
 //!
-//! 1. Allow [marker::Connection]s of different types to a single node. Many nodes will store a
+//! 1. Allow [Connection]s of different types to a single node. Many nodes will store a
 //!    list of outbound dyn [Pushable] and inbound dyn [crate::work::Workable] that could be different types
 //!    of [crate::work::Workable] and [Pushable]. Dynamic dispatch simplifies this.
 //! 2. **Improve error messages**. statically dispatched connections will require templating and
@@ -73,15 +73,12 @@ pub mod tests;
 mod via;
 
 pub use connection::{
-    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush, TryPushable,
+    BoxAs, Closeable, Connection, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush,
+    TryPushable,
 };
 pub use message::Message;
-pub use node::{Add, At, Edge, Get, In, Out, Outputs, Select, SelectMut, SelectRef};
+pub use node::{
+    Add, At, Edge, Get, In, Multiplicity, Out, Outputs, Select, SelectMut, SelectRef, Unary,
+};
 pub use pushes::Pushes;
 pub use via::{Downstream, Via};
-
-/// Type markers.
-pub mod marker {
-    pub use super::connection::Connection;
-    pub use super::node::{Multiplicity, Unary};
-}

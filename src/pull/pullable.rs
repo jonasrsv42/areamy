@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::graph;
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::message::Message;
 use crate::node::line::pull::Line;
 use crate::node::line::routine::LineRoutine;

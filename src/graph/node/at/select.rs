@@ -1,5 +1,4 @@
-use crate::graph::marker::{Connection, Multiplicity};
-use crate::graph::{Edge, In, Out};
+use crate::graph::{Connection, Edge, In, Multiplicity, Out};
 use core::marker::PhantomData;
 
 /// [`Select`] is a node moved at one side. See [crate::At::at].

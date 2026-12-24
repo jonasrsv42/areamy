@@ -1,5 +1,4 @@
-use crate::graph::marker::{Multiplicity, Unary};
-use crate::graph::{Add, Edge, Out, Outlet};
+use crate::graph::{Add, Edge, Multiplicity, Out, Outlet, Unary};
 
 /// [`Outputs`] names the sink a node's push output takes, so a connection asks the downstream for
 /// exactly that. [Outputs::Sink] is a dyn [crate::graph::Outlet] composite, such as

@@ -4,7 +4,7 @@ use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
 use crate::graph;
-use crate::graph::marker::Multiplicity;
+use crate::graph::Multiplicity;
 use crate::message::Message;
 use crate::node::routine::Next;
 use crate::poll::Context;

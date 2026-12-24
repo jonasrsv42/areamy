@@ -3,8 +3,7 @@
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
-use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPush, TryPushable};
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::rc::Rc;

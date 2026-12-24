@@ -1,4 +1,4 @@
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 use crate::wake;
 
 mod default;

@@ -1,4 +1,4 @@
-use crate::graph::marker::Connection;
+use crate::graph::Connection;
 
 /// [`BoxAs`] lifts a concrete type into dynamic dispatch: it boxes `Self` as the `dyn` connection
 /// `ConnectionType` (unsizing to a generic target, which stable Rust can't name). Each `dyn` kind

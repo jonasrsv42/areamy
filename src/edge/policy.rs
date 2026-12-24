@@ -1,8 +1,7 @@
 //! Signal policies: edges that decide which signals pass. [FollowData] is the one a `pushes`
 //! side path pushes through.
 use crate::error::Error;
-use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Connection, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::signal::Origin;
 use crate::wake;

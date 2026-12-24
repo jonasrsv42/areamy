@@ -82,8 +82,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::marker::Connection;
-    use crate::graph::{Add, Pushable};
+    use crate::graph::{Add, Connection, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;

@@ -8,10 +8,6 @@ use crate::message::Message;
 use crate::signal::Origin;
 use crate::wake;
 
-mod follows;
-
-pub use follows::FollowsData;
-
 /// Wraps a sink so a signal passes only right behind data: a signal with no data before it, or
 /// right after another signal, is dropped. A `pushes` side path may be a back-edge into its own
 /// upstream, and this keeps a signal from circling the loop forever.

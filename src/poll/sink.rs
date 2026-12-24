@@ -1,7 +1,4 @@
-use crate::edge::policy::{FollowData, FollowsData};
 use crate::graph::{self, BoxAs, Schedule};
-use crate::message::Message;
-use crate::signal::Origin;
 
 /// A poll [`Sink`]: a [graph::Sink] that also [Schedule]s. After a refused `try_push`, it wakes
 /// the scheduled waker once it may take more, or on close, so a poll node waits for that instead
@@ -11,16 +8,6 @@ impl<T: graph::Sink + Schedule> Sink for T {}
 
 /// The `dyn` [`Sink`] a poll node's [`Sync`](crate::poll::Sync) output is boxed as.
 pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
-
-impl<'params, DataType, SignalType> FollowsData for DynSink<'params, Message<DataType, SignalType>>
-where
-    DataType: 'params,
-    SignalType: Origin + 'params,
-{
-    fn follow_data(this: Box<Self>) -> Box<Self> {
-        Box::new(FollowData::new(this))
-    }
-}
 
 impl<'params, T> BoxAs<DynSink<'params, T::Message>> for T
 where
@@ -38,13 +25,14 @@ pub(crate) mod mock;
 mod tests {
     use super::mock::ScheduleOnly;
     use super::*;
+    use crate::edge::policy::FollowData;
     use crate::graph::{Closeable, TryPush, TryPushable};
     use crate::message::Message;
     use crate::wake::mock::noop_waker;
     use core::sync::atomic::Ordering;
 
     fn following(sink: &ScheduleOnly) -> Box<DynSink<'static, Message<usize>>> {
-        FollowsData::follow_data(Box::new(sink.clone()))
+        FollowData::new(sink.clone()).box_as()
     }
 
     #[test]

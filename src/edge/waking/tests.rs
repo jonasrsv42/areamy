@@ -1,20 +1,16 @@
 use super::*;
-use crate::Trackable;
 use crate::edge::sync::tests::{join_within, wait_until};
 use crate::error::ErrorKind;
 use crate::message::Message;
-use crate::poll::Sink as PollSink;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::Parker;
 use crate::wake::mock::counting_waker;
-use crate::work::DynSink;
+use crate::{Trackable, poll, work};
 use alloc::sync::Arc;
 use alloc::task::Wake;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::thread;
-
-type Signal = Trackable<&'static str>;
 
 /// A pop on an empty edge takes nothing and reports whether it is closed.
 fn closed_and_empty(rx: &Receiver<Message<usize>>) -> bool {
@@ -33,9 +29,8 @@ fn _assert_receiver_send() {
 
 /// Both sink kinds: work parents and poll parents can push into it.
 fn _assert_sender_is_both_sinks(rx: &Receiver<Message<usize>>) {
-    let _: Box<DynSink<'static, Message<usize>>> = Box::new(rx.sender());
-    let _: Box<dyn PollSink<Message = Message<usize, Signal>> + Send + Sync> =
-        Box::new(rx.sender());
+    let _: Box<work::DynSink<'static, Message<usize>>> = Box::new(rx.sender());
+    let _: Box<poll::DynSink<'static, Message<usize>>> = Box::new(rx.sender());
 }
 
 fn counted(bound: Option<NonZeroUsize>) -> (Receiver<Message<usize>>, Arc<AtomicUsize>) {
@@ -252,9 +247,8 @@ fn try_recv_drains_then_reports_closed() {
 #[test]
 fn get_mints_a_work_sink_and_a_poll_sink() {
     let (mut rx, _counter) = counted(None);
-    let mut work: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
-    let mut poll: Box<dyn PollSink<Message = Message<usize, Signal>> + Send + Sync> =
-        Get::get(&rx).unwrap();
+    let mut work: Box<work::DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
+    let mut poll: Box<poll::DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     work.push(Message::Data(1)).unwrap();
     assert_eq!(poll.try_push(Message::Data(2)).unwrap(), TryPush::Pushed);
     assert_eq!(rx.try_recv().unwrap(), Some(Message::Data(1)));

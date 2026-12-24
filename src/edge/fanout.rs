@@ -620,7 +620,6 @@ mod tests {
     /// Boxed poll sinks rotate and retry like work sinks.
     #[test]
     fn retry_on_boxed_poll_sinks() {
-        type PollSink = Box<dyn poll::Sink<Message = Message<usize, Signal>> + Send + Sync>;
         let receivers = [
             Receiver::<Message<usize>>::new(),
             Receiver::bounded(NonZeroUsize::MIN),
@@ -628,7 +627,7 @@ mod tests {
         // Kept alive: dropping the last sender would close the edge.
         let filler = receivers[1].sender();
         filler.push_back(Message::Data(0)).unwrap();
-        let mut fanout: Fanout<PollSink> = Fanout::new();
+        let mut fanout: Fanout<Box<poll::DynSink<'static, Message<usize>>>> = Fanout::new();
         for receiver in &receivers {
             fanout.add(Box::new(receiver.sender()));
         }

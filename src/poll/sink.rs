@@ -36,16 +36,14 @@ pub(crate) mod mock;
 
 #[cfg(test)]
 mod tests {
-    use super::mock::{ScheduleOnly, Signal};
+    use super::mock::ScheduleOnly;
     use super::*;
     use crate::graph::{Closeable, TryPush, TryPushable};
     use crate::message::Message;
     use crate::wake::mock::noop_waker;
     use core::sync::atomic::Ordering;
 
-    type PollSink = dyn Sink<Message = Message<usize, Signal>> + Send + core::marker::Sync;
-
-    fn following(sink: &ScheduleOnly) -> Box<PollSink> {
+    fn following(sink: &ScheduleOnly) -> Box<DynSink<'static, Message<usize>>> {
         FollowsData::follow_data(Box::new(sink.clone()))
     }
 

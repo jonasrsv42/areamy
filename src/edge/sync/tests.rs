@@ -4,7 +4,7 @@ use crate::Trackable;
 use crate::error::{Error, ErrorKind};
 use crate::graph::{Closeable, Get, Pushable, Schedule, TryPush, TryPushable};
 use crate::message::Message;
-use crate::poll::Sink as PollSink;
+use crate::poll;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::mock::{counting_waker, noop_local_waker};
 use crate::wake::{self, Parker};
@@ -1317,6 +1317,5 @@ fn racing_pops_never_lose_a_parked_wake() {
 
 /// A `sync::Sender` is a poll sink: a poll node can push into it without blocking.
 fn _assert_sender_is_a_poll_sink(rx: &Receiver<Message<usize>>) {
-    let _: Box<dyn PollSink<Message = Message<usize, TestSignal>> + Send + Sync> =
-        Box::new(rx.sender());
+    let _: Box<poll::DynSink<'static, Message<usize>>> = Box::new(rx.sender());
 }

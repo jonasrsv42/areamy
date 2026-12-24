@@ -373,8 +373,8 @@ fn assemble<'params, T, TargetType, OutputType>(
 // GraphBuilder — calls factory.create() on the poll thread
 // ============================================================
 
-/// Any wired input, any output. `Self: Send` repeats [GraphBuilder]'s own bound: every state is, but
-/// not visibly for any kind.
+/// Any wired input, such as [Sync] or [Async], and any output. `Self: Send` repeats
+/// [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
 impl<'params, InEdgeType, OutEdgeType, T> GraphBuilder<'params, T::ThreadId>
     for Node<'params, InEdgeType, OutEdgeType, T>
 where

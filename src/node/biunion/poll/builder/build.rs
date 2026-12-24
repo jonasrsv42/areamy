@@ -67,8 +67,8 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     graph.add(output_slot, phases.output);
 }
 
-/// Any wired inputs, any output. `Self: Send` repeats [GraphBuilder]'s own bound: every state is,
-/// but not visibly for any kind.
+/// Any wired inputs, such as [Sync](edge::Sync) or [Async](edge::Async), and any output.
+/// `Self: Send` repeats [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
 impl<'params, LeftEdge, RightEdge, OutEdge, T> GraphBuilder<'params, T::ThreadId>
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where

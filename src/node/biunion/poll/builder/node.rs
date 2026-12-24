@@ -17,7 +17,7 @@ use crate::error::Error;
 use crate::graph::marker::Connection;
 use crate::graph::{Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
-use crate::node::biunion;
+use crate::node::biunion::{self, Inputs};
 use crate::poll::DynSink;
 use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
@@ -25,12 +25,6 @@ use crate::poll::input::{self, Wired};
 use crate::poll::thread::Thread;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
-
-/// Builder input edges grouped together.
-pub struct BuilderInput<'params, LeftEdge: InputKind, RightEdge: InputKind, T: Types<'params>> {
-    pub left: LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
-    pub right: RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
-}
 
 /// Biunion node builder.
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
@@ -42,7 +36,10 @@ where
     T: Types<'params>,
 {
     pub(crate) factory: T::Factory,
-    pub(crate) input: BuilderInput<'params, LeftEdge, RightEdge, T>,
+    pub(crate) input: Inputs<
+        LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
+        RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
+    >,
     pub(crate) output: OutEdge::Output<'params, Message<T::Out, T::Signal>>,
     pub(crate) options: Options,
     pub(crate) _phantom: PhantomData<fn() -> T>,
@@ -148,7 +145,7 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
         Self {
             factory,
             // Reserved at mint: a node never added leaves its slots empty at build.
-            input: BuilderInput {
+            input: Inputs {
                 left: reservations.reserve(),
                 right: reservations.reserve(),
             },

@@ -1,10 +1,10 @@
 //! Resolving one side of a biunion's input, named with [`At::at`](crate::At::at).
 
-use super::node::{BuilderInput, Node};
+use super::node::Node;
 use super::types::Types;
 use crate::error::Error;
 use crate::graph::{Downstream, Edge, In, Select};
-use crate::node::biunion;
+use crate::node::biunion::{self, Inputs};
 use crate::poll::edge::{Async, Deferred, InputKind, OutputKind, Sync};
 use crate::poll::input;
 use crate::poll::traits::Upstream;
@@ -26,7 +26,7 @@ where
         Ok(Node {
             factory: node.factory,
             options: node.options,
-            input: BuilderInput {
+            input: Inputs {
                 left: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
                     reserved: node.input.left,
@@ -56,7 +56,7 @@ where
         Ok(Node {
             factory: node.factory,
             options: node.options,
-            input: BuilderInput {
+            input: Inputs {
                 left: node.input.left,
                 right: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
@@ -88,7 +88,7 @@ where
         Node {
             factory: node.factory,
             options: node.options,
-            input: BuilderInput {
+            input: Inputs {
                 left: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.left),
                     reserved,
@@ -119,7 +119,7 @@ where
         Node {
             factory: node.factory,
             options: node.options,
-            input: BuilderInput {
+            input: Inputs {
                 left: node.input.left,
                 right: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.right),

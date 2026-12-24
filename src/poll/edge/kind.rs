@@ -13,12 +13,9 @@ use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
 /// How a poll builder's input is wired: [`Deferred`] until it is, then [`Sync`] or [`Async`]. It
-/// names the storage the builder keeps for the input and its reserved node.
+/// names the storage the builder keeps for the input, the input's reserved node included.
 pub trait InputKind {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId>;
-    /// The input's node, reserved at mint: `Deferred` and `Async` hold it; `Sync` keeps it in its
-    /// input.
-    type Reservation<ThreadIdType: ThreadId>;
 }
 
 /// How a poll builder's output is wired: [`Deferred`] until it is, then [`Sync`] or [`Direct`]. It
@@ -44,18 +41,16 @@ pub struct Direct;
 impl InputKind for Sync {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
         input::sync::Input<MessageType, ThreadIdType>;
-    type Reservation<ThreadIdType: ThreadId> = ();
 }
 
 impl InputKind for Async {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
         input::r#async::Input<'params, MessageType, ThreadIdType>;
-    type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
 }
 
 impl InputKind for Deferred {
-    type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> = ();
-    type Reservation<ThreadIdType: ThreadId> = Reserved<ThreadIdType>;
+    type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =
+        Reserved<ThreadIdType>;
 }
 
 impl OutputKind for Sync {

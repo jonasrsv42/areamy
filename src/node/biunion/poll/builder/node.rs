@@ -18,7 +18,6 @@ use crate::graph::marker::Connection;
 use crate::graph::{Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion;
-use crate::node::biunion::Inputs;
 use crate::poll::DynSink;
 use crate::poll::edge::{Async, Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
@@ -42,8 +41,6 @@ where
     OutEdge: OutputKind,
     T: Types<'params>,
 {
-    pub(crate) reservation:
-        Inputs<LeftEdge::Reservation<T::ThreadId>, RightEdge::Reservation<T::ThreadId>>,
     pub(crate) factory: T::Factory,
     pub(crate) input: BuilderInput<'params, LeftEdge, RightEdge, T>,
     pub(crate) output: OutEdge::Output<'params, Message<T::Out, T::Signal>>,
@@ -153,15 +150,11 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, Deferred, T> 
         options: Options,
     ) -> Self {
         Self {
+            factory,
             // Reserved at mint: a node never added leaves its slots empty at build.
-            reservation: Inputs {
+            input: BuilderInput {
                 left: reservations.reserve(),
                 right: reservations.reserve(),
-            },
-            factory,
-            input: BuilderInput {
-                left: (),
-                right: (),
             },
             output: Null::new(),
             options,
@@ -187,7 +180,6 @@ where
         T::Out: Clone + Send + core::marker::Sync,
     {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),

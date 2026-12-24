@@ -6,11 +6,16 @@
 //! during [`GraphBuilder::build`](crate::poll::graph::GraphBuilder::build);
 //! data flows at runtime through those edges, not through this struct.
 
+use crate::poll::graph::Reserved;
 use crate::poll::traits::Upstream;
 use crate::thread::ThreadId;
+use core::num::NonZeroUsize;
 
-/// Bundles parent [`Upstream`] configs for an async-input poll node.
+/// Parent [`Upstream`] configs, paired with the node their edges wake, reserved at mint.
 pub struct Input<'params, MessageType, ThreadIdType: ThreadId> {
     pub parents:
         Vec<Box<dyn Upstream<'params, Message = MessageType, ThreadId = ThreadIdType> + 'params>>,
+    pub reserved: Reserved<ThreadIdType>,
+    /// Messages each parent's edge holds; `None` is unbounded.
+    pub bound: Option<NonZeroUsize>,
 }

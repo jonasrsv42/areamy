@@ -57,7 +57,6 @@ where
     OutEdgeType: OutputKind,
     T: Types<'params>,
 {
-    reservation: InEdgeType::Reservation<T::ThreadId>,
     factory: T::Factory,
     input: InEdgeType::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
     output: OutEdgeType::Output<'params, Message<T::Out, T::Signal>>,
@@ -148,10 +147,9 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
         options: Options,
     ) -> Self {
         Self {
-            // Reserved at mint: a node never added leaves its slot empty at build.
-            reservation: reservations.reserve(),
             factory,
-            input: (),
+            // Reserved at mint: a node never added leaves its slot empty at build.
+            input: reservations.reserve(),
             output: Null::new(),
             options,
             _phantom: PhantomData,
@@ -169,13 +167,12 @@ impl<'params, OutEdgeType: OutputKind, T: Types<'params>> Node<'params, Deferred
     where
         T::In: Send + core::marker::Sync,
     {
-        let waker = self.reservation.waker().clone();
+        let waker = self.input.waker().clone();
         Node {
-            reservation: (),
             factory: self.factory,
             input: input::sync::Input {
                 edge: input::sync::Receiver::new(waker, self.options.bound),
-                reserved: self.reservation,
+                reserved: self.input,
             },
             output: self.output,
             options: self.options,
@@ -216,7 +213,6 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
         T::Out: Clone + Send + core::marker::Sync,
     {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Fanout::new(),
@@ -233,7 +229,6 @@ impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType
         sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
     ) -> Node<'params, InEdgeType, Direct, T> {
         Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: self.input,
             output: Box::new(sink),
@@ -259,10 +254,11 @@ where
 
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         Ok(Node {
-            reservation: self.reservation,
             factory: self.factory,
             input: input::r#async::Input {
                 parents: vec![Box::new(upstream)],
+                reserved: self.input,
+                bound: self.options.bound,
             },
             output: self.output,
             options: self.options,
@@ -397,9 +393,7 @@ where
     T::Out: Clone + Send + core::marker::Sync,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
+        let input = self.input.ready(graph)?;
         assemble::<T, _, _>(self.factory, input, self.output, self.options.budget, graph);
         Ok(())
     }
@@ -424,9 +418,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
     for Node<'params, Async, Direct, T>
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
+        let input = self.input.ready(graph)?;
         let output = Single::from(self.output);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
@@ -452,9 +444,7 @@ impl<'params, T: Types<'params>> GraphBuilder<'params, T::ThreadId>
     for Node<'params, Async, Deferred, T>
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
+        let input = self.input.ready(graph)?;
         let output = Single::from(self.output);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
@@ -490,9 +480,7 @@ impl<'params, T: Types<'params>> Upstream<'params> for Node<'params, Async, Defe
         output_edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let input = self
-            .input
-            .ready(self.reservation, self.options.bound, graph)?;
+        let input = self.input.ready(graph)?;
         let output = Single::from(output_edge);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())

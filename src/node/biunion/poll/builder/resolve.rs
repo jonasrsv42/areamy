@@ -4,7 +4,7 @@ use super::node::{BuilderInput, Node};
 use super::types::Types;
 use crate::error::Error;
 use crate::graph::{Downstream, Edge, In, Select};
-use crate::node::biunion::{self, Inputs};
+use crate::node::biunion;
 use crate::poll::edge::{Async, Deferred, InputKind, OutputKind, Sync};
 use crate::poll::input;
 use crate::poll::traits::Upstream;
@@ -24,12 +24,13 @@ where
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let node = self.into_node();
         Ok(Node {
-            reservation: node.reservation,
             factory: node.factory,
             options: node.options,
             input: BuilderInput {
                 left: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
+                    reserved: node.input.left,
+                    bound: node.options.bound.left,
                 },
                 right: node.input.right,
             },
@@ -53,13 +54,14 @@ where
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let node = self.into_node();
         Ok(Node {
-            reservation: node.reservation,
             factory: node.factory,
             options: node.options,
             input: BuilderInput {
                 left: node.input.left,
                 right: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
+                    reserved: node.input.right,
+                    bound: node.options.bound.right,
                 },
             },
             output: node.output,
@@ -81,13 +83,9 @@ where
         T::Left: Send + core::marker::Sync,
     {
         let node = self.into_node();
-        let reserved = node.reservation.left;
+        let reserved = node.input.left;
         let waker = reserved.waker().clone();
         Node {
-            reservation: Inputs {
-                left: (),
-                right: node.reservation.right,
-            },
             factory: node.factory,
             options: node.options,
             input: BuilderInput {
@@ -116,13 +114,9 @@ where
         T::Right: Send + core::marker::Sync,
     {
         let node = self.into_node();
-        let reserved = node.reservation.right;
+        let reserved = node.input.right;
         let waker = reserved.waker().clone();
         Node {
-            reservation: Inputs {
-                left: node.reservation.left,
-                right: (),
-            },
             factory: node.factory,
             options: node.options,
             input: BuilderInput {

@@ -1,6 +1,6 @@
 use crate::error::Error;
-use crate::fatal;
 use crate::message::Message;
+use crate::node::io::collect_until;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::thread::{DefaultThread, ThreadId};
@@ -58,30 +58,15 @@ where
     RightReaderType: Reader,
     ThreadIdType: ThreadId,
 {
+    /// Works the node until its left side has a message, waiting for input if needed. What the
+    /// right side gets meanwhile stays buffered.
     pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
-        match self.left.poll()? {
-            Some(message) => Ok(message),
-            None => {
-                self.workable.work()?;
-                match self.left.poll()? {
-                    Some(message) => Ok(message),
-                    None => fatal!("Work did not yield new message.").into(),
-                }
-            }
-        }
+        work_until_read(&mut self.left, &mut self.workable)
     }
 
+    /// [BifurcationIo::left_read] for the right side.
     pub fn right_read(&mut self) -> Result<RightReaderType::Message, Error> {
-        match self.right.poll()? {
-            Some(message) => Ok(message),
-            None => {
-                self.workable.work()?;
-                match self.right.poll()? {
-                    Some(message) => Ok(message),
-                    None => fatal!("Work did not yield new message.").into(),
-                }
-            }
-        }
+        work_until_read(&mut self.right, &mut self.workable)
     }
 
     pub fn push(&mut self, object: WriterType::Message) -> Result<(), Error> {
@@ -132,41 +117,38 @@ where
     pub fn left_mark(&mut self, origin: OriginType) -> Result<Vec<Left>, Error> {
         let trackable = Trackable::new(origin);
         self.input.push(Message::Marker(trackable.clone()))?;
-        let mut datas: Vec<Left> = Vec::new();
-        loop {
-            match self.left.poll()? {
-                Some(message) => match message {
-                    Message::Data(data) => datas.push(data),
-                    Message::Flush(_) => (),
-                    Message::Marker(trackable_) => {
-                        if trackable_ == trackable && trackable.active() <= 3 {
-                            return Ok(datas);
-                        }
-                    }
-                },
-                None => self.workable.work()?,
-            }
-        }
+        collect_until(
+            || self.left_read(),
+            |message| match message {
+                Message::Marker(back) => *back == trackable && trackable.active() <= 3,
+                _ => false,
+            },
+        )
     }
 
     pub fn right_mark(&mut self, origin: OriginType) -> Result<Vec<Right>, Error> {
         let trackable = Trackable::new(origin);
         self.input.push(Message::Marker(trackable.clone()))?;
-        let mut datas: Vec<Right> = Vec::new();
-        loop {
-            match self.right.poll()? {
-                Some(message) => match message {
-                    Message::Data(data) => datas.push(data),
-                    Message::Flush(_) => (),
-                    Message::Marker(trackable_) => {
-                        if trackable_ == trackable && trackable.active() <= 3 {
-                            return Ok(datas);
-                        }
-                    }
-                },
-                None => self.workable.work()?,
-            }
+        collect_until(
+            || self.right_read(),
+            |message| match message {
+                Message::Marker(back) => *back == trackable && trackable.active() <= 3,
+                _ => false,
+            },
+        )
+    }
+}
+
+/// Works the node until `side` has a message: a round may give output only to the other side.
+fn work_until_read<ReaderType: Reader>(
+    side: &mut ReaderType,
+    workable: &mut impl Workable,
+) -> Result<ReaderType::Message, Error> {
+    loop {
+        if let Some(message) = side.poll()? {
+            return Ok(message);
         }
+        workable.work()?;
     }
 }
 
@@ -174,8 +156,58 @@ where
 mod tests {
     use super::*;
     use crate::node::bifurcation::routine::tests::MockBifurcation;
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::work;
-    use crate::{At, Tees, Writes, bifurcation};
+    use crate::{At, BifurcationRoutine, Tees, Writes, bifurcation};
+
+    /// Sends even numbers left and odd ones right.
+    struct ByParity(Option<usize>);
+
+    impl crate::Send<usize> for ByParity {
+        fn send(&mut self, message: usize) -> Result<(), Error> {
+            self.0 = Some(message);
+            Ok(())
+        }
+    }
+
+    impl crate::Next<usize, bifurcation::Left> for ByParity {
+        fn next(&mut self) -> Result<Option<usize>, Error> {
+            Ok(self.0.take_if(|value| *value % 2 == 0))
+        }
+    }
+
+    impl crate::Next<usize, bifurcation::Right> for ByParity {
+        fn next(&mut self) -> Result<Option<usize>, Error> {
+            Ok(self.0.take_if(|value| *value % 2 == 1))
+        }
+    }
+
+    impl crate::Flush for ByParity {
+        fn flush(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    impl BifurcationRoutine<usize, usize, usize> for ByParity {}
+
+    #[test]
+    fn reading_one_side_works_past_output_for_the_other() {
+        let _deadline = deadline(DEADLINE);
+        let mut bifur = work::Bifurcation::of(ByParity(None));
+        let writer = bifur.writer().unwrap();
+        let left = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
+        let right = bifur.at_mut::<bifurcation::Right>().tee().unwrap();
+        let mut io = BifurcationIo::new(writer, left, right, bifur);
+
+        for value in [1, 2, 4, 3] {
+            io.push(Message::Data(value)).unwrap();
+        }
+
+        assert_eq!(io.left_read().unwrap(), Message::Data(2));
+        assert_eq!(io.right_read().unwrap(), Message::Data(1));
+        assert_eq!(io.right_read().unwrap(), Message::Data(3));
+        assert_eq!(io.left_read().unwrap(), Message::Data(4));
+    }
 
     #[test]
     fn readers_bifurcation_read() {

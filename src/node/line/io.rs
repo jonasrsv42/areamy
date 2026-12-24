@@ -2,6 +2,7 @@
 //! linear graphs.
 use crate::error::Error;
 use crate::message::Message;
+use crate::node::io::collect_until;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::work::Sink;
@@ -83,20 +84,13 @@ where
         let trackable = Trackable::new(origin);
 
         self.writer.push(Message::Flush(trackable.clone()))?;
-        let mut datas: Vec<OutType> = Vec::new();
-        loop {
-            let object = self.reader.read()?;
-
-            match object {
-                Message::Data(data) => datas.push(data),
-                Message::Flush(trackable_) => {
-                    if trackable_ == trackable && trackable.active() == 2 {
-                        return Ok(datas);
-                    }
-                }
-                Message::Marker(_) => (),
-            }
-        }
+        collect_until(
+            || self.reader.read(),
+            |message| match message {
+                Message::Flush(back) => *back == trackable && trackable.active() == 2,
+                _ => false,
+            },
+        )
     }
 
     /// Mark and read operation. It will issue a signal which
@@ -111,20 +105,13 @@ where
     pub fn mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.writer.push(Message::Marker(trackable.clone()))?;
-        let mut datas: Vec<OutType> = Vec::new();
-        loop {
-            let object = self.reader.read()?;
-
-            match object {
-                Message::Data(data) => datas.push(data),
-                Message::Flush(_) => (),
-                Message::Marker(trackable_) => {
-                    if trackable_ == trackable && trackable.active() == 2 {
-                        return Ok(datas);
-                    }
-                }
-            }
-        }
+        collect_until(
+            || self.reader.read(),
+            |message| match message {
+                Message::Marker(back) => *back == trackable && trackable.active() == 2,
+                _ => false,
+            },
+        )
     }
 }
 

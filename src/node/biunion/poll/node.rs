@@ -27,12 +27,11 @@
 //! held message and everything still queued on it, signals included, are dropped; which side's
 //! close is read first can depend on wake order.
 
-use super::phases::Phases;
 use crate::edge::rotate::Rotate;
 use crate::graph::{Receivable, Schedule};
 use crate::message::Message;
-use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::routine::BiunionRoutine;
+use crate::node::biunion::{self, Inputs};
 use crate::node::poll::NodeState;
 use crate::poll::{Budget, Phase};
 use crate::signal::Origin;
@@ -150,6 +149,13 @@ pub(crate) struct SharedState<T: Types> {
 }
 
 type Shared<T> = Rc<RefCell<SharedState<T>>>;
+
+/// The four phase pollables of one biunion node.
+pub struct Phases<T: Types> {
+    pub inputs: Inputs<Input<T, biunion::Left>, Input<T, biunion::Right>>,
+    pub work: Work<T>,
+    pub output: Output<T>,
+}
 
 impl<
     LeftType,

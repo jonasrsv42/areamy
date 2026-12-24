@@ -2,7 +2,7 @@ use crate::closed;
 use crate::edge::fanout::Fanout;
 use crate::edge::waking;
 use crate::error::Error;
-use crate::graph::{Add, Closeable, Connection, Edge, Get, In, Multiplicity, Out, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, In, Multiplicity, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::routine::BiunionRoutine;
@@ -108,7 +108,7 @@ pub struct Biunion<'params, T: Types> {
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
 }
 
-impl<T: Types> Connection for Biunion<'_, T> {}
+impl<T: Types> graph::Node for Biunion<'_, T> {}
 
 impl<T: Types> Threaded for Biunion<'_, T> {
     type ThreadId = T::ThreadId;
@@ -273,7 +273,7 @@ where
 /// Get a sink for the left input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Left> for Biunion<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     waking::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
@@ -284,7 +284,7 @@ where
 /// Get a sink for the right input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Right> for Biunion<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     waking::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
@@ -333,7 +333,7 @@ pub mod tests {
     use crate::edge::sync::Receiver;
     use crate::edge::sync::tests::{join_within, wait_until};
     use crate::error::ErrorKind;
-    use crate::graph::{Connection, TryPush};
+    use crate::graph::{self, TryPush};
     use crate::node::biunion::routine::tests::{HoldBiunion, MockBiunion};
     use crate::node::line::routine::tests::MockWaitLine;
     use crate::work::Line;
@@ -564,7 +564,7 @@ pub mod tests {
     fn close_propagates_through_work_chain() {
         // Create a mock workable that returns Closed error
         struct ClosingWorkable;
-        impl Connection for ClosingWorkable {}
+        impl graph::Node for ClosingWorkable {}
         impl Threaded for ClosingWorkable {
             type ThreadId = DefaultThread;
         }

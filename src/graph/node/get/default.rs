@@ -1,7 +1,7 @@
 use crate::error::Error;
-use crate::graph::{Connection, Get, Multiplicity};
+use crate::graph::{Get, Multiplicity};
 
-impl<ConnectionType: Connection + ?Sized, MultiplicityType: Multiplicity, GetType>
+impl<ConnectionType: ?Sized, MultiplicityType: Multiplicity, GetType>
     Get<ConnectionType, MultiplicityType> for Box<GetType>
 where
     GetType: ?Sized + Get<ConnectionType, MultiplicityType>,

@@ -14,7 +14,7 @@ use super::options::Options;
 use super::types::{PollBiunion, Types};
 use crate::edge::fanout::Fanout;
 use crate::error::Error;
-use crate::graph::{Add, Connection, Edge, Get, In, Out, Outputs};
+use crate::graph::{self, Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion::{self, Inputs};
 use crate::poll::DynSink;
@@ -44,7 +44,7 @@ where
     pub(crate) _phantom: PhantomData<fn() -> T>,
 }
 
-impl<'params, LeftEdge, RightEdge, OutEdge, T> Connection
+impl<'params, LeftEdge, RightEdge, OutEdge, T> graph::Node
     for Node<'params, LeftEdge, RightEdge, OutEdge, T>
 where
     LeftEdge: InputKind,
@@ -188,7 +188,7 @@ where
 impl<'params, ConnectionType, RightEdge, OutEdge, T> Get<ConnectionType, biunion::Left>
     for Node<'params, Sync, RightEdge, OutEdge, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     RightEdge: InputKind,
     OutEdge: OutputKind,
     T: Types<'params>,
@@ -202,7 +202,7 @@ where
 impl<'params, ConnectionType, LeftEdge, OutEdge, T> Get<ConnectionType, biunion::Right>
     for Node<'params, LeftEdge, Sync, OutEdge, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     LeftEdge: InputKind,
     OutEdge: OutputKind,
     T: Types<'params>,

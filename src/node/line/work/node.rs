@@ -3,7 +3,7 @@ use crate::closed;
 use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Add, Closeable, Connection, Edge, Get, In, Out, Outputs};
+use crate::graph::{self, Add, Closeable, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::node::line::work::builder::LineBuilder;
@@ -68,9 +68,7 @@ pub struct Line<'params, T: Types> {
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
 }
 
-/// Mark our Line as a possible connection in a graph. It's a connection
-/// because it is `Workable`.
-impl<T: Types> Connection for Line<'_, T> {}
+impl<T: Types> graph::Node for Line<'_, T> {}
 
 impl<T: Types> Threaded for Line<'_, T> {
     type ThreadId = T::ThreadId;
@@ -191,7 +189,7 @@ fn next_message<T: Types>(
 /// Get this node's input edge as any sink its edge is: work or poll.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Line<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
@@ -249,7 +247,7 @@ pub mod tests {
         calls: Arc<AtomicUsize>,
     }
 
-    impl<W> Connection for Counting<W> {}
+    impl<W> graph::Node for Counting<W> {}
 
     impl<W: Threaded> Threaded for Counting<W> {
         type ThreadId = W::ThreadId;
@@ -268,7 +266,7 @@ pub mod tests {
 
     impl<T, M, W> Add<T, M> for Counting<W>
     where
-        T: Connection + ?Sized,
+        T: ?Sized,
         M: Multiplicity,
         W: Add<T, M>,
     {

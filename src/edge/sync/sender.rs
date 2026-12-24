@@ -2,9 +2,7 @@
 
 use super::shared::{Inner, Shared, close_infallible};
 use crate::error::Error;
-use crate::graph::{
-    self, BoxAs, Closeable, Connection, Get, Outlet, Pushable, Schedule, TryPush, TryPushable,
-};
+use crate::graph::{self, BoxAs, Closeable, Get, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::sync::Arc;
@@ -189,7 +187,8 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-impl<MessageType> Connection for Sender<MessageType> {}
+/// Stands in for the input it pushes into, so another writer opens on it.
+impl<MessageType> graph::Node for Sender<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
     type Message = MessageType;
@@ -215,7 +214,7 @@ impl<MessageType> Closeable for Sender<MessageType> {
 
 impl<ConnectionType, MessageType> Get<ConnectionType> for Sender<MessageType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

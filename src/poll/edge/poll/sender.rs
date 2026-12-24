@@ -3,7 +3,7 @@
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
-use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
 use crate::wake;
 use crate::{closed, fatal};
 use alloc::rc::Rc;
@@ -41,8 +41,6 @@ impl<MessageType> Drop for Sender<MessageType> {
         self.close_and_wake();
     }
 }
-
-impl<MessageType> Connection for Sender<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
     type Message = MessageType;

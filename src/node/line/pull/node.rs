@@ -1,5 +1,4 @@
 use crate::error::Error;
-use crate::graph::Connection;
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::pull::Pullable;
@@ -30,18 +29,6 @@ where
     /// Buffer to maintain messages that will be forwarded to a child that pulls
     /// on the next pull.
     pub buffer: VecDeque<Message<OutType, SignalType>>,
-}
-
-impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Connection
-    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-where
-    InType: Send + Sync,
-    OutType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-    LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
-{
 }
 
 impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Threaded

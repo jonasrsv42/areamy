@@ -1,5 +1,4 @@
 use super::*;
-use crate::graph::Connection;
 use crate::poll::Context;
 use crate::tests::support::live_bytes;
 use crate::thread::Threaded;
@@ -11,8 +10,6 @@ use core::task::Poll;
 crate::thread_id!(GraphThread);
 
 struct Idle;
-
-impl Connection for Idle {}
 
 impl Threaded for Idle {
     type ThreadId = GraphThread;
@@ -90,7 +87,6 @@ fn a_slot_made_but_never_added_fails_the_build() {
 #[test]
 fn a_slot_past_the_graph_is_dropped() {
     struct Dropped(Rc<Cell<bool>>);
-    impl Connection for Dropped {}
     impl Threaded for Dropped {
         type ThreadId = GraphThread;
     }

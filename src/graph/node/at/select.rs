@@ -1,4 +1,4 @@
-use crate::graph::{Connection, Edge, In, Multiplicity, Out};
+use crate::graph::{Edge, In, Multiplicity, Node, Out};
 use core::marker::PhantomData;
 
 /// [`Select`] is a node moved at one side. See [crate::At::at].
@@ -8,7 +8,7 @@ pub struct Select<NodeType, MultiplicityType> {
     multiplicity: PhantomData<MultiplicityType>,
 }
 
-impl<NodeType: Connection, MultiplicityType> Connection for Select<NodeType, MultiplicityType> {}
+impl<NodeType: Node, MultiplicityType> Node for Select<NodeType, MultiplicityType> {}
 
 /// A moved side is the node's end at that side, seen as single-ended.
 impl<NodeType, MultiplicityType> Edge<In> for Select<NodeType, MultiplicityType>

@@ -1,4 +1,4 @@
-use crate::graph::{self, Connection, Get, Unary};
+use crate::graph::{self, Get, Unary};
 use crate::work::DynSink;
 
 /// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer](super::Writer) can
@@ -15,4 +15,4 @@ pub trait Expects<'params, MessageType: graph::Message> {
     }
 }
 
-impl<NodeType: Connection, MessageType: graph::Message> Expects<'_, MessageType> for NodeType {}
+impl<NodeType: graph::Node, MessageType: graph::Message> Expects<'_, MessageType> for NodeType {}

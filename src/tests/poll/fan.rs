@@ -1,7 +1,7 @@
 //! Fan-in and fan-out: merges, multiple sinks, and direct sinks.
 
 use crate::error::Error;
-use crate::graph::{Connection, Schedule, TryPush};
+use crate::graph::{Schedule, TryPush};
 use crate::poll;
 use crate::signal::Trackable;
 use crate::sync::Receiver;
@@ -345,8 +345,6 @@ struct Collect {
     items: std::sync::mpsc::Sender<Moved>,
     closed: std::sync::mpsc::Sender<()>,
 }
-
-impl Connection for Collect {}
 
 impl Outlet for Collect {
     type Message = Message<Moved, Trackable<&'static str>>;

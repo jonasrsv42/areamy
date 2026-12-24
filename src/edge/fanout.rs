@@ -3,7 +3,7 @@ use crate::edge::deadlock::deadlock;
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
-use crate::graph::{Closeable, Connection, Outlet, Pushable, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
 
 /// Edge `index` refused `refused`; `rest` is the source for the edges after it, `None` when
@@ -126,8 +126,6 @@ impl<OutletType: Outlet + Closeable> Closeable for Fanout<OutletType> {
         result
     }
 }
-
-impl<OutletType: Outlet> Connection for Fanout<OutletType> {}
 
 /// Binds every edge to `waker`, one clone each: after a [Rotation::Suspended], it is woken
 /// once the edge holding the rotation takes more or closes; then [Fanout::retry].

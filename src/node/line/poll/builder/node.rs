@@ -35,7 +35,7 @@ use crate::edge::fanout::Fanout;
 use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
 use crate::error::Error;
-use crate::graph::{Add, Connection, Downstream, Edge, Get, In, Out, Outputs, Receivable};
+use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
@@ -64,10 +64,10 @@ where
 }
 
 // ============================================================
-// Connection — all variants
+// graph::Node — all variants
 // ============================================================
 
-impl<'params, InEdgeType, OutEdgeType, T> Connection for Node<'params, InEdgeType, OutEdgeType, T>
+impl<'params, InEdgeType, OutEdgeType, T> graph::Node for Node<'params, InEdgeType, OutEdgeType, T>
 where
     InEdgeType: InputKind,
     OutEdgeType: OutputKind,
@@ -290,7 +290,7 @@ where
 impl<'params, ConnectionType, OutEdgeType, T> Get<ConnectionType>
     for Node<'params, Sync, OutEdgeType, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     OutEdgeType: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,

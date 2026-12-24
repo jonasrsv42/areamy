@@ -1,8 +1,6 @@
 use crate::edge::deadlock::deadlock;
 use crate::error::Error;
-use crate::graph::{
-    self, Closeable, Connection, Get, Outlet, Pushable, TryPush, TryPushable, Unary,
-};
+use crate::graph::{self, Closeable, Get, Outlet, Pushable, TryPush, TryPushable, Unary};
 use crate::message::Message;
 use crate::work::DynSink;
 
@@ -13,8 +11,6 @@ pub use expects::Expects;
 pub struct Writer<'params, MessageType> {
     inner: Box<DynSink<'params, MessageType>>,
 }
-
-impl<MessageType> Connection for Writer<'_, MessageType> {}
 
 impl<'params, MessageType> Writer<'params, MessageType> {
     /// Write into `node` with a signal type other than [Trackable](crate::Trackable); otherwise
@@ -40,7 +36,7 @@ pub trait Writes: Sized {
     }
 }
 
-impl<NodeType: Connection> Writes for NodeType {}
+impl<NodeType: graph::Node> Writes for NodeType {}
 
 impl<MessageType: graph::Message> Outlet for Writer<'_, MessageType> {
     type Message = MessageType;
@@ -84,7 +80,7 @@ mod tests {
         input: Receiver<Message<usize>>,
     }
 
-    impl Connection for MockNode {}
+    impl graph::Node for MockNode {}
 
     impl Get<DynSink<'static, Message<usize>>> for MockNode {
         fn get(&self) -> Result<Box<DynSink<'static, Message<usize>>>, Error> {

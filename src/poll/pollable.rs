@@ -1,9 +1,8 @@
 use crate::error::Error;
-use crate::graph::Connection;
 use crate::poll::Context;
 use crate::thread::Threaded;
 
-/// [`Pollable`] is a [Connection] for event-driven nodes.
+/// [`Pollable`] is an event-driven node, polled by its thread.
 ///
 /// Unlike [crate::work::Workable] which blocks until work is done, [Pollable::poll] is non-blocking
 /// and receives the node's [Context]: its wakers and its timer. A poll means the node may have
@@ -11,6 +10,6 @@ use crate::thread::Threaded;
 ///
 /// Not [crate::node::routine::Poll]: that is the user routine layer, where `Closed` is fatal.
 /// Here `Closed` is control flow and, like `Ready`, drops the node.
-pub trait Pollable: Threaded + Connection {
+pub trait Pollable: Threaded {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error>;
 }

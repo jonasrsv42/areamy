@@ -2,7 +2,6 @@
 
 use crate::edge::sync;
 use crate::error::Error;
-use crate::graph::Connection;
 use crate::graph::{
     self, BoxAs, Closeable, Get, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush,
     TryPushable,
@@ -97,9 +96,8 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-impl<MessageType> Connection for Sender<MessageType> {}
-
-impl<MessageType> Connection for Receiver<MessageType> {}
+/// Stands in for the input it feeds, so a writer opens on it.
+impl<MessageType> graph::Node for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
     type Message = MessageType;
@@ -147,7 +145,7 @@ impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
 
 impl<ConnectionType, MessageType> Get<ConnectionType> for Receiver<MessageType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

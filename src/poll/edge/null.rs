@@ -4,7 +4,7 @@
 //! [`Deferred`](super::kind::Deferred) output pushes into.
 
 use crate::error::Error;
-use crate::graph::{self, Closeable, Connection, Outlet, Schedule, TryPush, TryPushable};
+use crate::graph::{self, Closeable, Outlet, Schedule, TryPush, TryPushable};
 use crate::wake;
 use core::marker::PhantomData;
 
@@ -22,8 +22,6 @@ impl<MessageType: graph::Message> Default for Null<MessageType> {
         Self::new()
     }
 }
-
-impl<MessageType> Connection for Null<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Null<MessageType> {
     type Message = MessageType;

@@ -1,6 +1,6 @@
 use super::{NodeState, Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::{Connection, Unary};
+use crate::graph::Unary;
 use crate::node::poll::{Feed, Open};
 use crate::poll::Context;
 use crate::poll::Pollable;
@@ -49,8 +49,6 @@ impl<T: Types> Input<T> {
         Self { shared, held: None }
     }
 }
-
-impl<T: Types> Connection for Input<T> {}
 
 impl<T: Types> Threaded for Input<T> {
     type ThreadId = T::ThreadId;

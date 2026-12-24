@@ -3,7 +3,7 @@
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
-use crate::graph::{Connection, Inlet, Receivable};
+use crate::graph::{Inlet, Receivable};
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
@@ -38,8 +38,6 @@ impl<MessageType> Drop for Receiver<MessageType> {
         self.close();
     }
 }
-
-impl<MessageType> Connection for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
     type Message = MessageType;

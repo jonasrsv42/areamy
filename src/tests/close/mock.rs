@@ -1,7 +1,7 @@
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
-use crate::graph::{Connection, Multiplicity};
+use crate::graph::Multiplicity;
 use crate::poll::{self, BiunionWakers, Context, LineWakers};
 use crate::sync::Receiver;
 use crate::thread::{ThreadId, Threaded};
@@ -298,8 +298,6 @@ impl Script {
         Self(messages.into())
     }
 }
-
-impl Connection for Script {}
 
 impl Threaded for Script {
     type ThreadId = DefaultThread;

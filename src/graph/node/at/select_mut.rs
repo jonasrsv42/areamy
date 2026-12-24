@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Add, Connection, Edge, Get, Multiplicity, Out, Outputs, Unary};
+use crate::graph::{Add, Edge, Get, Multiplicity, Node, Out, Outputs, Unary};
 use core::marker::PhantomData;
 
 /// [`SelectMut`] is a node borrowed at one [Multiplicity], exposed as [Unary]. See
@@ -18,15 +18,12 @@ impl<'node, NodeType, MultiplicityType> SelectMut<'node, NodeType, MultiplicityT
     }
 }
 
-impl<NodeType: Connection, MultiplicityType> Connection
-    for SelectMut<'_, NodeType, MultiplicityType>
-{
-}
+impl<NodeType: Node, MultiplicityType> Node for SelectMut<'_, NodeType, MultiplicityType> {}
 
 impl<ConnectionType, NodeType, MultiplicityType> Get<ConnectionType, Unary>
     for SelectMut<'_, NodeType, MultiplicityType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     NodeType: Get<ConnectionType, MultiplicityType>,
     MultiplicityType: Multiplicity,
 {
@@ -38,7 +35,7 @@ where
 impl<ConnectionType, NodeType, MultiplicityType> Add<ConnectionType, Unary>
     for SelectMut<'_, NodeType, MultiplicityType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     NodeType: Add<ConnectionType, MultiplicityType>,
     MultiplicityType: Multiplicity,
 {

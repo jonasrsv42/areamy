@@ -55,7 +55,7 @@ impl<MessageType: Message + Send + Sync> crate::reader::Reader for Reader<Messag
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Connection, Edge, Out};
+    use crate::graph::{self, Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::DynSink;
     use crate::{Message, Trackable, Workable};
@@ -65,7 +65,7 @@ mod tests {
         pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
-    impl Connection for MockNode {}
+    impl graph::Node for MockNode {}
 
     impl Threaded for MockNode {
         type ThreadId = DefaultThread;

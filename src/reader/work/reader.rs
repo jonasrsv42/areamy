@@ -82,7 +82,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Add, Connection, Pushable};
+    use crate::graph::{self, Add, Pushable};
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
@@ -110,7 +110,7 @@ mod tests {
         }
     }
 
-    impl Connection for MockNode {}
+    impl graph::Node for MockNode {}
 
     impl Threaded for MockNode {
         type ThreadId = DefaultThread;
@@ -189,7 +189,7 @@ mod tests {
         pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
-    impl Connection for Burst {}
+    impl graph::Node for Burst {}
 
     impl Threaded for Burst {
         type ThreadId = DefaultThread;

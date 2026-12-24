@@ -2,7 +2,7 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{Add, Closeable, Connection, Edge, Get, Out, Outputs, TryPush, TryPushable};
+use crate::graph::{Add, Closeable, Edge, Get, Out, Outputs, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::bifurcation::routine::tests::MockBifurcation;
 use crate::node::bifurcation::work::node::Node as BifurcationNode;
@@ -26,8 +26,6 @@ struct PollParent<'params, D> {
     outputs: Vec<Box<PollSink<'params, D>>>,
 }
 
-impl<D> Connection for PollParent<'_, D> {}
-
 impl<D> Edge<Out> for PollParent<'_, D> {
     type Message = Message<D, Signal>;
 }
@@ -48,8 +46,6 @@ struct WorkParent<'params, D> {
     _tag: &'params usize,
     outputs: Vec<Box<WorkSink<'params, D>>>,
 }
-
-impl<D> Connection for WorkParent<'_, D> {}
 
 impl<D> Edge<Out> for WorkParent<'_, D> {
     type Message = Message<D, Signal>;

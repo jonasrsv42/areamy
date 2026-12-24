@@ -4,9 +4,9 @@ use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::fatal;
 use crate::graph::{
-    Add, Closeable, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush, TryPushable,
+    self, Add, Closeable, Downstream, Edge, Get, In, Out, Outlet, Outputs, Pushable, TryPush,
+    TryPushable,
 };
-use crate::graph::{Connection, Downstream};
 use crate::message::Message;
 #[cfg(test)]
 use crate::poll::context::mock::noop_context;
@@ -34,8 +34,6 @@ impl Clone for Counted {
 
 /// A sink that accepts everything but fails to close, with its name as the error.
 pub struct FailingClose(pub &'static str);
-
-impl Connection for FailingClose {}
 
 impl Pushable for FailingClose {
     fn push(&mut self, _msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
@@ -78,8 +76,6 @@ impl Bounded {
         }
     }
 }
-
-impl Connection for Bounded {}
 
 impl Pushable for Bounded {
     fn push(&mut self, msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
@@ -186,8 +182,8 @@ impl Node {
     }
 }
 
-/// Mark that our node will act as a connection in a graph.
-impl Connection for Node {}
+/// `at` and a runtime's verbs, such as `writer`, can be called on our node.
+impl graph::Node for Node {}
 
 impl Threaded for Node {
     type ThreadId = DefaultThread;
@@ -439,8 +435,6 @@ impl AsyncNode {
     }
 }
 
-impl Connection for AsyncNode {}
-
 impl Threaded for AsyncNode {
     type ThreadId = DefaultThread;
 }
@@ -495,8 +489,6 @@ fn pollable_processes_available_input() {
 struct ClosingAsyncNode {
     input: Receiver<Message<usize>>,
 }
-
-impl Connection for ClosingAsyncNode {}
 
 impl Threaded for ClosingAsyncNode {
     type ThreadId = DefaultThread;

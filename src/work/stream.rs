@@ -12,7 +12,7 @@
 //! caller reaches this thread in a sequential `bundle.join()`.
 
 use crate::error::Error;
-use crate::graph::{Add, Connection};
+use crate::graph::{self, Add};
 use crate::thread::SpawnOptions;
 use crate::thread::callback::{self, InitGuard, OnDone};
 use crate::thread::done::Done;
@@ -96,7 +96,7 @@ pub trait Streams<'params>: Sized {
     }
 }
 
-impl<NodeType: Connection> Streams<'_> for NodeType {}
+impl<NodeType: graph::Node> Streams<'_> for NodeType {}
 
 /// A handle to a running thread, returned by [`ThreadStream::start`].
 ///
@@ -450,7 +450,7 @@ mod tests {
         marker: Arc<AtomicUsize>,
         counter: Arc<AtomicUsize>,
     }
-    impl Connection for DropMarker {}
+    impl graph::Node for DropMarker {}
     impl Threaded for DropMarker {
         type ThreadId = TestThread;
     }

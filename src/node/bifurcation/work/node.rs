@@ -29,23 +29,32 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
-pub struct Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>(
-    PhantomData<fn() -> (InType, Left, Right, SignalType, ThreadIdType, RoutineType)>,
+pub struct Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
+    PhantomData<
+        fn() -> (
+            InType,
+            LeftType,
+            RightType,
+            SignalType,
+            ThreadIdType,
+            RoutineType,
+        ),
+    >,
 );
 
-impl<InType, Left, Right, SignalType, ThreadIdType, RoutineType> Types
-    for Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>
+impl<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType> Types
+    for Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
 where
     InType: Send + Sync,
-    Left: Clone + Send + Sync,
-    Right: Clone + Send + Sync,
+    LeftType: Clone + Send + Sync,
+    RightType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BifurcationRoutine<InType, Left, Right>,
+    RoutineType: BifurcationRoutine<InType, LeftType, RightType>,
 {
     type In = InType;
-    type Left = Left;
-    type Right = Right;
+    type Left = LeftType;
+    type Right = RightType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
     type Routine = RoutineType;
@@ -154,15 +163,15 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
     }
 }
 
-impl<'params, InType, Left, Right, SignalType, ThreadIdType, RoutineType>
-    Bifurcation<'params, Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>>
+impl<'params, InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
+    Bifurcation<'params, Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>>
 where
     InType: Send + Sync,
-    Left: Clone + Send + Sync,
-    Right: Clone + Send + Sync,
+    LeftType: Clone + Send + Sync,
+    RightType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BifurcationRoutine<InType, Left, Right>,
+    RoutineType: BifurcationRoutine<InType, LeftType, RightType>,
 {
     pub fn of(routine: RoutineType) -> Self {
         Self::builder().build(routine)
@@ -170,9 +179,10 @@ where
 
     /// Options for a bifurcation, such as [BifurcationBuilder::bounded]; finish with
     /// [BifurcationBuilder::build].
-    pub fn builder()
-    -> BifurcationBuilder<'params, Node<InType, Left, Right, SignalType, ThreadIdType, RoutineType>>
-    {
+    pub fn builder() -> BifurcationBuilder<
+        'params,
+        Node<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
+    > {
         BifurcationBuilder::new()
     }
 }

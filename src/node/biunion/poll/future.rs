@@ -27,9 +27,9 @@ use core::pin::Pin;
 /// segment.
 ///
 /// The factory receives the left input, the right input, and the output.
-pub struct FutureRoutine<Left, Right, OutType, F, Fut> {
+pub struct FutureRoutine<LeftType, RightType, OutType, F, Fut> {
     /// Their receivers go to the future only, so a clean segment end reuses the queues.
-    input: Inputs<input::Sender<Left>, input::Sender<Right>>,
+    input: Inputs<input::Sender<LeftType>, input::Sender<RightType>>,
     output: output::Receiver<OutType>,
     sender: output::Sender<OutType>,
     factory: F,
@@ -37,9 +37,9 @@ pub struct FutureRoutine<Left, Right, OutType, F, Fut> {
     future: Option<Pin<Box<Fut>>>,
 }
 
-impl<Left, Right, OutType, F, Fut> FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> FutureRoutine<LeftType, RightType, OutType, F, Fut>
 where
-    F: FnMut(input::Receiver<Left>, input::Receiver<Right>, output::Sender<OutType>) -> Fut,
+    F: FnMut(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>) -> Fut,
     Fut: Future<Output = Result<(), Error>>,
 {
     /// `bound` caps each input queue and the output queue; `None` is unbounded.
@@ -67,7 +67,7 @@ where
     ///     Ok(())
     /// }));
     /// ```
-    pub fn factory(factory: F) -> Factory<Left, Right, OutType, F> {
+    pub fn factory(factory: F) -> Factory<LeftType, RightType, OutType, F> {
         Factory {
             factory,
             bound: None,
@@ -77,14 +77,16 @@ where
 }
 
 /// [BiunionRoutineFactory] of a [FutureRoutine]; see [FutureRoutine::factory].
-pub struct Factory<Left, Right, OutType, F> {
+pub struct Factory<LeftType, RightType, OutType, F> {
     factory: F,
     bound: Option<NonZeroUsize>,
     /// `fn` keeps the factory `Send` whatever the queue types.
-    types: PhantomData<fn(input::Receiver<Left>, input::Receiver<Right>, output::Sender<OutType>)>,
+    types: PhantomData<
+        fn(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>),
+    >,
 }
 
-impl<Left, Right, OutType, F> Factory<Left, Right, OutType, F> {
+impl<LeftType, RightType, OutType, F> Factory<LeftType, RightType, OutType, F> {
     /// Caps each input queue and the output queue at `bound`; `None` is unbounded. The routine's
     /// queues, not the node's input edges (those are the node builder's `.bounded`). Close drops
     /// what the queues hold; Flush before closing to deliver it.
@@ -94,58 +96,61 @@ impl<Left, Right, OutType, F> Factory<Left, Right, OutType, F> {
     }
 }
 
-impl<'params, Left, Right, OutType, F, Fut> BiunionRoutineFactory<'params>
-    for Factory<Left, Right, OutType, F>
+impl<'params, LeftType, RightType, OutType, F, Fut> BiunionRoutineFactory<'params>
+    for Factory<LeftType, RightType, OutType, F>
 where
-    Left: 'params,
-    Right: 'params,
+    LeftType: 'params,
+    RightType: 'params,
     OutType: 'params,
-    F: FnMut(input::Receiver<Left>, input::Receiver<Right>, output::Sender<OutType>) -> Fut
+    F: FnMut(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>) -> Fut
         + Send
         + 'params,
     Fut: Future<Output = Result<(), Error>> + 'params,
 {
-    type Routine = FutureRoutine<Left, Right, OutType, F, Fut>;
+    type Routine = FutureRoutine<LeftType, RightType, OutType, F, Fut>;
 
     fn create(self, wakers: BiunionWakers) -> Self::Routine {
         FutureRoutine::new(wakers, self.bound, self.factory)
     }
 }
 
-impl<Left, Right, OutType, F, Fut> routine::TrySend<Left, biunion::Left>
-    for FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> routine::TrySend<LeftType, biunion::Left>
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
 {
-    fn try_send(&mut self, message: Left) -> Result<routine::Accept<Left>, Error> {
+    fn try_send(&mut self, message: LeftType) -> Result<routine::Accept<LeftType>, Error> {
         self.input.left.try_send(message)
     }
 }
 
-impl<Left, Right, OutType, F, Fut> routine::TrySend<Right, biunion::Right>
-    for FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> routine::TrySend<RightType, biunion::Right>
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
 {
-    fn try_send(&mut self, message: Right) -> Result<routine::Accept<Right>, Error> {
+    fn try_send(&mut self, message: RightType) -> Result<routine::Accept<RightType>, Error> {
         self.input.right.try_send(message)
     }
 }
 
-impl<Left, Right, OutType, F, Fut> routine::Next<OutType>
-    for FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> routine::Next<OutType>
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
 {
     fn next(&mut self) -> Result<Option<OutType>, Error> {
         self.output.pop()
     }
 }
 
-impl<Left, Right, OutType, F, Fut> routine::Flush for FutureRoutine<Left, Right, OutType, F, Fut> {
+impl<LeftType, RightType, OutType, F, Fut> routine::Flush
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
+{
     fn flush(&mut self) -> Result<(), Error> {
         self.input.left.flush()?;
         self.input.right.flush()
     }
 }
 
-impl<Left, Right, OutType, F, Fut> routine::Poll for FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> routine::Poll
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
 where
-    F: FnMut(input::Receiver<Left>, input::Receiver<Right>, output::Sender<OutType>) -> Fut,
+    F: FnMut(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>) -> Fut,
     Fut: Future<Output = Result<(), Error>>,
 {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
@@ -172,10 +177,10 @@ where
     }
 }
 
-impl<Left, Right, OutType, F, Fut> BiunionRoutine<Left, Right, OutType>
-    for FutureRoutine<Left, Right, OutType, F, Fut>
+impl<LeftType, RightType, OutType, F, Fut> BiunionRoutine<LeftType, RightType, OutType>
+    for FutureRoutine<LeftType, RightType, OutType, F, Fut>
 where
-    F: FnMut(input::Receiver<Left>, input::Receiver<Right>, output::Sender<OutType>) -> Fut,
+    F: FnMut(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>) -> Fut,
     Fut: Future<Output = Result<(), Error>>,
 {
 }

@@ -18,12 +18,12 @@
 use crate::node::{biunion, routine};
 
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a poll biunion routine from (`{Left}`, `{Right}`) to `{OutType}`",
-    note = "needs the supertraits of `poll::BiunionRoutine` and an explicit `impl poll::BiunionRoutine<{Left}, {Right}, {OutType}> for {Self}`"
+    message = "`{Self}` is not a poll biunion routine from (`{LeftType}`, `{RightType}`) to `{OutType}`",
+    note = "needs the supertraits of `poll::BiunionRoutine` and an explicit `impl poll::BiunionRoutine<{LeftType}, {RightType}, {OutType}> for {Self}`"
 )]
-pub trait BiunionRoutine<Left, Right, OutType>:
-    routine::TrySend<Left, biunion::Left>
-    + routine::TrySend<Right, biunion::Right>
+pub trait BiunionRoutine<LeftType, RightType, OutType>:
+    routine::TrySend<LeftType, biunion::Left>
+    + routine::TrySend<RightType, biunion::Right>
     + routine::Next<OutType>
     + routine::Flush
     + routine::Poll

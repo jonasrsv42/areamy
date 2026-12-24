@@ -31,22 +31,31 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
-pub struct Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>(
-    PhantomData<fn() -> (Left, Right, OutType, SignalType, ThreadIdType, RoutineType)>,
+pub struct Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
+    PhantomData<
+        fn() -> (
+            LeftType,
+            RightType,
+            OutType,
+            SignalType,
+            ThreadIdType,
+            RoutineType,
+        ),
+    >,
 );
 
-impl<Left, Right, OutType, SignalType, ThreadIdType, RoutineType> Types
-    for Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
+impl<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType> Types
+    for Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
 where
-    Left: Send + Sync,
-    Right: Send + Sync,
+    LeftType: Send + Sync,
+    RightType: Send + Sync,
     OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, OutType>,
+    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
 {
-    type Left = Left;
-    type Right = Right;
+    type Left = LeftType;
+    type Right = RightType;
     type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
@@ -154,15 +163,15 @@ impl<T: Types> Workable for Biunion<'_, T> {
     }
 }
 
-impl<'params, Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
-    Biunion<'params, Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>>
+impl<'params, LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
+    Biunion<'params, Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>>
 where
-    Left: Send + Sync,
-    Right: Send + Sync,
+    LeftType: Send + Sync,
+    RightType: Send + Sync,
     OutType: Clone + Send + Sync,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, OutType>,
+    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
 {
     pub fn of(routine: RoutineType) -> Self {
         Self::builder().build(routine)
@@ -170,9 +179,10 @@ where
 
     /// Options for a biunion, such as [BiunionBuilder::bounded]; finish with
     /// [BiunionBuilder::build].
-    pub fn builder()
-    -> BiunionBuilder<'params, Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>>
-    {
+    pub fn builder() -> BiunionBuilder<
+        'params,
+        Node<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
+    > {
         BiunionBuilder::new()
     }
 }

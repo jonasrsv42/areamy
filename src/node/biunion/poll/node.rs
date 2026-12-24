@@ -71,8 +71,8 @@ pub trait Types {
 
 /// [Types] from its parts, so [Node::phases] infers them from its arguments.
 pub struct Node<
-    Left,
-    Right,
+    LeftType,
+    RightType,
     OutType,
     SignalType,
     ThreadIdType,
@@ -83,8 +83,8 @@ pub struct Node<
 >(
     PhantomData<
         fn() -> (
-            Left,
-            Right,
+            LeftType,
+            RightType,
             OutType,
             SignalType,
             ThreadIdType,
@@ -97,8 +97,8 @@ pub struct Node<
 );
 
 impl<
-    Left,
-    Right,
+    LeftType,
+    RightType,
     OutType,
     SignalType,
     ThreadIdType,
@@ -108,8 +108,8 @@ impl<
     OutputType,
 > Types
     for Node<
-        Left,
-        Right,
+        LeftType,
+        RightType,
         OutType,
         SignalType,
         ThreadIdType,
@@ -121,13 +121,13 @@ impl<
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, OutType>,
-    LeftInletType: Receivable<Message = Message<Left, SignalType>>,
-    RightInletType: Receivable<Message = Message<Right, SignalType>>,
+    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
+    LeftInletType: Receivable<Message = Message<LeftType, SignalType>>,
+    RightInletType: Receivable<Message = Message<RightType, SignalType>>,
     OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
-    type Left = Left;
-    type Right = Right;
+    type Left = LeftType;
+    type Right = RightType;
     type Out = OutType;
     type Signal = SignalType;
     type ThreadId = ThreadIdType;
@@ -152,8 +152,8 @@ pub(crate) struct SharedState<T: Types> {
 type Shared<T> = Rc<RefCell<SharedState<T>>>;
 
 impl<
-    Left,
-    Right,
+    LeftType,
+    RightType,
     OutType,
     SignalType,
     ThreadIdType,
@@ -163,8 +163,8 @@ impl<
     OutputType,
 >
     Node<
-        Left,
-        Right,
+        LeftType,
+        RightType,
         OutType,
         SignalType,
         ThreadIdType,
@@ -176,9 +176,9 @@ impl<
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<Left, Right, OutType>,
-    LeftInletType: Receivable<Message = Message<Left, SignalType>>,
-    RightInletType: Receivable<Message = Message<Right, SignalType>>,
+    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
+    LeftInletType: Receivable<Message = Message<LeftType, SignalType>>,
+    RightInletType: Receivable<Message = Message<RightType, SignalType>>,
     OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     /// Create all four phase pollables sharing state. Binds every output edge to `output_wake`

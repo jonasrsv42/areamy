@@ -17,15 +17,10 @@ pub trait Via<DownstreamType>: Edge<Out> + Sized {
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
         Self::Message: Message<Data = DataType>,
-        DownstreamType: Downstream<Self>;
-}
-
-impl<UpstreamType: Edge<Out>, DownstreamType> Via<DownstreamType> for UpstreamType {
-    fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
-    where
-        Self::Message: Message<Data = DataType>,
         DownstreamType: Downstream<Self>,
     {
         downstream.own(self)
     }
 }
+
+impl<UpstreamType: Edge<Out>, DownstreamType> Via<DownstreamType> for UpstreamType {}

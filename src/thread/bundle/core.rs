@@ -55,7 +55,10 @@ impl<'params> ThreadBundle<'params> {
     /// Callbacks may borrow whatever the threads may (`'params`). They
     /// are held until a thread fails or every thread has exited, so a
     /// [`Writer`](crate::work::Writer) one owns into the bundle keeps
-    /// it from closing cleanly; share the writer by reference instead.
+    /// it from closing cleanly. Keep the writer in an `Arc<Mutex<_>>`
+    /// and give the callback a [`Weak`](alloc::sync::Weak): dropping the
+    /// `Arc` then still closes it. One shared by reference outlives the
+    /// scope, so it closes only when you close it, on success too.
     ///
     /// **Not provided** (and the caller must handle):
     /// - **Cross-bundle deduplication.** Each `ThreadBundle` has its

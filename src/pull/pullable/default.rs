@@ -11,7 +11,6 @@ impl<PullableType: Pullable + ?Sized> Pullable for Box<PullableType> {
 
 #[cfg(test)]
 mod tests {
-    use crate::Trackable;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
     use crate::{DefaultThread, Message, Pullable, error::Error};
@@ -25,7 +24,7 @@ mod tests {
     }
 
     impl Pullable for Root {
-        type Message = Message<usize, Trackable<&'static str>>;
+        type Message = Message<usize>;
 
         fn pull(&mut self) -> Result<Self::Message, Error> {
             self.value += 1;
@@ -44,12 +43,8 @@ mod tests {
 
     #[test]
     fn box_pullable_can_pull() {
-        let mut pullable: Box<
-            dyn Pullable<
-                    ThreadId = DefaultThread,
-                    Message = Message<usize, Trackable<&'static str>>,
-                >,
-        > = Box::new(Root { value: 0 });
+        let mut pullable: Box<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>> =
+            Box::new(Root { value: 0 });
 
         assert_eq!(pullable.pull().unwrap(), Message::Data(1));
         assert_eq!(pullable.pull().unwrap(), Message::Data(2));
@@ -58,12 +53,8 @@ mod tests {
 
     #[test]
     fn box_dyn_pullable_chains_with_then() {
-        let boxed: Box<
-            dyn Pullable<
-                    ThreadId = DefaultThread,
-                    Message = Message<usize, Trackable<&'static str>>,
-                >,
-        > = Box::new(Root { value: 0 }.then(MockLine::new()));
+        let boxed: Box<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>> =
+            Box::new(Root { value: 0 }.then(MockLine::new()));
         let mut chain = boxed.then(MockLine::new());
 
         // 1 → 2 → 4, then 2 → 6 → 16.

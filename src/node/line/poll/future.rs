@@ -12,9 +12,9 @@
 //! # Lifecycle
 //!
 //! When the future completes (returns `Ok(())`), the routine returns
-//! [core::task::Poll::Ready]. The node forwards the pending Flush signal
-//! (or closes on Closing). On the next poll, the factory recreates the
-//! future for the next segment, with a fresh input queue.
+//! [core::task::Poll::Ready]. The node forwards the pending Flush signal.
+//! On the next poll, the factory recreates the future for the next segment, with a fresh
+//! input queue.
 //!
 //! # Example
 //!

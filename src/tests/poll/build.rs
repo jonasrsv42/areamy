@@ -57,10 +57,8 @@ fn forgotten_deferred_node_fails_at_build() -> Result<(), Error> {
     Ok(())
 }
 
-type Parent<'params> = Box<
-    dyn Upstream<'params, Message = Message<usize, Trackable<&'static str>>, ThreadId = IoThread>
-        + 'params,
->;
+type Parent<'params> =
+    Box<dyn Upstream<'params, Message = Message<usize>, ThreadId = IoThread> + 'params>;
 
 /// An optional stage before `core`, chosen at runtime behind one box: x2 core, x2 tail, and x2
 /// more with the stage.

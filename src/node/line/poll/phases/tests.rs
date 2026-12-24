@@ -547,7 +547,7 @@ fn poll_returns_closed_on_closed_input() {
     line.upstream.close().unwrap();
 
     // Fast close: Input detects closed → CloseReady directly,
-    // skipping the Closing/poll-routine cycle. Work is irrelevant.
+    // skipping the Flushing/poll-routine cycle. Work is irrelevant.
     let result = line.input.poll(&mut cx);
     assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
     assert!(line.output_woken.get(), "Input must wake Output on close");

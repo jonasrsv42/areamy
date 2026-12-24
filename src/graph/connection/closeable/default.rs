@@ -11,11 +11,10 @@ impl<T: ?Sized + Closeable> Closeable for Box<T> {
 mod tests {
     use crate::Message;
     use crate::Pushable;
-    use crate::Trackable;
     use crate::edge::sync::{Receiver, Sender};
     use crate::work::Sink;
 
-    fn close(closeable: &mut impl Sink<Message = Message<usize, Trackable<&'static str>>>) {
+    fn close(closeable: &mut impl Sink<Message = Message<usize>>) {
         closeable.close().unwrap();
     }
 
@@ -24,8 +23,7 @@ mod tests {
         let rx = Receiver::<Message<usize>>::new();
         let tx = rx.sender();
 
-        let mut closeable: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>>> =
-            Box::new(tx);
+        let mut closeable: Box<dyn Sink<Message = Message<usize>>> = Box::new(tx);
 
         closeable.push(Message::Data(5)).unwrap();
         close(&mut closeable);

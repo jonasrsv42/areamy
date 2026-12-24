@@ -504,7 +504,7 @@ mod tests {
         thread.on_done(|_| panic!("callback 2 panics during panic"));
         thread.on_done(move |_| s3.lock().unwrap().push(3));
 
-        // If the catch_unwind in PanicGuard::drop were missing, the
+        // If the catch_unwind in `callback::invoke` were missing, the
         // double-panic would abort and this assert would never run.
         std::thread::scope(|sc| match thread.start(sc).join() {
             Join::Panic(_) => {}

@@ -3,17 +3,12 @@ use crate::graph::{Multiplicity, Unary};
 
 mod default;
 
-/// [`Add`] trait is used to create connections between our nodes.
-/// it also lets us declare the type of connections that nodes are
-/// expected to have through generics with dynamic dispatch.
+/// [`Add`] gives a node a connection to keep, such as a sink to push its output into or an
+/// upstream to schedule. A node implements it for each kind of connection it takes, once per
+/// [Multiplicity] that takes one.
 ///
-/// [Add] is generic over the connection to allow [Add::add] different types, for example
-/// [crate::work::Workable] or [crate::graph::Pushable]. It is also ?Sized because we make liberal use of
-/// dynamic dispatch, hence a common pattern is to [Add::add] `dyn Trait`.
-///
-/// [Add] is generic over [Multiplicity] to allow [Add::add] multiple inbound and outbound
-/// connections for a single node. Per default all implementations are [Unary] unless
-/// otherwise stated to avoid specifying [Multiplicity] where not necessary.
+/// The connection is usually a `dyn` type, so a node keeps connections of different concrete
+/// types.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot take this connection",
     label = "does not accept `{ConnectionType}`",

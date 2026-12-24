@@ -3,7 +3,6 @@
 use crate::error::Error;
 use crate::graph::{Schedule, TryPush};
 use crate::poll;
-use crate::signal::Trackable;
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
@@ -29,7 +28,7 @@ use crate::poll::future::{Input, input, output};
 ///                  └→ node_c → output_c
 /// ```
 ///
-/// Uses SyncBridge (Mutex) for `pushes` edges between async nodes.
+/// Uses a sync bridge (Mutex) for `pushes` edges between async nodes.
 /// For zero-Mutex local edges, use `via` fan-in — but that enforces DAG.
 /// `pushes` edges allow fan-out at the cost of Mutex.
 #[test]
@@ -347,7 +346,7 @@ struct Collect {
 }
 
 impl Outlet for Collect {
-    type Message = Message<Moved, Trackable<&'static str>>;
+    type Message = Message<Moved>;
 }
 
 impl TryPushable for Collect {

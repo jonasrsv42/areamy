@@ -87,11 +87,11 @@ mod tests {
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
     use crate::work::{Bifurcation, DynSink, Line};
-    use crate::{At, Message, Tees, Trackable, Via, Writes, bifurcation};
+    use crate::{At, Message, Tees, Via, Writes, bifurcation};
     use alloc::sync::Arc;
     use std::sync::Mutex;
 
-    type Output = Arc<Mutex<Message<usize, Trackable<&'static str>>>>;
+    type Output = Arc<Mutex<Message<usize>>>;
 
     /// Pushes the current `output` on every `work`; the test keeps a handle to change it.
     struct MockNode {
@@ -100,7 +100,7 @@ mod tests {
     }
 
     impl MockNode {
-        fn new(output: Message<usize, Trackable<&'static str>>) -> (Self, Output) {
+        fn new(output: Message<usize>) -> (Self, Output) {
             let output = Arc::new(Mutex::new(output));
             let node = Self {
                 output: output.clone(),
@@ -117,7 +117,7 @@ mod tests {
     }
 
     impl Edge<Out> for MockNode {
-        type Message = Message<usize, Trackable<&'static str>>;
+        type Message = Message<usize>;
     }
 
     impl Workable for MockNode {
@@ -196,7 +196,7 @@ mod tests {
     }
 
     impl Edge<Out> for Burst {
-        type Message = Message<usize, Trackable<&'static str>>;
+        type Message = Message<usize>;
     }
 
     impl Workable for Burst {

@@ -3,20 +3,11 @@ use crate::graph::{Multiplicity, Unary};
 
 mod default;
 
-/// [`Get`] trait is used for retrieving connection(s) from a node that can be added to others.
+/// [`Get`] asks a node for a connection to give to another, such as the sink that feeds its input.
+/// The other node keeps it through [Add](crate::graph::Add).
 ///
-/// This allows to [Get] connections from a node and then [crate::graph::Add] it to another.
-/// Such as getting one of its input queues and adding as output queue to a different node.
-/// E.g. for receiving outgoing or ingoing connections.
-///
-/// [Get] is generic over the connection to allow [Get::get] different types, for example
-/// [crate::work::Sink] or [crate::poll::Sink]. It is also ?Sized because we make liberal use of
-/// dynamic dispatch, hence a common pattern is to [Get::get] a `dyn Trait`
-/// (see [crate::graph::BoxAs]).
-///
-/// [Get] is generic over [Multiplicity] to allow [Get::get] multiple inbound
-/// connections for a single node. Per default all implementations are [Unary] unless
-/// otherwise stated to avoid specifying [Multiplicity] where not necessary.
+/// The caller picks the kind of connection, usually a `dyn` type (see [crate::graph::BoxAs]), and
+/// the [Multiplicity] it is for.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot provide this connection",
     label = "has no `{ConnectionType}`"

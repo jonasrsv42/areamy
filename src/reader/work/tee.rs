@@ -58,10 +58,10 @@ mod tests {
     use crate::graph::{self, Edge, Out};
     use crate::thread::{DefaultThread, Threaded};
     use crate::work::DynSink;
-    use crate::{Message, Trackable, Workable};
+    use crate::{Message, Workable};
 
     struct MockNode {
-        output: Message<usize, Trackable<&'static str>>,
+        output: Message<usize>,
         pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
@@ -72,7 +72,7 @@ mod tests {
     }
 
     impl Edge<Out> for MockNode {
-        type Message = Message<usize, Trackable<&'static str>>;
+        type Message = Message<usize>;
     }
 
     impl Workable for MockNode {

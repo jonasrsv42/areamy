@@ -1,4 +1,4 @@
-//! A [crate::work::Workable] connection with two outputs (Experimental).
+//! Nodes with one input and two outputs (Experimental).
 
 mod io;
 mod marker;

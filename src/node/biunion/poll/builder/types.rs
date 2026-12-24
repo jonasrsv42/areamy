@@ -11,10 +11,10 @@ use core::marker::PhantomData;
 
 /// A poll biunion's data, signal, thread and routine factory. Bounds every build needs live here.
 pub trait Types<'params>: 'params {
-    type Left: 'static;
-    type Right: 'static;
-    type Out: 'static;
-    type Signal: Origin + Clone + Send + core::marker::Sync + 'static;
+    type Left: 'params;
+    type Right: 'params;
+    type Out: 'params;
+    type Signal: Origin + Clone + Send + core::marker::Sync + 'params;
     type ThreadId: ThreadId;
     type Factory: BiunionRoutineFactory<'params, Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>>;
 }
@@ -27,10 +27,10 @@ pub struct PollBiunion<Left, Right, OutType, Signal, ThreadIdType, Factory>(
 impl<'params, Left, Right, OutType, Signal, ThreadIdType, Factory> Types<'params>
     for PollBiunion<Left, Right, OutType, Signal, ThreadIdType, Factory>
 where
-    Left: 'static,
-    Right: 'static,
-    OutType: 'static,
-    Signal: Origin + Clone + Send + core::marker::Sync + 'static,
+    Left: 'params,
+    Right: 'params,
+    OutType: 'params,
+    Signal: Origin + Clone + Send + core::marker::Sync + 'params,
     ThreadIdType: ThreadId,
     Factory: BiunionRoutineFactory<'params>,
     Factory::Routine: BiunionRoutine<Left, Right, OutType>,

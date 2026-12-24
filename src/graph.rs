@@ -1,9 +1,25 @@
-//! Basic building blocks for declaring and running multithreaded streaming graphs.
+//! The vocabulary of a streaming graph: nodes, the connections between them, and the verbs that
+//! join them.
 //!
-//! This module is the shared vocabulary of Areamy: the [marker::Connection] traits every
-//! paradigm builds on. Scheduling connections are paradigm-specific
-//! ([crate::work::Workable], [crate::pull::Pullable], [crate::poll::Pollable]); dataflow happens
-//! through [Pushable] edges.
+//! A [Message] is what travels. The rest of the vocabulary splits by whether it names a side:
+//!
+//! - A **node** has ends, where messages enter and leave it, and keeps something at each. What
+//!   describes a node names a side: [Edge] states the message at an end, such as
+//!   `Edge<Out<Left>>`, and [Add] stores a connection at one. The side is [marker::Unary], the
+//!   default, where a node has one end in that direction.
+//! - A **connection** is what runs between nodes at run time. It has no side: an [Outlet] carries
+//!   one type of message, and traits such as [Pushable] and [Closeable] say what it can do.
+//!
+//! The verbs join one end to one end. With [Via] a node owns a node; with [Pushes] a node pushes
+//! into a connection it gets from downstream. [At] names one end of a node that has several, so a
+//! verb sees a node with one.
+//!
+//! [marker::Connection] marks anything a node can hold, so an owned upstream node is one too.
+//!
+//! [tests] builds a node out of this vocabulary; `src/graph/misuse.rs` holds wiring that must not
+//! compile.
+//!
+//! # Scheduling and dispatch
 //!
 //! Since standard scheduling of work is handled through [crate::work::Workable] edges
 //! scheduling becomes a depth first search through the graph towards data. The idea is that we
@@ -33,8 +49,6 @@
 //!           (input)
 //! ```
 //!
-//! For code see source in [tests]
-//!
 //! Areamy [std::marker::Sync] graphs make liberal use of [Dynamic Dispatch](https://doc.rust-lang.org/1.8.0/book/trait-objects.html#dynamic-dispatch) to
 //!
 //! 1. Allow [marker::Connection]s of different types to a single node. Many nodes will store a
@@ -48,37 +62,26 @@
 //! if for some reason a subgraph needs to be as performant as possible, areamy provides a way to
 //! build a [crate::pull::Pullable] subgraph that avoids dynamic dispatch and all synchronization primitives. See [crate::node::line::pull::Line]
 
-mod add;
-mod at;
-mod box_as;
-mod closeable;
-mod edge;
-mod get;
-mod inlet;
-pub mod marker;
+mod connection;
 mod message;
 #[cfg(doctest)]
 mod misuse;
-mod outlet;
-mod outputs;
+mod node;
 mod pushes;
-mod schedule;
-mod sink;
 #[cfg(any(test, doc))]
 pub mod tests;
 mod via;
 
-pub use add::Add;
-pub use at::{At, Select, SelectMut, SelectRef};
-pub use box_as::BoxAs;
-pub use closeable::Closeable;
-pub use edge::{Edge, In, Out};
-pub use get::Get;
-pub use inlet::{Inlet, Receivable};
+pub use connection::{
+    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, Sink, TryPush, TryPushable,
+};
 pub use message::Message;
-pub use outlet::{Outlet, Pushable, TryPush, TryPushable};
-pub use outputs::Outputs;
+pub use node::{Add, At, Edge, Get, In, Out, Outputs, Select, SelectMut, SelectRef};
 pub use pushes::Pushes;
-pub use schedule::Schedule;
-pub use sink::Sink;
 pub use via::{Downstream, Via};
+
+/// Type markers.
+pub mod marker {
+    pub use super::connection::Connection;
+    pub use super::node::{Multiplicity, Unary};
+}

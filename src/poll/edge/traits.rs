@@ -7,7 +7,6 @@
 use super::null::Null;
 use crate::edge::fanout::Fanout;
 use crate::graph;
-use crate::graph::marker::Connection;
 use crate::poll::graph::Reserved;
 use crate::poll::input;
 use crate::poll::{DynSink, Sink};
@@ -41,11 +40,6 @@ pub struct Deferred;
 
 /// An output into one caller-provided [`Sink`], stored in the builder.
 pub struct Direct;
-
-impl Connection for Sync {}
-impl Connection for Async {}
-impl Connection for Deferred {}
-impl Connection for Direct {}
 
 impl InputKind for Sync {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId> =

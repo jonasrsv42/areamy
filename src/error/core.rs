@@ -188,25 +188,15 @@ impl core::fmt::Display for ErrorKind {
 /// ```
 #[macro_export]
 macro_rules! fatal {
-    (@ $text:expr) => {
+    ($($arg:tt)*) => {
         $crate::error::Error {
-            kind: $crate::error::ErrorKind::Fatal($text),
+            kind: $crate::error::ErrorKind::Fatal(format!($($arg)*)),
             location: $crate::error::Location {
                 file: file!(),
                 line: line!(),
             },
             backtrace: std::backtrace::Backtrace::capture(),
         }
-    };
-    // A lone literal is a format string too, so it can capture: `fatal!("no node {id}")`.
-    ($fmt:literal $(,)?) => {
-        $crate::fatal!(@ format!($fmt))
-    };
-    ($message:expr) => {
-        $crate::fatal!(@ $message.to_string())
-    };
-    ($fmt:expr, $($arg:tt)*) => {
-        $crate::fatal!(@ format!($fmt, $($arg)*))
     };
 }
 
@@ -420,13 +410,6 @@ mod tests {
     }
 
     #[test]
-    fn fatal_macro_captures_in_a_lone_literal() {
-        let id = 7;
-        assert!(fatal!("no node {id}").to_string().contains("no node 7"));
-        assert!(fatal!(String::from("{id}")).to_string().contains("{id}"));
-    }
-
-    #[test]
     fn test_fatal_macro_formatting() {
         // Test simple message
         let error = fatal!("Simple message");
@@ -440,6 +423,15 @@ mod tests {
         // Test format arguments
         let user_id = 42;
         let error = fatal!("User {} not found", user_id);
+        match error.kind {
+            ErrorKind::Fatal(ref msg) => {
+                assert_eq!(msg, "User 42 not found");
+            }
+            _ => panic!("Should be a fatal error"),
+        }
+
+        // Test a captured argument
+        let error = fatal!("User {user_id} not found");
         match error.kind {
             ErrorKind::Fatal(ref msg) => {
                 assert_eq!(msg, "User 42 not found");

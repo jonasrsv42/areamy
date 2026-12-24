@@ -57,7 +57,11 @@ impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
             return Err(closed!());
         }
         {
-            let mut buffer = self.shared.buffer.try_borrow_mut().map_err(|e| fatal!(e))?;
+            let mut buffer = self
+                .shared
+                .buffer
+                .try_borrow_mut()
+                .map_err(|e| fatal!("{e}"))?;
             if self.shared.is_full(&buffer) {
                 if self.shared.refused.replace(true) {
                     return Ok(TryPush::Stuck(message));

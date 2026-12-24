@@ -96,7 +96,7 @@ impl<MessageType> Sender<MessageType> {
         if self.released {
             return Err(closed!());
         }
-        let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         if inner.is_full() && !inner.closed {
             inner = self.wait_for_room(inner)?;
         }
@@ -143,7 +143,7 @@ impl<MessageType> Sender<MessageType> {
         if self.released {
             return Err(closed!());
         }
-        let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         if inner.closed {
             return Err(closed!());
         }

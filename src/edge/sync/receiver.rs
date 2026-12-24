@@ -111,7 +111,7 @@ impl<MessageType> Receiver<MessageType> {
 
     /// One-lock readout of what a waiter can do with this edge.
     pub(crate) fn state(&self) -> Result<State, Error> {
-        let inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         if !inner.buffer.is_empty() {
             return Ok(State::Ready);
         }
@@ -124,14 +124,18 @@ impl<MessageType> Receiver<MessageType> {
     /// Block until the buffer is non-empty. `Closed` if nothing could
     /// ever wake us.
     fn wait_nonempty(&self) -> Result<MutexGuard<'_, Inner<MessageType>>, Error> {
-        let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         while inner.buffer.is_empty() {
             if inner.closed || self.shared.producer_count.load(Ordering::Acquire) == 0 {
                 return Err(closed!());
             }
             // Set on every iteration: a spurious wakeup must re-arm it.
             inner.consumer_waiting = true;
-            inner = self.shared.not_empty.wait(inner).map_err(|e| fatal!(e))?;
+            inner = self
+                .shared
+                .not_empty
+                .wait(inner)
+                .map_err(|e| fatal!("{e}"))?;
         }
         Ok(inner)
     }
@@ -162,7 +166,7 @@ impl<MessageType> Receiver<MessageType> {
     /// when closed and empty. Unlike the blocking reads this ignores
     /// the producer count, so an unconnected edge stays `Ok(None)`.
     pub fn poll(&self) -> Result<Option<MessageType>, Error> {
-        let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         match inner.buffer.pop_front() {
             Some(msg) => {
                 self.drained(inner, Freed::One);
@@ -177,7 +181,7 @@ impl<MessageType> Receiver<MessageType> {
     /// with no producer left: nothing can ever arrive. For consumers that only poll, where an
     /// input nobody writes to must still count as done.
     pub(crate) fn try_pop(&self) -> Result<Option<MessageType>, Error> {
-        let mut inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         match inner.buffer.pop_front() {
             Some(msg) => {
                 self.drained(inner, Freed::One);
@@ -252,13 +256,13 @@ impl<MessageType> Receiver<MessageType> {
 
     /// Mark the edge closed. Idempotent.
     pub fn close(&self) -> Result<(), Error> {
-        let inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         close(&self.shared, inner);
         Ok(())
     }
 
     pub fn len(&self) -> Result<usize, Error> {
-        let inner = self.shared.inner.lock().map_err(|e| fatal!(e))?;
+        let inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         Ok(inner.buffer.len())
     }
 

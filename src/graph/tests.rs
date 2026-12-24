@@ -59,7 +59,7 @@ impl TryPushable for FailingClose {
 
 impl Closeable for FailingClose {
     fn close(&mut self) -> Result<(), Error> {
-        Err(fatal!(self.0))
+        Err(fatal!("{}", self.0))
     }
 }
 

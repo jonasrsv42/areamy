@@ -50,7 +50,11 @@ impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
     /// A pop after a refusal wakes the producer, once.
     fn try_recv(&mut self) -> Result<Option<MessageType>, Error> {
         let popped = {
-            let mut buffer = self.shared.buffer.try_borrow_mut().map_err(|e| fatal!(e))?;
+            let mut buffer = self
+                .shared
+                .buffer
+                .try_borrow_mut()
+                .map_err(|e| fatal!("{e}"))?;
             buffer.pop_front()
         };
         match popped {

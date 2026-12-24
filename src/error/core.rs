@@ -178,28 +178,19 @@ impl core::fmt::Display for ErrorKind {
 /// // Simple message
 /// let error = fatal!("Something went wrong");
 ///
-/// // With format arguments
+/// // With format arguments, positional or captured
 /// let user_id = 42;
 /// let error = fatal!("User {} not found", user_id);
+/// let error = fatal!("User {user_id} not found");
 ///
 /// // With multiple arguments
 /// let error = fatal!("Failed to connect to {}:{} after {} attempts", "localhost", 8080, 3);
 /// ```
 #[macro_export]
 macro_rules! fatal {
-    ($message:expr) => {
+    ($($arg:tt)*) => {
         $crate::error::Error {
-            kind: $crate::error::ErrorKind::Fatal($message.to_string()),
-            location: $crate::error::Location {
-                file: file!(),
-                line: line!(),
-            },
-            backtrace: std::backtrace::Backtrace::capture(),
-        }
-    };
-    ($fmt:expr, $($arg:tt)*) => {
-        $crate::error::Error {
-            kind: $crate::error::ErrorKind::Fatal(format!($fmt, $($arg)*)),
+            kind: $crate::error::ErrorKind::Fatal(format!($($arg)*)),
             location: $crate::error::Location {
                 file: file!(),
                 line: line!(),
@@ -432,6 +423,15 @@ mod tests {
         // Test format arguments
         let user_id = 42;
         let error = fatal!("User {} not found", user_id);
+        match error.kind {
+            ErrorKind::Fatal(ref msg) => {
+                assert_eq!(msg, "User 42 not found");
+            }
+            _ => panic!("Should be a fatal error"),
+        }
+
+        // Test a captured argument
+        let error = fatal!("User {user_id} not found");
         match error.kind {
             ErrorKind::Fatal(ref msg) => {
                 assert_eq!(msg, "User 42 not found");

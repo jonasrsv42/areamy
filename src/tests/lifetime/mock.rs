@@ -14,8 +14,8 @@ use crate::poll::DynSink;
 use crate::tests::mock::WakingOutput;
 use crate::wake;
 use crate::{
-    BifurcationRoutine, BiunionRoutine, Closeable, LineRoutine, Message, Outlet, Trackable,
-    TryPushable, bifurcation, biunion,
+    BifurcationRoutine, BiunionRoutine, Closeable, LineRoutine, Message, Outlet, TryPushable,
+    bifurcation, biunion,
 };
 use alloc::collections::VecDeque;
 
@@ -242,14 +242,11 @@ impl<'a> Schedule for BorrowingSink<'a> {
 }
 
 impl<'a> Outlet for BorrowingSink<'a> {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl<'a> TryPushable for BorrowingSink<'a> {
-    fn try_push(
-        &mut self,
-        msg: Message<usize, Trackable<&'static str>>,
-    ) -> Result<TryPush<Message<usize, Trackable<&'static str>>>, Error> {
+    fn try_push(&mut self, msg: Message<usize>) -> Result<TryPush<Message<usize>>, Error> {
         self.forward.try_push(msg)
     }
 }

@@ -12,7 +12,6 @@ use crate::message::Message;
 use crate::poll::context::mock::noop_context;
 use crate::poll::{Context, Pollable};
 use crate::pull::Pullable;
-use crate::signal::Trackable;
 #[cfg(test)]
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::{DefaultThread, Threaded};
@@ -36,20 +35,17 @@ impl Clone for Counted {
 pub struct FailingClose(pub &'static str);
 
 impl Pushable for FailingClose {
-    fn push(&mut self, _msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
+    fn push(&mut self, _msg: Message<usize>) -> Result<(), Error> {
         Ok(())
     }
 }
 
 impl Outlet for FailingClose {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl TryPushable for FailingClose {
-    fn try_push(
-        &mut self,
-        _msg: Message<usize, Trackable<&'static str>>,
-    ) -> Result<TryPush<Message<usize, Trackable<&'static str>>>, Error> {
+    fn try_push(&mut self, _msg: Message<usize>) -> Result<TryPush<Message<usize>>, Error> {
         Ok(TryPush::Pushed)
     }
 }
@@ -65,7 +61,7 @@ impl Closeable for FailingClose {
 #[derive(Debug, Default)]
 pub struct Bounded {
     pub bound: usize,
-    pub items: Vec<Message<usize, Trackable<&'static str>>>,
+    pub items: Vec<Message<usize>>,
 }
 
 impl Bounded {
@@ -78,21 +74,18 @@ impl Bounded {
 }
 
 impl Pushable for Bounded {
-    fn push(&mut self, msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
+    fn push(&mut self, msg: Message<usize>) -> Result<(), Error> {
         self.items.push(msg);
         Ok(())
     }
 }
 
 impl Outlet for Bounded {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl TryPushable for Bounded {
-    fn try_push(
-        &mut self,
-        msg: Message<usize, Trackable<&'static str>>,
-    ) -> Result<TryPush<Message<usize, Trackable<&'static str>>>, Error> {
+    fn try_push(&mut self, msg: Message<usize>) -> Result<TryPush<Message<usize>>, Error> {
         if self.items.len() >= self.bound {
             return Ok(TryPush::Full(msg));
         }
@@ -151,14 +144,7 @@ pub struct Node {
     pub workers: Vec<Box<dyn Workable<ThreadId = DefaultThread>>>,
 
     /// Incoming combo `Pullable` that we can invoke for data and scheduling.
-    pub pullable: Option<
-        Box<
-            dyn Pullable<
-                    ThreadId = DefaultThread,
-                    Message = Message<usize, Trackable<&'static str>>,
-                >,
-        >,
-    >,
+    pub pullable: Option<Box<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>>>,
 
     /// Outgoing data connections. Lets us shovel data into our downstream nodes.
     pub outputs: Vec<Box<DynSink<'static, Message<usize>>>>,
@@ -190,11 +176,11 @@ impl Threaded for Node {
 }
 
 impl Edge<In> for Node {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl Edge<Out> for Node {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 /// Let's make our Node capable of being part of a `push`, `pull` graph by implementing
@@ -348,7 +334,7 @@ fn via_chain_pushes_into_sink() {
 /// See the node -> line -> nosync -> node for an example. This can be useful for hotpath(s) of
 /// the graph if small messages are passed.
 impl Pullable for Node {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
         let value = match &mut self.pullable {
@@ -366,17 +352,10 @@ impl Pullable for Node {
 
 /// Graph building for `Pullable`
 /// Method adding something to output.
-impl Add<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize, Trackable<&'static str>>>>
-    for Node
-{
+impl Add<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>> for Node {
     fn add(
         &mut self,
-        connection: Box<
-            dyn Pullable<
-                    ThreadId = DefaultThread,
-                    Message = Message<usize, Trackable<&'static str>>,
-                >,
-        >,
+        connection: Box<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>>,
     ) -> Result<(), Error> {
         self.pullable = Some(connection);
 
@@ -393,19 +372,15 @@ fn pull_chain() {
 
     let mut input = node_1.input.sender();
 
-    Add::<
-        dyn Pullable<
-                ThreadId = DefaultThread,
-                Message = Message<usize, Trackable<&'static str>>,
-            >,
-    >::add(node_2.as_mut(), node_1)
+    Add::<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>>::add(
+        node_2.as_mut(),
+        node_1,
+    )
     .unwrap();
-    Add::<
-        dyn Pullable<
-                ThreadId = DefaultThread,
-                Message = Message<usize, Trackable<&'static str>>,
-            >,
-    >::add(node_3.as_mut(), node_2)
+    Add::<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>>::add(
+        node_3.as_mut(),
+        node_2,
+    )
     .unwrap();
 
     input.push(Message::Data(0)).unwrap();

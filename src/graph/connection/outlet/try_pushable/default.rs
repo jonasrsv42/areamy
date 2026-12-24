@@ -10,15 +10,12 @@ impl<PushableType: TryPushable + ?Sized> TryPushable for Box<PushableType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
     use crate::graph::tests::Bounded;
     use crate::message::Message;
     use crate::work::Sink;
 
     /// Pushes 1 then 2 into a bound-1 sink: the second comes back.
-    fn fills_at_one(
-        pushable: &mut impl TryPushable<Message = Message<usize, Trackable<&'static str>>>,
-    ) {
+    fn fills_at_one(pushable: &mut impl TryPushable<Message = Message<usize>>) {
         assert_eq!(
             pushable.try_push(Message::Data(1)).unwrap(),
             TryPush::Pushed
@@ -31,8 +28,7 @@ mod tests {
 
     #[test]
     fn try_push_forwards_through_box_dyn() {
-        let mut pushable: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>>> =
-            Box::new(Bounded::new(1));
+        let mut pushable: Box<dyn Sink<Message = Message<usize>>> = Box::new(Bounded::new(1));
         fills_at_one(&mut pushable);
     }
 }

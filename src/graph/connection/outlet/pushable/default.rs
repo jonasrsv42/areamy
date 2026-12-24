@@ -10,14 +10,10 @@ impl<PushableType: Pushable + ?Sized> Pushable for Box<PushableType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Trackable;
     use crate::edge::sync::{Receiver, Sender};
     use crate::message::Message;
 
-    fn push(
-        pushable: &mut impl Pushable<Message = Message<usize, Trackable<&'static str>>>,
-        value: usize,
-    ) {
+    fn push(pushable: &mut impl Pushable<Message = Message<usize>>, value: usize) {
         pushable.push(Message::Data(value)).unwrap();
     }
 
@@ -32,8 +28,7 @@ mod tests {
     #[test]
     fn pushable_boxed_dyn_can_push() {
         let rx = Receiver::<Message<usize>>::new();
-        let mut pushable: Box<dyn Pushable<Message = Message<usize, Trackable<&'static str>>>> =
-            Box::new(rx.sender());
+        let mut pushable: Box<dyn Pushable<Message = Message<usize>>> = Box::new(rx.sender());
         push(&mut pushable, 5);
         assert_eq!(rx.read_all().unwrap(), vec![Message::Data(5)]);
     }

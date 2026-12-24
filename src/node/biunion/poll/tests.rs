@@ -40,16 +40,9 @@ fn built(
 
 /// The same for `node` built as a parent, and the edge it feeds.
 fn built_as_parent(
-    node: impl Upstream<
-        'static,
-        Message = Message<usize, Trackable<&'static str>>,
-        ThreadId = TestThread,
-    >,
+    node: impl Upstream<'static, Message = Message<usize>, ThreadId = TestThread>,
     reservations: Reservations<TestThread>,
-) -> (
-    Runtime<'static, TestThread>,
-    edge::Receiver<Message<usize, Trackable<&'static str>>>,
-) {
+) -> (Runtime<'static, TestThread>, edge::Receiver<Message<usize>>) {
     let mut graph = reservations.local();
     let (sender, owner) = edge::channel(noop_local_waker(), None);
     Box::new(node).build(sender, &mut graph).unwrap();
@@ -73,13 +66,13 @@ impl Threaded for MockParent {
 }
 
 impl Edge<Out> for MockParent {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl Upstream<'static> for MockParent {
     fn build(
         self: Box<Self>,
-        _edge: edge::Sender<Message<usize, Trackable<&'static str>>>,
+        _edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
         Ok(())
@@ -415,13 +408,13 @@ impl Threaded for PushingParent {
 }
 
 impl Edge<Out> for PushingParent {
-    type Message = Message<usize, Trackable<&'static str>>;
+    type Message = Message<usize>;
 }
 
 impl Upstream<'static> for PushingParent {
     fn build(
         self: Box<Self>,
-        mut edge: edge::Sender<Message<usize, Trackable<&'static str>>>,
+        mut edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
         for value in 0..3 {

@@ -3,7 +3,6 @@
 use crate::error::Error;
 use crate::graph::{Schedule, TryPush};
 use crate::poll;
-use crate::signal::Trackable;
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
@@ -347,7 +346,7 @@ struct Collect {
 }
 
 impl Outlet for Collect {
-    type Message = Message<Moved, Trackable<&'static str>>;
+    type Message = Message<Moved>;
 }
 
 impl TryPushable for Collect {

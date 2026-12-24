@@ -1,9 +1,8 @@
-use super::UpstreamSink;
 use crate::error::Error;
 use crate::graph::marker::{Multiplicity, Unary};
 use crate::graph::{Add, Edge, Out, Select};
 use crate::thread::Threaded;
-use crate::work::Workable;
+use crate::work::{DynSink, Workable};
 
 /// [`Upstream`] is a work node something can own: a single-sided node, or a node moved
 /// at a side with [crate::At::at]. Owning edges ([crate::Via]) and readers
@@ -18,7 +17,7 @@ pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.
     fn feed(
         self,
-        sink: Box<UpstreamSink<'params, Self::Message>>,
+        sink: Box<DynSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error>;
 }
 
@@ -27,12 +26,12 @@ impl<'params, NodeType> Upstream<'params> for NodeType
 where
     NodeType: Workable
         + Edge<Out>
-        + Add<UpstreamSink<'params, <NodeType as Edge<Out>>::Message>, Unary>
+        + Add<DynSink<'params, <NodeType as Edge<Out>>::Message>, Unary>
         + 'params,
 {
     fn feed(
         mut self,
-        sink: Box<UpstreamSink<'params, Self::Message>>,
+        sink: Box<DynSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error> {
         Add::add(&mut self, sink)?;
         Ok(Box::new(self))
@@ -48,15 +47,13 @@ impl<'params, NodeType, MultiplicityType> Upstream<'params> for Select<NodeType,
 where
     NodeType: Workable
         + Edge<Out<MultiplicityType>>
-        + Add<
-            UpstreamSink<'params, <NodeType as Edge<Out<MultiplicityType>>>::Message>,
-            MultiplicityType,
-        > + 'params,
+        + Add<DynSink<'params, <NodeType as Edge<Out<MultiplicityType>>>::Message>, MultiplicityType>
+        + 'params,
     MultiplicityType: Multiplicity,
 {
     fn feed(
         self,
-        sink: Box<UpstreamSink<'params, Self::Message>>,
+        sink: Box<DynSink<'params, Self::Message>>,
     ) -> Result<Box<dyn Workable<ThreadId = Self::ThreadId> + 'params>, Error> {
         let mut node = self.into_node();
         Add::add(&mut node, sink)?;

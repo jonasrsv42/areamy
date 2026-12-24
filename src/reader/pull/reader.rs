@@ -1,45 +1,22 @@
 use crate::error::Error;
+use crate::graph;
 use crate::graph::marker::Connection;
-use crate::message::Message;
 use crate::pull::Pullable;
 use crate::reader;
-use crate::signal::{Origin, Trackable};
-use crate::thread::{DefaultThread, ThreadId, Threaded};
+use crate::thread::{DefaultThread, Threaded};
 
-pub struct Reader<
-    'params,
-    DataType,
-    SignalType = Trackable<&'static str>,
-    ThreadIdType = DefaultThread,
-> where
-    DataType: Sync + Send,
-    SignalType: Origin,
-    ThreadIdType: ThreadId,
-{
+/// A pull [`Reader`] owns a [Pullable] on the [DefaultThread] and pulls it on read.
+pub struct Reader<'params, MessageType> {
     // We store it in the heap to mask the recursive `Pullable` type.
     // If one does not want a heap allocation then reading directly from the pullable is OK.
-    pullable: Box<
-        dyn Pullable<ThreadId = ThreadIdType, Message = Message<DataType, SignalType>> + 'params,
-    >,
+    pullable: Box<dyn Pullable<ThreadId = DefaultThread, Message = MessageType> + 'params>,
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> Connection
-    for Reader<'params, DataType, SignalType, ThreadIdType>
-where
-    DataType: Sync + Send,
-    SignalType: Origin,
-    ThreadIdType: ThreadId,
-{
-}
+impl<MessageType> Connection for Reader<'_, MessageType> {}
 
-impl<'params, DataType, SignalType> Reader<'params, DataType, SignalType, DefaultThread>
-where
-    DataType: Sync + Send,
-    SignalType: Origin,
-{
+impl<'params, MessageType> Reader<'params, MessageType> {
     pub fn new(
-        pullable: impl Pullable<ThreadId = DefaultThread, Message = Message<DataType, SignalType>>
-        + 'params,
+        pullable: impl Pullable<ThreadId = DefaultThread, Message = MessageType> + 'params,
     ) -> Self {
         Self {
             pullable: Box::new(pullable),
@@ -47,38 +24,20 @@ where
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> Threaded
-    for Reader<'params, DataType, SignalType, ThreadIdType>
-where
-    DataType: Sync + Send,
-    SignalType: Origin,
-    ThreadIdType: ThreadId,
-{
-    type ThreadId = ThreadIdType;
+impl<MessageType> Threaded for Reader<'_, MessageType> {
+    type ThreadId = DefaultThread;
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> Pullable
-    for Reader<'params, DataType, SignalType, ThreadIdType>
-where
-    DataType: Sync + Send,
-    SignalType: Origin,
-    ThreadIdType: ThreadId,
-{
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message + Send + Sync> Pullable for Reader<'_, MessageType> {
+    type Message = MessageType;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
         self.pullable.pull()
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType> reader::Reader
-    for Reader<'params, DataType, SignalType, ThreadIdType>
-where
-    DataType: Sync + Send,
-    SignalType: Origin,
-    ThreadIdType: ThreadId,
-{
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message + Send + Sync> reader::Reader for Reader<'_, MessageType> {
+    type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {
         Reader::pull(self)

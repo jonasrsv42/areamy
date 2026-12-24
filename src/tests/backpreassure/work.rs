@@ -15,7 +15,7 @@ use core::num::NonZeroUsize;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use super::{Signal, one, push, settled};
+use super::{one, push, settled};
 
 crate::thread_id!(Producer);
 crate::thread_id!(LeftProducer);
@@ -25,11 +25,11 @@ const BOUND: NonZeroUsize = NonZeroUsize::new(4).unwrap();
 
 /// Push `0..count` with `offset`, counting each into `pushed`, then hand the writer back.
 fn write(
-    mut writer: Writer<'static, usize, Signal>,
+    mut writer: Writer<'static, Message<usize>>,
     offset: usize,
     count: usize,
     pushed: &AtomicUsize,
-) -> Writer<'static, usize, Signal> {
+) -> Writer<'static, Message<usize>> {
     for value in offset..offset + count {
         push(&mut writer, Message::Data(value));
         pushed.fetch_add(1, Ordering::SeqCst);

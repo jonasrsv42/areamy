@@ -38,7 +38,7 @@ fn once_line<'params>(
     scale: &'params usize,
 ) -> (
     poll::Thread<'params, OnceThread>,
-    Writer<'params, usize, Signal>,
+    Writer<'params, Message<usize>>,
     Receiver<usize, Signal>,
 ) {
     let mut thread = poll::Thread::<OnceThread>::new();
@@ -89,7 +89,7 @@ fn is_exhausted(errors: &[Error]) -> bool {
 /// Data then a Flush: the edges forward a signal only behind data ([FollowData]).
 ///
 /// [FollowData]: crate::edge::policy::FollowData
-fn segment(writer: &mut Writer<'_, usize, Signal>, values: &[usize]) {
+fn segment(writer: &mut Writer<'_, Message<usize>>, values: &[usize]) {
     for value in values {
         writer.push(Message::Data(*value)).unwrap();
     }

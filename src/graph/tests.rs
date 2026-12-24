@@ -17,7 +17,7 @@ use crate::signal::Trackable;
 #[cfg(test)]
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::{DefaultThread, Threaded};
-use crate::work::{Sink, Upstream, Workable};
+use crate::work::{DynSink, Upstream, Workable};
 use crate::{Pushes, Via, Writes};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -166,8 +166,7 @@ pub struct Node {
     >,
 
     /// Outgoing data connections. Lets us shovel data into our downstream nodes.
-    pub outputs:
-        Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
+    pub outputs: Vec<Box<DynSink<'static, Message<usize>>>>,
 }
 
 impl Default for Node {
@@ -234,21 +233,15 @@ impl Workable for Node {
 // 3. For `add`ing something else's `Workable` for scheduling.
 
 /// Method for fetching input. We put it in a `Box` for dynamic dispatch.
-impl Get<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Node {
-    fn get(
-        &self,
-    ) -> Result<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>, Error>
-    {
+impl Get<DynSink<'static, Message<usize>>> for Node {
+    fn get(&self) -> Result<Box<DynSink<'static, Message<usize>>>, Error> {
         Ok(Box::new(self.input.sender()))
     }
 }
 
 /// Method adding something to output.
-impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Node {
-    fn add(
-        &mut self,
-        connection: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
-    ) -> Result<(), Error> {
+impl Add<DynSink<'static, Message<usize>>> for Node {
+    fn add(&mut self, connection: Box<DynSink<'static, Message<usize>>>) -> Result<(), Error> {
         self.outputs.push(connection);
         Ok(())
     }
@@ -256,7 +249,7 @@ impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sy
 
 /// The sink its push output takes.
 impl Outputs for Node {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync;
+    type Sink = DynSink<'static, Self::Message>;
 }
 
 /// Method for adding a schedulable node to be worked on.
@@ -280,10 +273,7 @@ where
     type Out = Self;
 
     fn own(mut self, upstream: UpstreamType) -> Result<Self, Error> {
-        let sink =
-            Get::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::get(
-                &self,
-            )?;
+        let sink = Get::<DynSink<'static, Message<usize>>>::get(&self)?;
         let upstream = upstream.feed(sink)?;
         Add::add(&mut self, upstream)?;
         Ok(self)

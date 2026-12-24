@@ -29,7 +29,7 @@ use std::thread;
 use std::time::Duration;
 
 pub type Signal = Trackable<&'static str>;
-pub type Input = Box<dyn work::Sink<Message = Message<AudioFrame, Signal>> + Send + Sync>;
+pub type Input = Box<work::DynSink<'static, Message<AudioFrame>>>;
 pub type Output = Receiver<AudioFrame, Signal>;
 
 /// Frames per measured batch.

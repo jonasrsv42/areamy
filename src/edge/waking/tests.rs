@@ -6,7 +6,7 @@ use crate::poll::Sink as PollSink;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::Parker;
 use crate::wake::mock::counting_waker;
-use crate::work::Sink as WorkSink;
+use crate::work::DynSink;
 use alloc::sync::Arc;
 use alloc::task::Wake;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -32,8 +32,7 @@ fn _assert_receiver_send() {
 
 /// Both sink kinds: work parents and poll parents can push into it.
 fn _assert_sender_is_both_sinks(rx: &Receiver<usize, Signal>) {
-    let _: Box<dyn WorkSink<Message = Message<usize, Signal>> + Send + Sync> =
-        Box::new(rx.sender());
+    let _: Box<DynSink<'static, Message<usize>>> = Box::new(rx.sender());
     let _: Box<dyn PollSink<Message = Message<usize, Signal>> + Send + Sync> =
         Box::new(rx.sender());
 }
@@ -252,8 +251,7 @@ fn try_recv_drains_then_reports_closed() {
 #[test]
 fn get_mints_a_work_sink_and_a_poll_sink() {
     let (mut rx, _counter) = counted(None);
-    let mut work: Box<dyn WorkSink<Message = Message<usize, Signal>> + Send + Sync> =
-        Get::get(&rx).unwrap();
+    let mut work: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     let mut poll: Box<dyn PollSink<Message = Message<usize, Signal>> + Send + Sync> =
         Get::get(&rx).unwrap();
     work.push(Message::Data(1)).unwrap();

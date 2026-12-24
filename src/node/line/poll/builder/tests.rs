@@ -199,8 +199,7 @@ fn parent_direct_sink() {
 // Options reach the built phases
 // ============================================================
 
-type WorkSink =
-    dyn work::Sink<Message = Message<usize, Trackable<&'static str>>> + Send + core::marker::Sync;
+type WorkSink = work::DynSink<'static, Message<usize>>;
 
 /// After 3 pushes, one Input poll and one Output poll: what reached downstream.
 fn delivered_in_one_round(budget: Budget) -> usize {

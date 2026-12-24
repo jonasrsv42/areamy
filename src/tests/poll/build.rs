@@ -67,7 +67,7 @@ type Parent<'params> = Box<
 fn optional_stage(stage: bool) -> Result<usize, Error> {
     let mut thread = poll::Thread::<IoThread>::new();
     let core = thread.line(PollDouble::new);
-    let (mut writer, core): (work::Writer<usize>, Parent) = if stage {
+    let (mut writer, core): (work::Writer<Message<usize>>, Parent) = if stage {
         let pre = thread.line(PollDouble::new).input();
         (pre.writer()?, Box::new(pre.via(core)?))
     } else {

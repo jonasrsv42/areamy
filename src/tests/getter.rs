@@ -19,7 +19,7 @@ use alloc::collections::VecDeque;
 
 type Signal = Trackable<&'static str>;
 type PollSink<'params, D> = dyn poll::Sink<Message = Message<D, Signal>> + Send + Sync + 'params;
-type WorkSink<'params, D> = dyn work::Sink<Message = Message<D, Signal>> + Send + Sync + 'params;
+type WorkSink<'params, D> = work::DynSink<'params, Message<D>>;
 
 /// A parent naming `dyn poll::Sink`, borrowing non-`'static` state.
 struct PollParent<'params, D> {

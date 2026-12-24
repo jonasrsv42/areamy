@@ -28,7 +28,7 @@ fn one() -> NonZeroUsize {
 }
 
 /// Push, retrying while the edge is full.
-fn push(writer: &mut Writer<'_, usize, Signal>, mut message: Msg) {
+fn push(writer: &mut Writer<'_, Message<usize>>, mut message: Msg) {
     let deadline = Instant::now() + TIMEOUT;
     loop {
         match writer.try_push(message).unwrap() {

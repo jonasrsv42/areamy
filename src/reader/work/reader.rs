@@ -106,7 +106,7 @@ mod tests {
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
-    use crate::work::{Bifurcation, Line, Sink};
+    use crate::work::{Bifurcation, DynSink, Line};
     use crate::{At, Tees, Via, Writes, bifurcation};
     use alloc::sync::Arc;
     use std::sync::Mutex;
@@ -116,8 +116,7 @@ mod tests {
     /// Pushes the current `output` on every `work`; the test keeps a handle to change it.
     struct MockNode {
         output: Output,
-        pushable:
-            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
+        pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
     impl MockNode {
@@ -151,13 +150,8 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for MockNode {
-        fn add(
-            &mut self,
-            closeable: Box<
-                dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync,
-            >,
-        ) -> Result<(), Error> {
+    impl Add<DynSink<'static, Message<usize>>> for MockNode {
+        fn add(&mut self, closeable: Box<DynSink<'static, Message<usize>>>) -> Result<(), Error> {
             self.pushable.push(closeable);
             Ok(())
         }
@@ -212,8 +206,7 @@ mod tests {
 
     /// Pushes two messages per work, so a `read` leaves one buffered.
     struct Burst {
-        pushable:
-            Vec<Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>>,
+        pushable: Vec<Box<DynSink<'static, Message<usize>>>>,
     }
 
     impl Connection for Burst {}
@@ -236,11 +229,8 @@ mod tests {
         }
     }
 
-    impl Add<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync> for Burst {
-        fn add(
-            &mut self,
-            sink: Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
-        ) -> Result<(), Error> {
+    impl Add<DynSink<'static, Message<usize>>> for Burst {
+        fn add(&mut self, sink: Box<DynSink<'static, Message<usize>>>) -> Result<(), Error> {
             self.pushable.push(sink);
             Ok(())
         }

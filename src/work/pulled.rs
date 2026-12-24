@@ -4,8 +4,7 @@ use crate::graph::marker::Connection;
 use crate::graph::{Add, Edge, Out, Outputs};
 use crate::pull::Pullable;
 use crate::thread::Threaded;
-use crate::work::Sink;
-use crate::work::Workable;
+use crate::work::{DynSink, Workable};
 use core::any::type_name;
 
 /// [`Pulled`] runs a [Pullable] chain as a work node: each [Workable::work] pulls one message
@@ -21,7 +20,7 @@ use core::any::type_name;
 pub struct Pulled<'params, PullableType: Pullable> {
     pullable: PullableType,
     /// A refused message waits here, and nothing new is pulled until it is delivered.
-    outputs: Fanout<Box<dyn Sink<Message = PullableType::Message> + Send + Sync + 'params>>,
+    outputs: Fanout<Box<DynSink<'params, PullableType::Message>>>,
 }
 
 impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
@@ -77,7 +76,7 @@ impl<'params, PullableType: Pullable> Add<<Self as Outputs>::Sink>
 }
 
 impl<'params, PullableType: Pullable> Outputs for Pulled<'params, PullableType> {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 #[cfg(test)]
@@ -92,8 +91,7 @@ mod tests {
     use crate::pull::WriterBuffer;
     use crate::signal::Origin;
     use crate::thread::Threaded;
-    use crate::work::Sink;
-    use crate::work::{self, Line, Workable};
+    use crate::work::{self, DynSink, Line, Workable};
     use crate::{DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes};
     use alloc::sync::Arc;
     use core::num::NonZeroUsize;
@@ -192,8 +190,7 @@ mod tests {
         let (counter, pulls) = counter();
         let mut pulled = work::Pulled::of(counter);
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Box::new(side.sender());
+        let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut pulled, edge).unwrap();
 
         pulled.work().unwrap();

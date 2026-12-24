@@ -54,7 +54,7 @@ mod tests {
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
     use crate::work::Bifurcation;
-    use crate::work::Sink;
+    use crate::work::DynSink;
     use core::num::NonZeroUsize;
 
     type TestSignal = Trackable<&'static str>;
@@ -66,8 +66,7 @@ mod tests {
         let bifurcation: Hold = Bifurcation::builder()
             .bounded(NonZeroUsize::MIN)
             .build(HoldBifurcation::new(1));
-        let mut input: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Get::get(&bifurcation).unwrap();
+        let mut input: Box<DynSink<'static, Message<usize>>> = Get::get(&bifurcation).unwrap();
         assert_eq!(input.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
         assert_eq!(
             input.try_push(Message::Data(2)).unwrap(),

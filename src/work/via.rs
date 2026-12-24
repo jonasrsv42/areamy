@@ -5,7 +5,7 @@ use crate::node::bifurcation::work::node::{Bifurcation, Types as BifurcationType
 use crate::node::biunion::work::node::{Biunion, Types as BiunionTypes};
 use crate::node::biunion::{Left, Right};
 use crate::node::line::work::node::{Line, Types as LineTypes};
-use crate::work::{Sink, Workable};
+use crate::work::{DynSink, Workable};
 
 mod upstream;
 
@@ -14,8 +14,6 @@ pub use upstream::Upstream;
 // Owning work edges ([crate::Via]): one impl per downstream input; the upstream is a whole node
 // or one moved at a side, either way an [Upstream]. A concrete `Self` per impl keeps rustc to one
 // candidate, so a data mismatch reads `expected .., found ..`.
-
-type UpstreamSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
 /// The downstream owns the upstream: it schedules it, and the upstream pushes into its input
 /// directly.
@@ -29,7 +27,7 @@ fn adopt<'params, UpstreamType, DownstreamType, MultiplicityType>(
 where
     UpstreamType: Upstream<'params>,
     DownstreamType: Add<dyn Workable<ThreadId = UpstreamType::ThreadId> + 'params, MultiplicityType>
-        + Get<UpstreamSink<'params, UpstreamType::Message>, MultiplicityType>,
+        + Get<DynSink<'params, UpstreamType::Message>, MultiplicityType>,
     MultiplicityType: Multiplicity,
 {
     let upstream = upstream.feed(downstream.get()?)?;

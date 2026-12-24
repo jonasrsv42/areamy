@@ -293,7 +293,7 @@ mod tests {
     fn fan<D: Clone + Send + Sync + 'static>(
         bounds: &[Option<usize>],
     ) -> (
-        Fanout<DynSink<'static, D, Signal>>,
+        Fanout<Box<DynSink<'static, Message<D>>>>,
         Vec<Receiver<D, Signal>>,
     ) {
         let receivers: Vec<Receiver<D, Signal>> = bounds
@@ -303,7 +303,7 @@ mod tests {
                 None => Receiver::new(),
             })
             .collect();
-        let mut fanout: Fanout<DynSink<'static, D, Signal>> = Fanout::new();
+        let mut fanout: Fanout<Box<DynSink<'static, Message<D>>>> = Fanout::new();
         for receiver in &receivers {
             fanout.add(Box::new(receiver.sender()));
         }
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn close_closes_every_edge_and_returns_the_first_error() {
         let receiver = Receiver::<usize, Signal>::new();
-        let mut fanout: Fanout<DynSink<'static, usize, Signal>> = Fanout::new();
+        let mut fanout: Fanout<Box<DynSink<'static, Message<usize>>>> = Fanout::new();
         fanout.add(Box::new(FailingClose("first")));
         fanout.add(Box::new(FailingClose("second")));
         fanout.add(Box::new(receiver.sender()));
@@ -658,7 +658,7 @@ mod tests {
 
     fn _assert_send_sync() {
         fn require_send_sync<T: Send + Sync>() {}
-        require_send_sync::<Fanout<DynSink<'static, usize, Signal>>>();
-        require_send_sync::<Ready<'static, DynSink<'static, usize, Signal>>>();
+        require_send_sync::<Fanout<Box<DynSink<'static, Message<usize>>>>>();
+        require_send_sync::<Ready<'static, Box<DynSink<'static, Message<usize>>>>>();
     }
 }

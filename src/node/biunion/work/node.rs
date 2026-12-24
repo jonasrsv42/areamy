@@ -14,9 +14,7 @@ use crate::node::{biunion, routine};
 use crate::signal::Origin;
 use crate::thread::{ThreadId, Threaded};
 use crate::wake::Parker;
-use crate::work::multiedge;
-use crate::work::{DynSink, Sink};
-use crate::work::{Workable, work_each};
+use crate::work::{DynSink, Workable, multiedge, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
@@ -93,7 +91,7 @@ pub struct Biunion<'params, T: Types> {
 
     /// Edges that we push output into. A refused message waits here, and nothing new leaves the
     /// routine until it is delivered.
-    pub outputs: Fanout<DynSink<'params, T::Out, T::Signal>>,
+    pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
     /// Input edges, grouped by side.
     pub input: Input<T>,
@@ -317,7 +315,7 @@ impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Biunion<'params, T> {
 }
 
 impl<'params, T: Types> Outputs for Biunion<'params, T> {
-    type Sink = dyn Sink<Message = Self::Message> + Send + Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 #[cfg(test)]
@@ -360,8 +358,7 @@ pub mod tests {
     fn closed_output_ends_the_round_with_closed() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
         let output = Receiver::<usize, TestSignal>::new();
-        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Box::new(output.sender());
+        let edge: Box<DynSink<'static, Message<usize>>> = Box::new(output.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
         left.push(Message::Data(1)).unwrap();
@@ -391,9 +388,7 @@ pub mod tests {
     }
 
     /// Pushes until refused; returns how many the side took.
-    fn capacity(
-        side: &mut Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync>,
-    ) -> usize {
+    fn capacity(side: &mut Box<DynSink<'static, Message<usize>>>) -> usize {
         (0..10)
             .take_while(|value| side.try_push(Message::Data(*value)).unwrap() == TryPush::Pushed)
             .count()
@@ -422,8 +417,7 @@ pub mod tests {
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
         let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
         let side = Receiver::<usize, TestSignal>::bounded(NonZeroUsize::MIN);
-        let edge: Box<dyn Sink<Message = Message<usize, TestSignal>> + Send + Sync> =
-            Box::new(side.sender());
+        let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut biunion, edge).unwrap();
         let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
         for value in 0..3 {
@@ -525,11 +519,8 @@ pub mod tests {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
-            &mut biun,
-            Box::new(output_edge.sender()),
-        )
-        .unwrap();
+        Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
+            .unwrap();
 
         biun.input.left.close().unwrap();
 
@@ -547,11 +538,8 @@ pub mod tests {
         let mut biun = Biunion::<Node<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
-            &mut biun,
-            Box::new(output_edge.sender()),
-        )
-        .unwrap();
+        Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
+            .unwrap();
 
         biun.input.right.close().unwrap();
 
@@ -589,11 +577,8 @@ pub mod tests {
         .unwrap();
 
         let output_edge = Receiver::<usize, Trackable<&'static str>>::new();
-        Add::<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>::add(
-            &mut biun,
-            Box::new(output_edge.sender()),
-        )
-        .unwrap();
+        Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
+            .unwrap();
 
         let result = biun.work();
         assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));

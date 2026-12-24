@@ -114,8 +114,10 @@ More: [`tests/example.rs`](tests/example.rs), and a networking-shaped one (socke
 ## Diagnostics
 
 The errors a wrong graph prints are part of the API. `compile_fail` doctests in
-[`src/graph/misuse.rs`](src/graph/misuse.rs) pin which error each gives; how many print is
-checked against [`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt):
+[`src/graph/misuse.rs`](src/graph/misuse.rs) show the wrong graphs. How many errors each prints,
+and with which codes, is checked against
+[`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt); a `// hint:` line in a case
+names words its first error must say:
 
 ```bash
 ./scripts/diagnostics-check.sh            # or: cargo test -- --ignored diagnostics

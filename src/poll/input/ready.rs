@@ -16,7 +16,7 @@ pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
 /// The kind of an input that is wired: its node can be built.
 #[diagnostic::on_unimplemented(
     message = "a poll node's input is not wired",
-    note = "wire each input: `.input()` takes pushes, `up.via(node)` owns a parent; name a biunion's side with `at`"
+    note = "wire each input, e.g. `.input()` to take pushes or `up.via(node)` to own a parent; name a side with `at`: `node.at::<Side>()`"
 )]
 pub(crate) trait Wired: InputKind {
     /// What the Input phase reads.

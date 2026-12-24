@@ -13,14 +13,16 @@ use crate::poll::input;
 use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
-/// How a poll builder's input is wired: [`Deferred`] until it is, then [`Sync`] or [`Async`]. It
-/// names the storage the builder keeps for the input, the input's reserved node included.
+/// How a poll builder's input is wired: [`Deferred`] until it is, then a wired kind such as
+/// [`Sync`] or [`Async`]. It names the storage the builder keeps for the input, the input's
+/// reserved node included.
 pub trait InputKind: 'static {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId>;
 }
 
-/// How a poll builder's output is wired: [`Deferred`] until it is, then [`Sync`] or [`Direct`]. It
-/// names the storage the builder keeps for the output, and what the node drains into.
+/// How a poll builder's output is wired: [`Deferred`] until it is, then a kind such as [`Sync`]
+/// or [`Direct`]. It names the storage the builder keeps for the output, and what the node
+/// drains into.
 pub trait OutputKind: 'static {
     type Output<'params, MessageType: graph::Message>: Into<Self::Built<'params, MessageType>>;
     /// What the output becomes when its node is built. It can hold a message, so it is made on the

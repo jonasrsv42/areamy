@@ -1,7 +1,7 @@
 use crate::error::Error;
 
 /// [`Downstream`] is how a node takes ownership of its upstream: schedule + data. areamy's work
-/// nodes implement it in [crate::work], poll builders next to their builders.
+/// nodes implement it in [crate::work], poll nodes beside their definitions.
 ///
 /// It is the extension point for custom work nodes. Take the upstream through
 /// [crate::work::Upstream] (a whole node, or a side moved with [crate::At::at]), feed it this
@@ -25,16 +25,16 @@ use crate::error::Error;
 /// The message and thread come from the node's own types: an end takes upstreams of one message,
 /// one thread and one runtime.
 ///
-/// Poll builders take an [crate::poll::Upstream] instead.
+/// Poll nodes take an [crate::poll::Upstream] instead.
 #[diagnostic::on_unimplemented(
     message = "`{UpstreamType}` cannot be an owning upstream of `{Self}`",
     label = "no owning edge from `{UpstreamType}` into this",
     note = "a node with several sides needs one named: `up.at::<Side>().via(down.at::<Side>())`",
     note = "an owning edge moves its ends: `at` moves a side, `at_mut` / `at_ref` only borrow",
-    note = "a work node cannot own a poll builder and a poll node cannot own a work node: bridge with a Sync input (`.input()` + `pushes`)"
+    note = "a work node cannot own a poll node and a poll node cannot own a work node: bridge with a Sync input (`.input()` + `pushes`)"
 )]
 pub trait Downstream<UpstreamType> {
-    /// What `via` returns: this node, or the resolved builder.
+    /// What `via` returns: this node, or a poll node with that input wired.
     type Out;
     /// Owns `upstream`: `down.own(up)` is `up.via(down)`.
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error>;

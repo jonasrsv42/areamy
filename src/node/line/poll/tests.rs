@@ -1,8 +1,8 @@
-//! Builder tests: GraphBuilder::build, Upstream::build, and builder ordering.
+//! Node tests: GraphBuilder::build, Upstream::build, and wiring order.
 
-use super::node::Node;
-use super::options::Options;
-use super::types::{PollLine, Types};
+use super::builder::Options;
+use super::node::Line;
+use super::types::{LineConstraint, Types};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::{Edge, Get, Out, Receivable, TryPushable};
@@ -85,7 +85,7 @@ impl Upstream<'static> for MockParent {
 
 macro_rules! deferred {
     ($reservations:expr) => {
-        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::deferred(
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::deferred(
             mock_factory(),
             $reservations,
         )
@@ -93,14 +93,14 @@ macro_rules! deferred {
 }
 
 /// Checked by the compiler, never run: no bound on the data, so none a same-thread node must meet.
-/// The builder crosses to its thread; its messages don't.
+/// The node crosses to its thread; its messages don't.
 #[expect(dead_code)]
 fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     fn builds<'params, ThreadIdType: ThreadId, N: GraphBuilder<'params, ThreadIdType>>() {}
     fn owned<'params, N: Upstream<'params>>() {}
-    builds::<T::ThreadId, Node<'params, Async, Deferred, T>>();
-    builds::<T::ThreadId, Node<'params, Async, Direct, T>>();
-    owned::<Node<'params, Async, Deferred, T>>();
+    builds::<T::ThreadId, Line<'params, Async, Deferred, T>>();
+    builds::<T::ThreadId, Line<'params, Async, Direct, T>>();
+    owned::<Line<'params, Async, Deferred, T>>();
 }
 
 // ============================================================
@@ -190,7 +190,7 @@ fn an_owned_node_feeds_its_owner_within_its_budget() {
         budget: Budget::default().output(NonZeroUsize::MIN),
     };
     let node =
-        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
             mock_factory(),
             &mut reservations,
             options,
@@ -265,7 +265,7 @@ fn delivered_in_one_round(budget: Budget) -> usize {
         budget,
     };
     let mut node =
-        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
             mock_factory(),
             &mut reservations,
             options,
@@ -317,10 +317,10 @@ fn delivered_from_a_parent_in_one_round(budget: Budget) -> usize {
         budget,
     };
     let mut node = PushingParent
-        .via(Node::<
+        .via(Line::<
             _,
             _,
-            PollLine<usize, usize, Trackable<&'static str>, TestThread, _>,
+            LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>,
         >::with_options(
             mock_factory(), &mut reservations, options
         ))
@@ -381,7 +381,7 @@ fn options_survive_output_first_and_a_sink() {
 
     let mut reservations = Reservations::new();
     let mut node =
-        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
             mock_factory(),
             &mut reservations,
             one,
@@ -397,7 +397,7 @@ fn options_survive_output_first_and_a_sink() {
     let mut reservations = Reservations::new();
     let downstream = Receiver::new();
     let node =
-        Node::<_, _, PollLine<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::with_options(
             mock_factory(),
             &mut reservations,
             one,

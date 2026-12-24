@@ -6,7 +6,7 @@ use crate::edge;
 use crate::edge::fanout::Fanout;
 use crate::error::{Error, ErrorKind};
 use crate::message::Message;
-use crate::node::line::poll::node;
+use crate::node::line::poll::phases;
 use crate::node::line::poll::routine::LineRoutine;
 use crate::node::line::poll::routine::tests::{MockLine, noop_line_wakers};
 use crate::poll::Context;
@@ -28,7 +28,8 @@ use core::task;
 type Signal = Trackable<&'static str>;
 type Inlet = input::sync::Receiver<Message<usize>>;
 type Outlet = edge::sync::Sender<Message<usize>>;
-type Node<R> = node::Node<usize, usize, Signal, DefaultThread, R, Inlet, Fanout<Outlet>>;
+type Constraint<R> =
+    phases::PhaseConstraint<usize, usize, Signal, DefaultThread, R, Inlet, Fanout<Outlet>>;
 
 /// A fan-out over one edge, so these tests run the `Fanout` output; the biunion's run `Single`.
 fn fanout(edge: Outlet) -> Fanout<Outlet> {
@@ -39,9 +40,9 @@ fn fanout(edge: Outlet) -> Fanout<Outlet> {
 
 /// A line node with the edges into and out of it.
 struct Line<R: LineRoutine<usize, usize>> {
-    input: Input<Node<R>>,
-    work: Work<Node<R>>,
-    output: Output<Node<R>>,
+    input: Input<Constraint<R>>,
+    work: Work<Constraint<R>>,
+    output: Output<Constraint<R>>,
     upstream: input::sync::Sender<Message<usize>>,
     downstream: edge::sync::Receiver<Message<usize>>,
     /// Whether Output's waker fired.
@@ -61,7 +62,7 @@ impl<R: LineRoutine<usize, usize>> Line<R> {
         let downstream = edge::sync::Receiver::new();
         let (output_waker, output_woken) = tracking_local_waker();
         let (work_waker, work_woken) = tracking_local_waker();
-        let (input, work, output) = node::Node::phases(
+        let (input, work, output) = phases::PhaseConstraint::phases(
             Phase {
                 target: edge,
                 waker: input_waker,
@@ -210,9 +211,9 @@ fn poll_processes_input_and_produces_output() {
 /// A [MockLine] node (running sum, doubled) draining into `outputs`. Each phase's wakes are
 /// counted; Output's through its sync half, which the edges hold.
 struct Parked<R: LineRoutine<usize, usize> = MockLine> {
-    input: Input<Node<R>>,
-    work: Work<Node<R>>,
-    output: Output<Node<R>>,
+    input: Input<Constraint<R>>,
+    work: Work<Constraint<R>>,
+    output: Output<Constraint<R>>,
     upstream: input::sync::Sender<Message<usize>>,
     input_wakes: Rc<Cell<usize>>,
     work_wakes: Rc<Cell<usize>>,
@@ -246,7 +247,7 @@ impl<R: LineRoutine<usize, usize>> Parked<R> {
         let (output_local, output_self_wakes) = counting_local_waker();
         output_wake.local = output_local;
         let routine = routine(input_waker.clone());
-        let (input, work, output) = node::Node::phases(
+        let (input, work, output) = phases::PhaseConstraint::phases(
             Phase {
                 target: edge,
                 waker: input_waker,

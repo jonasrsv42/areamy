@@ -154,7 +154,7 @@ pub struct TeeOnSharedSide;
 /// ```
 pub struct DataMismatch;
 
-/// A work node can't own a poll builder: bridge with a Sync input instead.
+/// A work node can't own a poll node: bridge with a Sync input instead.
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");

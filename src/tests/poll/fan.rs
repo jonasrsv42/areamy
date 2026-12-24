@@ -21,7 +21,7 @@ use super::mock::{Double, IoThread, PollAccumulator, PollDouble};
 use crate::poll::future::line::FutureRoutine;
 use crate::poll::future::{Input, input, output};
 
-/// Fan-out via cross-thread sync bridge (Mutex) between Node<Sync, Sync> terminals.
+/// Fan-out via cross-thread sync bridge (Mutex) between Line<Sync, Sync> terminals.
 ///
 /// ```text
 ///                  ┌→ node_b → output_b
@@ -81,9 +81,9 @@ fn async_fan_out_via_sync_bridge() -> Result<(), Error> {
 /// Two independent parent chains merged into one child.
 ///
 /// ```text
-/// writer_a → Node<Sync,Deferred> ─┐
-///                                 ├→ Node<Async,Sync> → output
-/// writer_b → Node<Sync,Deferred> ─┘
+/// writer_a → Line<Sync,Deferred> ─┐
+///                                 ├→ Line<Async,Sync> → output
+/// writer_b → Line<Sync,Deferred> ─┘
 /// ```
 ///
 /// Child drains from both parents. Output receives doubled values from both.
@@ -142,11 +142,11 @@ fn merge_two_parents_into_child() -> Result<(), Error> {
 /// Three parents merged into one linked node, then child for sync output.
 ///
 /// ```text
-/// writer_a → Node<Sync,Deferred> ─┐
+/// writer_a → Line<Sync,Deferred> ─┐
 ///                                 │
-/// writer_b → Node<Sync,Deferred> ─┼→ Node<Async,Deferred> → Node<Async,Sync> → output
+/// writer_b → Line<Sync,Deferred> ─┼→ Line<Async,Deferred> → Line<Async,Sync> → output
 ///                                 │
-/// writer_c → Node<Sync,Deferred> ─┘
+/// writer_c → Line<Sync,Deferred> ─┘
 /// ```
 #[test]
 fn merge_three_parents_via_linked() -> Result<(), Error> {
@@ -246,11 +246,11 @@ fn node_sink_deferred_output() -> Result<(), Error> {
 /// Multiple async sink nodes with PollAccumulator to verify data arrives.
 ///
 /// ```text
-/// writer_a → Node<Sync,Deferred> (PollDouble) ─┐
-///                                              ├→ Node<Async,Deferred> (sink_1, PollAccumulator)
-/// writer_b → Node<Sync,Deferred> (PollDouble) ─┘
+/// writer_a → Line<Sync,Deferred> (PollDouble) ─┐
+///                                              ├→ Line<Async,Deferred> (sink_1, PollAccumulator)
+/// writer_b → Line<Sync,Deferred> (PollDouble) ─┘
 ///
-/// writer_c → Node<Sync,Deferred> (PollDouble) ──→ Node<Async,Deferred> (sink_2, PollAccumulator)
+/// writer_c → Line<Sync,Deferred> (PollDouble) ──→ Line<Async,Deferred> (sink_2, PollAccumulator)
 /// ```
 ///
 /// Both sinks accumulate values. Test verifies correct values arrive.

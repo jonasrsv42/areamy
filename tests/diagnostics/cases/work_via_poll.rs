@@ -1,4 +1,4 @@
-// A work node `via` a poll builder: a work node can't own a poll node.
+// A work node `via` a poll node: a work node can't own one.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::poll::{self, future::line::FutureRoutine};

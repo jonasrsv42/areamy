@@ -6,7 +6,7 @@ mod downstream;
 pub use downstream::Downstream;
 
 /// [`Via`] is the owning edge: `up.via(down)?` moves `up` into `down` and returns `down`
-/// (work) or the resolved builder (poll).
+/// (work) or `down` with that input wired (poll).
 ///
 /// Both ends are single-sided; name a side with [crate::At::at]. The data type is an
 /// optional annotation: `up.via::<Frame>(down)?`.

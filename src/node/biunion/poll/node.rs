@@ -1,219 +1,248 @@
-//! Async biunion node split into four phase pollables sharing state via
-//! `Rc<RefCell<SharedState>>`:
+//! [Biunion], the poll node that runs a [BiunionRoutine](crate::poll::BiunionRoutine), from
+//! [`Thread::biunion`](crate::poll::Thread::biunion).
 //!
-//! - **Input** (one per [InputSide]: left, right): drain its edge → TrySend to the routine as
-//!   that side; a refused message is held until the routine wakes that side, and no signal is
-//!   read past it
-//! - **Work**: poll routine async work (woken by the routine's inputs or IO)
-//! - **Output**: drain Next → try_push downstream (at most BUDGET per poll), forward
-//!   flush/close/marker signals. A refusal parks it, the message held, until the edge wakes it.
+//! Its three kinds, left and right input then output, say how each end is wired. Wiring an end
+//! changes its kind, in any order:
 //!
-//! State machine (same as line node, `node::poll::NodeState`):
-//! - **Running**: Inputs drain, Work polls, Output drains
-//! - **Flushing**: Work polls routine until Ready → FlushReady
-//! - **FlushReady**: Output drains remaining output, forwards Flush → Running
-//! - **MarkerReady**: Work polls routine once (best-effort), Output forwards Marker → Running
-//! - **Forwarding**: a refused Flush or Marker waits in Output; delivered → Running
-//! - **CloseReady**: Output drains remaining output (an edge still refusing drops it), closes →
-//!   Closed
-//! - **Closed**: all phases return Closed
+//! - `.at::<Left>().input()`: the left input is Sync
+//! - `up.via(node.at::<Left>())`: the left input is Async, and the biunion owns `up`
+//! - `.output()`: the output is Sync
 //!
-//! Flush from either input triggers Flushing immediately (first-flush-wins). The other side
-//! reads nothing until Running again, so its held message lands after the Flush, as its
-//! queued ones do. A Flush on each side therefore ends two segments, the second empty.
-//!
-//! Close from either input closes the node once that side has handed over everything queued
-//! before the close: a refused message is held until the routine makes room. The other side's
-//! held message and everything still queued on it, signals included, are dropped; which side's
-//! close is read first can depend on wake order.
+//! Both input nodes are reserved at mint, so nodes mint in any order and a node never added
+//! leaves its slots empty at build.
 
-use super::phases::Phases;
-use crate::edge::rotate::Rotate;
-use crate::graph::{Receivable, Schedule};
+use super::builder::Options;
+use super::types::{BiunionConstraint, Types};
+use crate::edge::fanout::Fanout;
+use crate::error::Error;
+use crate::graph::{self, Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
-use crate::node::biunion::Inputs;
-use crate::node::biunion::poll::routine::BiunionRoutine;
-use crate::node::poll::NodeState;
-use crate::poll::{Budget, Phase};
-use crate::signal::Origin;
-use crate::thread::ThreadId;
-use crate::wake;
-use alloc::rc::Rc;
-use core::cell::RefCell;
+use crate::node::biunion::{self, Inputs};
+use crate::poll::DynSink;
+use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
+use crate::poll::graph::Reservations;
+use crate::poll::input::{self, Wired};
+use crate::poll::thread::Thread;
+use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
-mod input;
-mod output;
-mod work;
+pub mod build;
+pub mod resolve;
 
-#[cfg(test)]
-mod tests;
-
-pub use input::{Input, InputSide};
-pub use output::Output;
-pub use work::Work;
-
-/// The types one biunion node is built from. Bounds live here once, so phases take a single
-/// `T: Types`.
-pub trait Types {
-    type Left;
-    type Right;
-    type Out;
-    type Signal: Origin + Clone;
-    type ThreadId: ThreadId;
-    type Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>;
-    type LeftInlet: Receivable<Message = Message<Self::Left, Self::Signal>>;
-    type RightInlet: Receivable<Message = Message<Self::Right, Self::Signal>>;
-    /// The node's output: a [Fanout](crate::edge::fanout::Fanout) over several edges (`Out:
-    /// Clone`), or a [Single](crate::edge::single::Single) edge taking the move.
-    type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
-}
-
-/// [Types] from its parts, so [Node::phases] infers them from its arguments.
-pub struct Node<
-    LeftType,
-    RightType,
-    OutType,
-    SignalType,
-    ThreadIdType,
-    RoutineType,
-    LeftInletType,
-    RightInletType,
-    OutputType,
->(
-    PhantomData<
-        fn() -> (
-            LeftType,
-            RightType,
-            OutType,
-            SignalType,
-            ThreadIdType,
-            RoutineType,
-            LeftInletType,
-            RightInletType,
-            OutputType,
-        ),
+/// A poll node with two inputs and one output, wired as `LeftKind`, `RightKind` and `OutKind` say.
+/// See the [module docs](self) for how they change.
+#[must_use = "a node does nothing until owned (`via`) or added to a thread"]
+pub struct Biunion<'params, LeftKind, RightKind, OutKind, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+{
+    pub(crate) factory: T::Factory,
+    pub(crate) input: Inputs<
+        LeftKind::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
+        RightKind::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
     >,
-);
-
-impl<
-    LeftType,
-    RightType,
-    OutType,
-    SignalType,
-    ThreadIdType,
-    RoutineType,
-    LeftInletType,
-    RightInletType,
-    OutputType,
-> Types
-    for Node<
-        LeftType,
-        RightType,
-        OutType,
-        SignalType,
-        ThreadIdType,
-        RoutineType,
-        LeftInletType,
-        RightInletType,
-        OutputType,
-    >
-where
-    SignalType: Origin + Clone,
-    ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
-    LeftInletType: Receivable<Message = Message<LeftType, SignalType>>,
-    RightInletType: Receivable<Message = Message<RightType, SignalType>>,
-    OutputType: Rotate<Message = Message<OutType, SignalType>>,
-{
-    type Left = LeftType;
-    type Right = RightType;
-    type Out = OutType;
-    type Signal = SignalType;
-    type ThreadId = ThreadIdType;
-    type Routine = RoutineType;
-    type LeftInlet = LeftInletType;
-    type RightInlet = RightInletType;
-    type Output = OutputType;
+    pub(crate) output: OutKind::Output<'params, Message<T::Out, T::Signal>>,
+    pub(crate) options: Options,
+    pub(crate) _phantom: PhantomData<fn() -> T>,
 }
 
-/// Shared state between the two Inputs, Work, and Output phases.
-pub(crate) struct SharedState<T: Types> {
-    input: Inputs<Phase<T::LeftInlet>, Phase<T::RightInlet>>,
-    /// Which sides still feed the node; the node ends with its last.
-    open: Inputs<bool, bool>,
-    work: Phase<T::Routine>,
-    output: Phase<T::Output>,
-    state: NodeState<T::Signal>,
-    /// One input budget, shared by both sides.
-    budget: Budget,
+impl<'params, LeftKind, RightKind, OutKind, T> graph::Node
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+{
 }
 
-type Shared<T> = Rc<RefCell<SharedState<T>>>;
-
-impl<
-    LeftType,
-    RightType,
-    OutType,
-    SignalType,
-    ThreadIdType,
-    RoutineType,
-    LeftInletType,
-    RightInletType,
-    OutputType,
->
-    Node<
-        LeftType,
-        RightType,
-        OutType,
-        SignalType,
-        ThreadIdType,
-        RoutineType,
-        LeftInletType,
-        RightInletType,
-        OutputType,
-    >
+/// Only the states that can be owned: a thread checks the ones it takes by
+/// [GraphBuilder](crate::poll::graph::GraphBuilder).
+impl<'params, LeftKind, RightKind, T> Threaded
+    for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
-    SignalType: Origin + Clone,
-    ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
-    LeftInletType: Receivable<Message = Message<LeftType, SignalType>>,
-    RightInletType: Receivable<Message = Message<RightType, SignalType>>,
-    OutputType: Rotate<Message = Message<OutType, SignalType>>,
+    LeftKind: Wired,
+    RightKind: Wired,
+    T: Types<'params>,
 {
-    /// Create all four phase pollables sharing state. Binds every output edge to `output_wake`
-    /// before anything is pushed, so no refusal goes unwoken. Here, not at `pushes`: the
-    /// node's wakers don't exist yet then.
-    pub fn phases(
-        input: Inputs<Phase<LeftInletType>, Phase<RightInletType>>,
-        work: Phase<RoutineType>,
-        mut output: OutputType,
-        output_wake: wake::Waker,
-        budget: Budget,
-    ) -> Phases<Self> {
-        let waker = output_wake.local.clone();
-        Schedule::schedule(&mut output, output_wake);
-        let shared = Rc::new(RefCell::new(SharedState {
-            input,
-            open: Inputs {
-                left: true,
-                right: true,
+    type ThreadId = T::ThreadId;
+}
+
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<In<biunion::Left>>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Left, T::Signal>;
+}
+
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<In<biunion::Right>>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Right, T::Signal>;
+}
+
+impl<'params, LeftKind, RightKind, OutKind, T> Edge<Out>
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+{
+    type Message = Message<T::Out, T::Signal>;
+}
+
+// ============================================================
+// Constructor — both inputs deferred
+// ============================================================
+
+impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
+    /// Create a [Biunion] with no end wired.
+    ///
+    /// Resolve inputs and output via wiring methods:
+    /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
+    /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
+    /// - `.output()` → Sync output
+    pub fn biunion<LeftType, RightType, OutType, SignalType, FactoryType>(
+        &mut self,
+        factory: FactoryType,
+    ) -> Biunion<
+        'params,
+        Deferred,
+        Deferred,
+        Deferred,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
+    >
+    where
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
+            Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
+    {
+        Biunion::deferred(factory, self.reservations())
+    }
+}
+
+impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, T> {
+    pub(crate) fn deferred(
+        factory: T::Factory,
+        reservations: &mut Reservations<T::ThreadId>,
+    ) -> Self {
+        Self::with_options(factory, reservations, Options::default())
+    }
+
+    /// A deferred node with `options`, set before any edge exists.
+    pub(crate) fn with_options(
+        factory: T::Factory,
+        reservations: &mut Reservations<T::ThreadId>,
+        options: Options,
+    ) -> Self {
+        Self {
+            factory,
+            // Reserved at mint: a node never added leaves its slots empty at build.
+            input: Inputs {
+                left: reservations.reserve(),
+                right: reservations.reserve(),
             },
-            work,
-            output: Phase {
-                target: output,
-                waker,
-            },
-            state: NodeState::Running,
-            budget,
-        }));
-        Phases {
-            inputs: Inputs {
-                left: Input::new(shared.clone()),
-                right: Input::new(shared.clone()),
-            },
-            work: Work::new(shared.clone()),
-            output: Output::new(shared),
+            output: Null::new(),
+            options,
+            _phantom: PhantomData,
         }
     }
+}
+
+// ============================================================
+// .output() — Sync
+// ============================================================
+
+impl<'params, LeftKind, RightKind, T> Biunion<'params, LeftKind, RightKind, Deferred, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    T: Types<'params>,
+{
+    /// Resolve the output to [`Sync`], which pushes into every edge `pushes` adds, so its data
+    /// must be `Clone`. Data that isn't leaves by one edge: `node.via(consumer)`.
+    pub fn output(self) -> Biunion<'params, LeftKind, RightKind, Sync, T>
+    where
+        T::Out: Clone + Send + core::marker::Sync,
+    {
+        Biunion {
+            factory: self.factory,
+            input: self.input,
+            output: Fanout::new(),
+            options: self.options,
+            _phantom: PhantomData,
+        }
+    }
+}
+
+// ============================================================
+// Get<_, Left/Right> — Sync inputs with multiplicity
+// ============================================================
+
+impl<'params, ConnectionType, RightKind, OutKind, T> Get<ConnectionType, biunion::Left>
+    for Biunion<'params, Sync, RightKind, OutKind, T>
+where
+    ConnectionType: ?Sized,
+    RightKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+    input::sync::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
+{
+    fn get(&self) -> Result<Box<ConnectionType>, Error> {
+        Get::get(&self.input.left.edge)
+    }
+}
+
+impl<'params, ConnectionType, LeftKind, OutKind, T> Get<ConnectionType, biunion::Right>
+    for Biunion<'params, LeftKind, Sync, OutKind, T>
+where
+    ConnectionType: ?Sized,
+    LeftKind: InputKind,
+    OutKind: OutputKind,
+    T: Types<'params>,
+    input::sync::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
+{
+    fn get(&self) -> Result<Box<ConnectionType>, Error> {
+        Get::get(&self.input.right.edge)
+    }
+}
+
+// ============================================================
+// Add<DynSink> — Sync output
+// ============================================================
+
+impl<'params, LeftKind, RightKind, T> Add<<Self as Outputs>::Sink>
+    for Biunion<'params, LeftKind, RightKind, Sync, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    T: Types<'params>,
+    T::Out: Clone + Send + core::marker::Sync,
+{
+    fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
+        self.output.add(connection);
+        Ok(())
+    }
+}
+
+impl<'params, LeftKind, RightKind, T> Outputs for Biunion<'params, LeftKind, RightKind, Sync, T>
+where
+    LeftKind: InputKind,
+    RightKind: InputKind,
+    T: Types<'params>,
+    T::Out: Clone + Send + core::marker::Sync,
+{
+    type Sink = DynSink<'params, Self::Message>;
 }

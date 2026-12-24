@@ -1,8 +1,8 @@
-//! Builder tests: GraphBuilder::build, Upstream::build, and typestate transitions.
+//! Node tests: GraphBuilder::build, Upstream::build, and typestate transitions.
 
-use super::node::Node;
-use super::options::Options;
-use super::types::{PollBiunion, Types};
+use super::builder::Options;
+use super::node::Biunion;
+use super::types::{BiunionConstraint, Types};
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
@@ -89,21 +89,23 @@ impl Upstream<'static> for MockParent {
 /// Macro to create a deferred biunion node with correct type annotation.
 macro_rules! deferred {
     ($reservations:expr) => {
-        Node::<_, _, _, PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>>::deferred(
-            mock_factory(),
-            $reservations,
-        )
+        Biunion::<
+            _,
+            _,
+            _,
+            BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+        >::deferred(mock_factory(), $reservations)
     };
 }
 
 /// Checked by the compiler, never run: no bound on the data, so none a same-thread node must meet.
-/// The builder crosses to its thread; its messages don't.
+/// The node crosses to its thread; its messages don't.
 #[expect(dead_code)]
 fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     fn builds<'params, ThreadIdType: ThreadId, N: GraphBuilder<'params, ThreadIdType>>() {}
     fn owned<'params, N: Upstream<'params>>() {}
-    builds::<T::ThreadId, Node<'params, Async, Async, Deferred, T>>();
-    owned::<Node<'params, Async, Async, Deferred, T>>();
+    builds::<T::ThreadId, Biunion<'params, Async, Async, Deferred, T>>();
+    owned::<Biunion<'params, Async, Async, Deferred, T>>();
 }
 
 // ============================================================
@@ -198,11 +200,11 @@ fn an_owned_biunion_feeds_its_owner_within_its_budget() {
         budget: Budget::default().output(NonZeroUsize::MIN),
         ..Options::default()
     };
-    let node = Node::<
+    let node = Biunion::<
         _,
         _,
         _,
-        PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+        BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options)
     .at::<Left>()
     .input()
@@ -231,7 +233,7 @@ fn async_async_deferred_as_parent() {
 }
 
 // ============================================================
-// Builder order — right resolved before left
+// Wiring order — right resolved before left
 // ============================================================
 
 #[test]
@@ -313,7 +315,7 @@ fn sync_left_async_right_as_parent() {
 }
 
 // ============================================================
-// Builder order — output before inputs
+// Wiring order — output before inputs
 // ============================================================
 
 #[test]
@@ -381,11 +383,11 @@ fn delivered_in_one_round(budget: Budget) -> usize {
         budget,
         ..Options::default()
     };
-    let mut node = Node::<
+    let mut node = Biunion::<
         _,
         _,
         _,
-        PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+        BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options)
     .at::<Left>()
     .input()
@@ -436,11 +438,11 @@ fn delivered_from_a_parent_in_one_round(budget: Budget) -> usize {
         budget,
         ..Options::default()
     };
-    let node = Node::<
+    let node = Biunion::<
         _,
         _,
         _,
-        PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+        BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options);
     let node = PushingParent.via(node.at::<Left>()).unwrap();
     let mut node = MockParent.via(node.at::<Right>()).unwrap().output();
@@ -471,11 +473,11 @@ fn a_side_out_of_budget_wakes_its_own_slot() {
         budget: Budget::default().input(NonZeroUsize::MIN),
         ..Options::default()
     };
-    let mut node = Node::<
+    let mut node = Biunion::<
         _,
         _,
         _,
-        PollBiunion<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+        BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options)
     .at::<Left>()
     .input()

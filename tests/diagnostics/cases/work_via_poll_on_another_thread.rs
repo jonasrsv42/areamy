@@ -1,4 +1,4 @@
-// A work node `via` a poll builder on another thread: the thread mismatch prints too, and first.
+// A work node `via` a poll node on another thread: the thread mismatch prints too, and first.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::poll::{self, future::line::FutureRoutine};

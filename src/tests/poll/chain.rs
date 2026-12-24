@@ -14,7 +14,7 @@ use core::num::NonZeroUsize;
 
 use super::mock::{Double, IoThread, PollDouble};
 
-/// Sync writer → Node<Sync, Sync> (terminal) → sync output.
+/// Sync writer → Line<Sync, Sync> (terminal) → sync output.
 /// Data only appears in output after poll() processes it.
 #[test]
 fn sync_to_async_terminal_to_sync() -> Result<(), Error> {
@@ -96,7 +96,7 @@ fn a_parked_node_leaves_its_thread_running() -> Result<(), Error> {
     })
 }
 
-/// Node<Sync, Deferred> → Node<Async, Sync> via a local `via` edge.
+/// Line<Sync, Deferred> → Line<Async, Sync> via a local `via` edge.
 /// Both async nodes use poll() to process data.
 #[test]
 fn async_chain_with_local_edges() -> Result<(), Error> {

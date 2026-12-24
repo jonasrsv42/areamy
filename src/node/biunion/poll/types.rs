@@ -1,6 +1,6 @@
-//! What a poll biunion builder carries besides its edge kinds.
+//! What a poll [`Biunion`](super::node::Biunion) is built from besides its kinds.
 //!
-//! The edge kinds stay direct parameters of [`Node`](super::node::Node): impls pick by them.
+//! The kinds stay direct parameters of the node: impls pick by them.
 //! The rest ride along unchanged through every transition, so they are one parameter.
 
 use crate::node::biunion::poll::factory::BiunionRoutineFactory;
@@ -20,12 +20,12 @@ pub trait Types<'params>: 'params {
 }
 
 /// [Types] from its parts, so `thread.biunion(factory)` infers them.
-pub struct PollBiunion<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>(
+pub struct BiunionConstraint<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>(
     PhantomData<fn() -> (LeftType, RightType, OutType, Signal, ThreadIdType, Factory)>,
 );
 
 impl<'params, LeftType, RightType, OutType, Signal, ThreadIdType, Factory> Types<'params>
-    for PollBiunion<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>
+    for BiunionConstraint<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>
 where
     LeftType: 'params,
     RightType: 'params,

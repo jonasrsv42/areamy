@@ -4,11 +4,11 @@ use crate::graph::{Multiplicity, Unary};
 mod default;
 
 /// [`Add`] gives a node a connection to keep, such as a sink to push its output into or an
-/// upstream to schedule. A node implements it once per kind of connection it takes, at each
-/// [Multiplicity] it takes one.
+/// upstream to schedule. A node implements it for each kind of connection it takes, once per
+/// [Multiplicity] that takes one.
 ///
-/// The connection is usually a `dyn` type, so a node keeps connections of different concrete types
-/// alike.
+/// The connection is usually a `dyn` type, so a node keeps connections of different concrete
+/// types.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot take this connection",
     label = "does not accept `{ConnectionType}`",

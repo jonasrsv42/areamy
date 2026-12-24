@@ -6,7 +6,7 @@ use crate::edge::single::Single;
 use crate::error::{Error, ErrorKind};
 use crate::message::Message;
 use crate::node::biunion::Inputs;
-use crate::node::biunion::poll::node;
+use crate::node::biunion::poll::phases;
 use crate::node::biunion::poll::routine::BiunionRoutine;
 use crate::node::biunion::poll::routine::tests::{MockBiunion, noop_biunion_wakers};
 use crate::poll::context::mock::noop_context;
@@ -26,8 +26,17 @@ type Signal = Trackable<&'static str>;
 type Inlet = input::sync::Receiver<Message<usize>>;
 type Outlet = edge::sync::Sender<Message<usize>>;
 /// One output edge: the node takes a [Single], so these tests run its hold and retry.
-type Node<R> =
-    node::Node<usize, usize, usize, Signal, DefaultThread, R, Inlet, Inlet, Single<Outlet>>;
+type Constraint<R> = phases::PhaseConstraint<
+    usize,
+    usize,
+    usize,
+    Signal,
+    DefaultThread,
+    R,
+    Inlet,
+    Inlet,
+    Single<Outlet>,
+>;
 type Flag = Rc<Cell<bool>>;
 
 /// A routine these tests can run a node over.
@@ -52,9 +61,9 @@ impl Woken {
 
 /// A biunion node with the edges into and out of it.
 struct Biunion<R: Routine> {
-    input: Inputs<Input<Node<R>, Left>, Input<Node<R>, Right>>,
-    work: Work<Node<R>>,
-    output: Output<Node<R>>,
+    input: Inputs<Input<Constraint<R>, Left>, Input<Constraint<R>, Right>>,
+    work: Work<Constraint<R>>,
+    output: Output<Constraint<R>>,
     upstream: Inputs<input::sync::Sender<Message<usize>>, input::sync::Sender<Message<usize>>>,
     downstream: edge::sync::Receiver<Message<usize>>,
     woken: Woken,
@@ -98,7 +107,7 @@ impl<R: Routine> Biunion<R> {
             right: right_waker.clone(),
         });
 
-        let phases = node::Node::phases(
+        let phases = phases::PhaseConstraint::phases(
             Inputs {
                 left: Phase {
                     target: left,

@@ -68,8 +68,8 @@ pub trait Types {
     type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
-/// [Types] from its parts, so [Node::phases] infers them from its arguments.
-pub struct Node<
+/// [Types] from its parts, so [PhaseConstraint::phases] infers them from its arguments.
+pub struct PhaseConstraint<
     LeftType,
     RightType,
     OutType,
@@ -106,7 +106,7 @@ impl<
     RightInletType,
     OutputType,
 > Types
-    for Node<
+    for PhaseConstraint<
         LeftType,
         RightType,
         OutType,
@@ -168,7 +168,7 @@ impl<
     RightInletType,
     OutputType,
 >
-    Node<
+    PhaseConstraint<
         LeftType,
         RightType,
         OutType,

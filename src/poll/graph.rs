@@ -31,15 +31,15 @@ use alloc::vec::Vec;
 /// A node's index in its thread's graph.
 pub(crate) type NodeId = usize;
 
-/// A pollable and the context it's polled with.
-pub(crate) struct Node<'params, ThreadIdType: ThreadId> {
+/// A pollable placed in its slot, and the context it's polled with.
+pub(crate) struct Placed<'params, ThreadIdType: ThreadId> {
     pub(crate) pollable: Box<dyn Pollable<ThreadId = ThreadIdType> + 'params>,
     pub(crate) cx: Context,
 }
 
 /// The poll loop's nodes, each at its id; a finished one is `None`.
 pub(crate) struct Runtime<'params, ThreadIdType: ThreadId> {
-    pub(crate) nodes: Vec<Option<Node<'params, ThreadIdType>>>,
+    pub(crate) nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
 
 /// The graph being built on the poll thread. `!Send`.
@@ -49,7 +49,7 @@ pub struct Graph<'params, ThreadIdType: ThreadId> {
     /// Made the consumer of this graph's wakes by [Self::finish].
     uninit: Uninit,
     /// A place per id handed out, reserved ones included; `None` until added.
-    nodes: Vec<Option<Node<'params, ThreadIdType>>>,
+    nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
 
 impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
@@ -75,7 +75,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
         slot: Slot<ThreadIdType>,
         pollable: impl Pollable<ThreadId = ThreadIdType> + 'params,
     ) {
-        let node = Node {
+        let placed = Placed {
             pollable: Box::new(pollable),
             cx: slot.cx,
         };
@@ -87,7 +87,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
             added_past_the_graph(slot.id, self.nodes.len());
             return;
         };
-        *place = Some(node);
+        *place = Some(placed);
     }
 
     /// The runtime, each node at its id, and the consumer of their wakes. O(n).

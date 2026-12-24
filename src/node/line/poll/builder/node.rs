@@ -38,7 +38,7 @@ use crate::error::Error;
 use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
-use crate::node::line::poll::node;
+use crate::node::line::poll::phases;
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready, Wired};
@@ -350,7 +350,7 @@ fn assemble<'params, T, TargetType, OutputType>(
         work: work.cx().clone(),
         output: output_slot.cx().wake.local.clone(),
     });
-    let (input_phase, work_phase, output_phase) = node::Node::phases(
+    let (input_phase, work_phase, output_phase) = phases::PhaseConstraint::phases(
         Phase {
             target: input.target,
             waker: input_waker,

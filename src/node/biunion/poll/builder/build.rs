@@ -9,7 +9,7 @@ use crate::graph::Receivable;
 use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::factory::{BiunionRoutineFactory, BiunionWakers};
-use crate::node::biunion::poll::node;
+use crate::node::biunion::poll::phases;
 use crate::poll::edge::{self, Deferred, OutputKind};
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::poll::input::{Ready, Wired};
@@ -42,7 +42,7 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
         work: work.cx().clone(),
         output: output_slot.cx().wake.local.clone(),
     });
-    let phases = node::Node::phases(
+    let phases = phases::PhaseConstraint::phases(
         Inputs {
             left: Phase {
                 target: inputs.left.target,

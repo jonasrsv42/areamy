@@ -80,8 +80,16 @@ pub trait Types {
     type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
-/// [Types] from its parts, so [Node::phases] infers them from its arguments.
-pub struct Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>(
+/// [Types] from its parts, so [PhaseConstraint::phases] infers them from its arguments.
+pub struct PhaseConstraint<
+    InType,
+    OutType,
+    SignalType,
+    ThreadIdType,
+    RoutineType,
+    InletType,
+    OutputType,
+>(
     PhantomData<
         fn() -> (
             InType,
@@ -96,7 +104,15 @@ pub struct Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletTyp
 );
 
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType> Types
-    for Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
+    for PhaseConstraint<
+        InType,
+        OutType,
+        SignalType,
+        ThreadIdType,
+        RoutineType,
+        InletType,
+        OutputType,
+    >
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,
@@ -130,7 +146,7 @@ type Shared<T> = Rc<RefCell<SharedState<T>>>;
 pub type Phases<T> = (Input<T>, Work<T>, Output<T>);
 
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
-    Node<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
+    PhaseConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
 where
     SignalType: Origin + Clone,
     ThreadIdType: ThreadId,

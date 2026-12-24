@@ -4,7 +4,7 @@ pub(crate) mod tls;
 
 use crate::error::{Error, ErrorKind};
 use crate::fatal;
-use crate::poll::graph::{GraphBuilder, Node, Reservations, Reserved, Runtime};
+use crate::poll::graph::{GraphBuilder, Placed, Reservations, Reserved, Runtime};
 use crate::poll::scheduler::Consumer;
 use crate::thread::SpawnOptions;
 use crate::thread::callback::{self, InitGuard, OnDone};
@@ -200,7 +200,7 @@ fn poll_loop<ThreadIdType: ThreadId>(
         let Some(slot) = runtime.nodes.get_mut(node_id) else {
             return Err(fatal!("woken for node {node_id}, not in this graph"));
         };
-        let Some(Node { pollable, cx }) = slot.as_mut() else {
+        let Some(Placed { pollable, cx }) = slot.as_mut() else {
             // Benign: a cross-thread producer or sibling node can fire
             // this slot's waker after we eager-dropped the node on a
             // prior Ready/Closed. Silently skip.

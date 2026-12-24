@@ -4,13 +4,13 @@
 use super::first_error::{self, OnFirstError};
 use crate::thread::done::Failure;
 use crate::thread::join::{BundleJoin, Spawned};
-use crate::thread::type_erase::TypeErasedInternalThreadStream;
+use crate::thread::type_erase::BundledThread;
 use std::thread::Scope;
 
 /// A bundle of idle threads that can be started together.
 #[derive(Default)]
 pub struct ThreadBundle<'params> {
-    threads: Vec<Box<dyn TypeErasedInternalThreadStream<'params> + 'params>>,
+    threads: Vec<Box<dyn BundledThread<'params> + 'params>>,
     on_first_error: Vec<OnFirstError<'params>>,
 }
 
@@ -26,7 +26,7 @@ impl<'params> ThreadBundle<'params> {
 
     /// Add a [ThreadStream](crate::work::ThreadStream) or [poll::Thread](crate::poll::Thread), or
     /// one configured with `with()` (a [Spawn](crate::thread::Spawn)).
-    pub fn add(&mut self, thread: impl TypeErasedInternalThreadStream<'params>) -> &mut Self {
+    pub fn add(&mut self, thread: impl BundledThread<'params>) -> &mut Self {
         self.threads.push(Box::new(thread));
         self
     }

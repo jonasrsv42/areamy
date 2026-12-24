@@ -6,9 +6,11 @@ use crate::error::{Error, ErrorKind};
 use crate::fatal;
 use crate::poll::graph::{GraphBuilder, Node, Reservations, Reserved, Runtime};
 use crate::poll::scheduler::Consumer;
+use crate::thread::SpawnOptions;
 use crate::thread::callback::{self, InitGuard, OnDone};
 use crate::thread::done::Done;
 use crate::thread::join::Spawned;
+use crate::thread::type_erase::{BundledThread, Task};
 use crate::thread::{Join, Spawn, ThreadId};
 use std::thread::Scope;
 
@@ -229,6 +231,24 @@ fn poll_loop<ThreadIdType: ThreadId>(
     }
 
     Ok(())
+}
+
+impl<'params, ThreadIdType: ThreadId> BundledThread<'params> for Thread<'params, ThreadIdType> {
+    fn on_done(&mut self, callback: OnDone<'params>) {
+        Thread::on_done(self, move |done| callback(done));
+    }
+
+    fn into_task(self: Box<Self>) -> Task<'params> {
+        Box::new((*self).into_task())
+    }
+
+    fn thread_name(&self) -> &'static str {
+        ThreadIdType::name()
+    }
+
+    fn spawn_options(&self) -> SpawnOptions {
+        SpawnOptions::default()
+    }
 }
 
 #[cfg(test)]

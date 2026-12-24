@@ -3,7 +3,7 @@
 //! [`ThreadBundle::on_first_error`]: super::ThreadBundle::on_first_error
 
 use crate::thread::done::Failure;
-use crate::thread::type_erase::TypeErasedInternalThreadStream;
+use crate::thread::type_erase::BundledThread;
 use alloc::sync::Arc;
 use core::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
@@ -24,7 +24,7 @@ pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'param
 /// cannot escape into the spawn closure (which would otherwise
 /// double-panic when fired from the panic path).
 pub(super) fn inject<'params>(
-    threads: &mut [Box<dyn TypeErasedInternalThreadStream<'params> + 'params>],
+    threads: &mut [Box<dyn BundledThread<'params> + 'params>],
     callbacks: Vec<OnFirstError<'params>>,
 ) {
     if callbacks.is_empty() {

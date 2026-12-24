@@ -273,7 +273,7 @@ where
 /// Get a sink for the left input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Left> for Biunion<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     waking::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
@@ -284,7 +284,7 @@ where
 /// Get a sink for the right input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Right> for Biunion<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     waking::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

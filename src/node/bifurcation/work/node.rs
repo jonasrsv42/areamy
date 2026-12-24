@@ -277,7 +277,7 @@ fn accept<T: Types>(
 /// Get a sink for this node's input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Bifurcation<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

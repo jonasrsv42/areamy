@@ -14,8 +14,6 @@ pub struct Writer<'params, MessageType> {
     inner: Box<DynSink<'params, MessageType>>,
 }
 
-impl<MessageType> Connection for Writer<'_, MessageType> {}
-
 impl<'params, MessageType> Writer<'params, MessageType> {
     /// Write into `node` with a signal type other than [Trackable](crate::Trackable); otherwise
     /// use [Writes::writer]. Name a side with [crate::At::at_ref].

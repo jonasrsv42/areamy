@@ -26,7 +26,7 @@ impl<NodeType: Connection, MultiplicityType> Connection
 impl<ConnectionType, NodeType, MultiplicityType> Get<ConnectionType, Unary>
     for SelectMut<'_, NodeType, MultiplicityType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     NodeType: Get<ConnectionType, MultiplicityType>,
     MultiplicityType: Multiplicity,
 {
@@ -38,7 +38,7 @@ where
 impl<ConnectionType, NodeType, MultiplicityType> Add<ConnectionType, Unary>
     for SelectMut<'_, NodeType, MultiplicityType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     NodeType: Add<ConnectionType, MultiplicityType>,
     MultiplicityType: Multiplicity,
 {

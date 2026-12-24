@@ -95,7 +95,7 @@ impl<MessageType, ThreadIdType> Connection for WriterBuffer<MessageType, ThreadI
 impl<ConnectionType, MessageType, ThreadIdType> Get<ConnectionType>
     for WriterBuffer<MessageType, ThreadIdType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Receiver<MessageType>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

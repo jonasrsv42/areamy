@@ -1,6 +1,5 @@
 use crate::error::Error;
 use crate::graph;
-use crate::graph::Connection;
 use crate::pull::Pullable;
 use crate::reader;
 use crate::thread::{DefaultThread, Threaded};
@@ -11,8 +10,6 @@ pub struct Reader<'params, MessageType> {
     // If one does not want a heap allocation then reading directly from the pullable is OK.
     pullable: Box<dyn Pullable<ThreadId = DefaultThread, Message = MessageType> + 'params>,
 }
-
-impl<MessageType> Connection for Reader<'_, MessageType> {}
 
 impl<'params, MessageType> Reader<'params, MessageType> {
     pub fn new(

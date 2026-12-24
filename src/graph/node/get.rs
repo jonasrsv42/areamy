@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph::{Connection, Multiplicity, Unary};
+use crate::graph::{Multiplicity, Unary};
 
 mod default;
 
@@ -9,18 +9,18 @@ mod default;
 /// Such as getting one of its input queues and adding as output queue to a different node.
 /// E.g. for receiving outgoing or ingoing connections.
 ///
-/// [Get] is generic over [Connection] to allow [Get::get] different types, for example
+/// [Get] is generic over the connection to allow [Get::get] different types, for example
 /// [crate::work::Sink] or [crate::poll::Sink]. It is also ?Sized because we make liberal use of
 /// dynamic dispatch, hence a common pattern is to [Get::get] a `dyn Trait`
 /// (see [crate::graph::BoxAs]).
 ///
 /// [Get] is generic over [Multiplicity] to allow [Get::get] multiple inbound
-/// [Connection] for a single node. Per default all implementations are [Unary] unless
+/// connections for a single node. Per default all implementations are [Unary] unless
 /// otherwise stated to avoid specifying [Multiplicity] where not necessary.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot provide this connection",
     label = "has no `{ConnectionType}`"
 )]
-pub trait Get<ConnectionType: Connection + ?Sized, MultiplicityType: Multiplicity = Unary> {
+pub trait Get<ConnectionType: ?Sized, MultiplicityType: Multiplicity = Unary> {
     fn get(&self) -> Result<Box<ConnectionType>, Error>;
 }

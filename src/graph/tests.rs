@@ -35,8 +35,6 @@ impl Clone for Counted {
 /// A sink that accepts everything but fails to close, with its name as the error.
 pub struct FailingClose(pub &'static str);
 
-impl Connection for FailingClose {}
-
 impl Pushable for FailingClose {
     fn push(&mut self, _msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
         Ok(())
@@ -78,8 +76,6 @@ impl Bounded {
         }
     }
 }
-
-impl Connection for Bounded {}
 
 impl Pushable for Bounded {
     fn push(&mut self, msg: Message<usize, Trackable<&'static str>>) -> Result<(), Error> {
@@ -439,8 +435,6 @@ impl AsyncNode {
     }
 }
 
-impl Connection for AsyncNode {}
-
 impl Threaded for AsyncNode {
     type ThreadId = DefaultThread;
 }
@@ -495,8 +489,6 @@ fn pollable_processes_available_input() {
 struct ClosingAsyncNode {
     input: Receiver<Message<usize>>,
 }
-
-impl Connection for ClosingAsyncNode {}
 
 impl Threaded for ClosingAsyncNode {
     type ThreadId = DefaultThread;

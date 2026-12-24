@@ -1,5 +1,4 @@
 use crate::error::Error;
-use crate::graph::Connection;
 
 mod default;
 
@@ -11,7 +10,7 @@ mod default;
 ///
 /// The exact semantics of close (e.g., first-close-wins vs refcounted) are up to the
 /// implementation.
-pub trait Closeable: Connection {
+pub trait Closeable {
     /// Close this connection, signaling no more data will be sent.
     fn close(&mut self) -> Result<(), Error>;
 }

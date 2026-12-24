@@ -290,7 +290,7 @@ where
 impl<'params, ConnectionType, OutEdgeType, T> Get<ConnectionType>
     for Node<'params, Sync, OutEdgeType, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     OutEdgeType: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,

@@ -1,6 +1,6 @@
 use crate::signal::Origin;
 
-/// A [`Message`] is what travels a data [crate::graph::Connection] in our graph. It is
+/// A [`Message`] is what travels a data connection in our graph. It is
 /// made of two parts: its [Message::Data] and its [Message::Signal].
 ///
 /// A [crate::graph::Outlet] or [crate::graph::Inlet] names the [Message] it carries.

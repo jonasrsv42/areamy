@@ -14,13 +14,11 @@ mod tests {
     use crate::Trackable;
     use crate::node::line::routine::tests::MockLine;
     use crate::thread::Threaded;
-    use crate::{Connection, DefaultThread, Message, Pullable, error::Error};
+    use crate::{DefaultThread, Message, Pullable, error::Error};
 
     struct Root {
         value: usize,
     }
-
-    impl Connection for Root {}
 
     impl Threaded for Root {
         type ThreadId = DefaultThread;

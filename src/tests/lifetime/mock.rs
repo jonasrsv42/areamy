@@ -8,7 +8,7 @@
 use crate::Accept;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::error::Error;
-use crate::graph::{Connection, Schedule, TryPush};
+use crate::graph::{Schedule, TryPush};
 use crate::poll::Context;
 use crate::poll::DynSink;
 use crate::tests::mock::WakingOutput;
@@ -234,8 +234,6 @@ pub(super) struct BorrowingSink<'a> {
     pub(super) _config: &'a usize,
     pub(super) forward: Box<DynSink<'static, Message<usize>>>,
 }
-
-impl<'a> Connection for BorrowingSink<'a> {}
 
 impl<'a> Schedule for BorrowingSink<'a> {
     fn schedule(&mut self, waker: wake::Waker) {

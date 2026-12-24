@@ -1,4 +1,3 @@
-use crate::graph::Connection;
 use crate::wake;
 
 mod default;
@@ -10,7 +9,7 @@ mod default;
 /// Bound once, not passed per refusal: there is no try-then-register race, and a wake only means
 /// "retry". A concrete [wake::Waker]: not generic over the waker (a node behind a dyn sink
 /// can't pick one), not a poll `Context` (no timers in `graph`).
-pub trait Schedule: Connection {
+pub trait Schedule {
     /// Schedule `waker`. By value: the connection keeps it, so the caller decides whether to
     /// clone.
     fn schedule(&mut self, waker: wake::Waker);

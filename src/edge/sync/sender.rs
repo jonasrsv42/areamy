@@ -215,7 +215,7 @@ impl<MessageType> Closeable for Sender<MessageType> {
 
 impl<ConnectionType, MessageType> Get<ConnectionType> for Sender<MessageType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

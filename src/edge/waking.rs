@@ -97,8 +97,6 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-impl<MessageType> Connection for Sender<MessageType> {}
-
 impl<MessageType> Connection for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
@@ -147,7 +145,7 @@ impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
 
 impl<ConnectionType, MessageType> Get<ConnectionType> for Receiver<MessageType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

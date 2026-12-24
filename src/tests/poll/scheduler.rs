@@ -3,7 +3,6 @@
 
 use crate::edge::sync::tests::wait_until;
 use crate::error::Error;
-use crate::graph::Connection;
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder, NodeId, Reserved};
 use crate::poll::{Context, Pollable};
@@ -49,8 +48,6 @@ struct Counted {
     stop: Arc<AtomicBool>,
     polls: Arc<Vec<AtomicUsize>>,
 }
-
-impl Connection for Counted {}
 
 impl Threaded for Counted {
     type ThreadId = IoThread;
@@ -165,8 +162,6 @@ struct Inner {
     polls: u8,
 }
 
-impl Connection for Inner {}
-
 impl Threaded for Inner {
     type ThreadId = InnerThread;
 }
@@ -199,8 +194,6 @@ struct Outer {
     ran: bool,
     same: Arc<Mutex<Option<bool>>>,
 }
-
-impl Connection for Outer {}
 
 impl Threaded for Outer {
     type ThreadId = OuterThread;

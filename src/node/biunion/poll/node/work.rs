@@ -1,6 +1,5 @@
 use super::{Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::Connection;
 use crate::node::poll::Drive;
 use crate::poll::Context;
 use crate::poll::Pollable;
@@ -15,8 +14,6 @@ impl<T: Types> Work<T> {
         Self { shared }
     }
 }
-
-impl<T: Types> Connection for Work<T> {}
 
 impl<T: Types> Threaded for Work<T> {
     type ThreadId = T::ThreadId;

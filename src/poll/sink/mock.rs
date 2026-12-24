@@ -2,7 +2,7 @@
 
 use crate::Trackable;
 use crate::error::Error;
-use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPush, TryPushable};
+use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::wake;
 use alloc::sync::Arc;
@@ -19,8 +19,6 @@ pub(crate) struct ScheduleOnly {
     pub(crate) schedules: Arc<AtomicUsize>,
     pub(crate) closed: Arc<AtomicBool>,
 }
-
-impl Connection for ScheduleOnly {}
 
 impl Outlet for ScheduleOnly {
     type Message = Message<usize, Signal>;

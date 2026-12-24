@@ -1,6 +1,6 @@
 use super::{Shared, SharedState, Types};
 use crate::error::Error;
-use crate::graph::{Connection, Unary};
+use crate::graph::Unary;
 use crate::node::poll::Emit;
 use crate::poll::Context;
 use crate::poll::Pollable;
@@ -16,8 +16,6 @@ impl<T: Types> Output<T> {
         Self { shared }
     }
 }
-
-impl<T: Types> Connection for Output<T> {}
 
 impl<T: Types> Threaded for Output<T> {
     type ThreadId = T::ThreadId;

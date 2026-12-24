@@ -1,5 +1,3 @@
-use crate::graph::Connection;
-
 /// [`BoxAs`] lifts a concrete type into dynamic dispatch: it boxes `Self` as the `dyn` connection
 /// `ConnectionType` (unsizing to a generic target, which stable Rust can't name). Each `dyn` kind
 /// implements it once, as a blanket over everything that is that kind, so one generic
@@ -18,6 +16,6 @@ use crate::graph::Connection;
     message = "`{Self}` cannot be lifted into `{ConnectionType}`",
     label = "only `dyn work::Sink` or `dyn poll::Sink` (+ Send + Sync) are lift targets"
 )]
-pub trait BoxAs<ConnectionType: Connection + ?Sized> {
+pub trait BoxAs<ConnectionType: ?Sized> {
     fn box_as(self) -> Box<ConnectionType>;
 }

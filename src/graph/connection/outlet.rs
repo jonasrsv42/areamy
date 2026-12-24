@@ -1,5 +1,4 @@
 use crate::graph;
-use crate::graph::Connection;
 
 mod default;
 mod pushable;
@@ -8,9 +7,9 @@ mod try_pushable;
 pub use pushable::Pushable;
 pub use try_pushable::{TryPush, TryPushable};
 
-/// An [`Outlet`] is a data [Connection] in our graph, it is used for dataflow.
+/// An [`Outlet`] is a data connection in our graph, it is used for dataflow.
 /// The associated [Outlet::Message] is the [graph::Message] that can be pushed through this
-/// [Connection], usually a [crate::message::Message<DataType, SignalType>]. How a push behaves
+/// connection, usually a [crate::message::Message<DataType, SignalType>]. How a push behaves
 /// is up to [TryPushable] and [Pushable].
 ///
 /// An upstream holds an [Outlet] into its downstream's input and pushes into it when worked.
@@ -22,7 +21,7 @@ pub use try_pushable::{TryPush, TryPushable};
 ///
 /// Instead nodes hold a reference to something that is an [Outlet] such as a
 /// [crate::edge::sync::Sender].
-pub trait Outlet: Connection {
+pub trait Outlet {
     /// The [graph::Message] pushed through this [Outlet]
     type Message: graph::Message;
 }

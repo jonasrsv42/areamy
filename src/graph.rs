@@ -51,7 +51,7 @@
 //!
 //! Areamy [std::marker::Sync] graphs make liberal use of [Dynamic Dispatch](https://doc.rust-lang.org/1.8.0/book/trait-objects.html#dynamic-dispatch) to
 //!
-//! 1. Allow [Connection]s of different types to a single node. Many nodes will store a
+//! 1. Allow connections of different types to a single node. Many nodes will store a
 //!    list of outbound dyn [Pushable] and inbound dyn [crate::work::Workable] that could be different types
 //!    of [crate::work::Workable] and [Pushable]. Dynamic dispatch simplifies this.
 //! 2. **Improve error messages**. statically dispatched connections will require templating and

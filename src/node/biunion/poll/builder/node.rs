@@ -188,7 +188,7 @@ where
 impl<'params, ConnectionType, RightEdge, OutEdge, T> Get<ConnectionType, biunion::Left>
     for Node<'params, Sync, RightEdge, OutEdge, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     RightEdge: InputKind,
     OutEdge: OutputKind,
     T: Types<'params>,
@@ -202,7 +202,7 @@ where
 impl<'params, ConnectionType, LeftEdge, OutEdge, T> Get<ConnectionType, biunion::Right>
     for Node<'params, LeftEdge, Sync, OutEdge, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     LeftEdge: InputKind,
     OutEdge: OutputKind,
     T: Types<'params>,

@@ -280,7 +280,7 @@ impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
 // mints a fresh Sender so upstream nodes can push into it.
 impl<ConnectionType, MessageType> Get<ConnectionType> for Receiver<MessageType>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Sender<MessageType>: BoxAs<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {

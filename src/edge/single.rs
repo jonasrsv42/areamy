@@ -3,7 +3,7 @@
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
-use crate::graph::{Closeable, Connection, Outlet, Schedule, TryPushable};
+use crate::graph::{Closeable, Outlet, Schedule, TryPushable};
 use crate::wake;
 
 /// A fan-out of one: the edge takes the move, so the data type need not be `Clone`.
@@ -18,8 +18,6 @@ impl<OutletType: Outlet> From<OutletType> for Single<OutletType> {
         Single { edge, held: None }
     }
 }
-
-impl<OutletType: Outlet> Connection for Single<OutletType> {}
 
 impl<OutletType: Outlet> Outlet for Single<OutletType> {
     type Message = OutletType::Message;

@@ -83,7 +83,7 @@ mod tests {
     use crate::edge::sync::Receiver;
     use crate::edge::sync::tests::{join_within, wait_until};
     use crate::error::Error;
-    use crate::graph::{Add, Connection, Pushable};
+    use crate::graph::{Add, Pushable};
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
     use crate::pull::WriterBuffer;
     use crate::signal::Origin;
@@ -102,8 +102,6 @@ mod tests {
         next: usize,
         pulls: Arc<AtomicUsize>,
     }
-
-    impl Connection for Counter {}
 
     impl Threaded for Counter {
         type ThreadId = DefaultThread;
@@ -130,8 +128,6 @@ mod tests {
 
     /// Maps a counter's `n` to `2n + offset`, so two counters stay distinguishable.
     struct Tag<P>(P, usize);
-
-    impl<P> Connection for Tag<P> {}
 
     impl<P: Threaded> Threaded for Tag<P> {
         type ThreadId = P::ThreadId;

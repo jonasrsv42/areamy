@@ -191,7 +191,7 @@ fn next_message<T: Types>(
 /// Get this node's input edge as any sink its edge is: work or poll.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Line<'params, T>
 where
-    ConnectionType: Connection + ?Sized,
+    ConnectionType: ?Sized,
     Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
@@ -268,7 +268,7 @@ pub mod tests {
 
     impl<T, M, W> Add<T, M> for Counting<W>
     where
-        T: Connection + ?Sized,
+        T: ?Sized,
         M: Multiplicity,
         W: Add<T, M>,
     {

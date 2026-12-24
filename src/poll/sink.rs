@@ -1,10 +1,10 @@
-use crate::graph::{self, BoxAs, Schedule};
+use crate::graph::{BoxAs, Closeable, Schedule, TryPushable};
 
-/// A poll [`Sink`]: a [graph::Sink] that also [Schedule]s. After a refused `try_push`, it wakes
-/// the scheduled waker once it may take more, or on close, so a poll node waits for that instead
-/// of blocking its thread.
-pub trait Sink: graph::Sink + Schedule {}
-impl<T: graph::Sink + Schedule> Sink for T {}
+/// A poll [`Sink`]: what a poll node pushes into without blocking, and closes. After a refused
+/// `try_push`, it wakes the waker it was [Schedule]d once it may take more, or on close, so a poll
+/// node waits for that instead of blocking its thread.
+pub trait Sink: TryPushable + Closeable + Schedule {}
+impl<T: TryPushable + Closeable + Schedule> Sink for T {}
 
 /// The `dyn` [`Sink`] a poll node's [`Sync`](crate::poll::Sync) output is boxed as.
 pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
@@ -26,7 +26,7 @@ mod tests {
     use super::mock::ScheduleOnly;
     use super::*;
     use crate::edge::policy::FollowData;
-    use crate::graph::{Closeable, TryPush, TryPushable};
+    use crate::graph::TryPush;
     use crate::message::Message;
     use crate::wake::mock::noop_waker;
     use core::sync::atomic::Ordering;

@@ -68,15 +68,15 @@ where
     }
 }
 
-impl<Left, Right, OutType, OriginType, LeftWriterType, RightWriterType, ReaderType>
+impl<LeftType, RightType, OutType, OriginType, LeftWriterType, RightWriterType, ReaderType>
     BiunionIo<LeftWriterType, RightWriterType, ReaderType>
 where
-    Left: Send + Sync,
-    Right: Debug + Send + Sync,
+    LeftType: Send + Sync,
+    RightType: Debug + Send + Sync,
     OutType: Debug + Send + Sync,
     OriginType: Origin + Clone + Send + Sync,
-    LeftWriterType: Sink<Message = Message<Left, Trackable<OriginType>>>,
-    RightWriterType: Sink<Message = Message<Right, Trackable<OriginType>>>,
+    LeftWriterType: Sink<Message = Message<LeftType, Trackable<OriginType>>>,
+    RightWriterType: Sink<Message = Message<RightType, Trackable<OriginType>>>,
     ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {
     pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<OutType>, Error> {

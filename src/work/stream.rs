@@ -14,9 +14,11 @@
 use crate::error::Error;
 use crate::graph::Add;
 use crate::graph::marker::Connection;
+use crate::thread::SpawnOptions;
 use crate::thread::callback::{self, InitGuard, OnDone};
 use crate::thread::done::Done;
 use crate::thread::join::{Join, Spawned};
+use crate::thread::type_erase::{BundledThread, Task};
 use crate::thread::{Spawn, ThreadId};
 use crate::work::Workable;
 use crate::work::work_each;
@@ -251,6 +253,26 @@ impl<'params, ThreadIdType: ThreadId> Add<dyn Workable<ThreadId = ThreadIdType> 
     ) -> Result<(), Error> {
         self.workables.push(workable);
         Ok(())
+    }
+}
+
+impl<'params, ThreadIdType: ThreadId> BundledThread<'params>
+    for ThreadStream<'params, ThreadIdType>
+{
+    fn on_done(&mut self, callback: OnDone<'params>) {
+        ThreadStream::on_done(self, move |done| callback(done));
+    }
+
+    fn into_task(self: Box<Self>) -> Task<'params> {
+        Box::new((*self).into_task())
+    }
+
+    fn thread_name(&self) -> &'static str {
+        ThreadIdType::name()
+    }
+
+    fn spawn_options(&self) -> SpawnOptions {
+        SpawnOptions::default()
     }
 }
 

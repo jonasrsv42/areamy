@@ -1,7 +1,6 @@
 //! [Single] pushes each message into one edge and holds the one it refused. Never clones.
 
-use crate::edge::fanout::Rotation;
-use crate::edge::rotate::Rotate;
+use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
 use crate::graph::marker::Connection;

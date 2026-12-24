@@ -1,7 +1,6 @@
 use super::NodeState;
 use crate::edge::deadlock::{parked, resumed};
-use crate::edge::fanout::Rotation;
-use crate::edge::rotate::Rotate;
+use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
 use crate::graph;

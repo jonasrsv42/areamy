@@ -2,15 +2,10 @@
 //! side path pushes through.
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::marker::Multiplicity;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::signal::Origin;
 use crate::wake;
-
-mod follows;
-
-pub use follows::FollowsData;
 
 /// Wraps a sink so a signal passes only right behind data: a signal with no data before it, or
 /// right after another signal, is dropped. A `pushes` side path may be a back-edge into its own
@@ -107,13 +102,9 @@ where
 
 /// Scheduling is the inner sink's: the edge only drops signals, it never holds messages, so it
 /// never refuses on its own.
-impl<SinkType, MultiplicityType> Schedule<MultiplicityType> for FollowData<SinkType>
-where
-    SinkType: Schedule<MultiplicityType>,
-    MultiplicityType: Multiplicity,
-{
+impl<SinkType: Schedule> Schedule for FollowData<SinkType> {
     fn schedule(&mut self, waker: wake::Waker) {
-        Schedule::<MultiplicityType>::schedule(&mut self.inner, waker);
+        self.inner.schedule(waker);
     }
 }
 

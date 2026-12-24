@@ -35,7 +35,7 @@ pub(crate) mod join;
 mod spawn;
 mod thread_id;
 mod threaded;
-mod type_erase;
+pub(crate) mod type_erase;
 
 pub use bundle::{ThreadBundle, ThreadBundleHandle};
 pub use done::{Done, Failure};

@@ -120,7 +120,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
     /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
     /// - `.output()` → Sync output
-    pub fn biunion<Left, Right, OutType, SignalType, FactoryType>(
+    pub fn biunion<LeftType, RightType, OutType, SignalType, FactoryType>(
         &mut self,
         factory: FactoryType,
     ) -> Node<
@@ -128,10 +128,10 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         Deferred,
         Deferred,
         Deferred,
-        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>,
+        PollBiunion<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
-        PollBiunion<Left, Right, OutType, SignalType, ThreadIdType, FactoryType>:
+        PollBiunion<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
         Node::deferred(factory, self.reservations())

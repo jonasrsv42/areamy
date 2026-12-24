@@ -19,7 +19,7 @@ use std::thread::Scope;
 pub struct Thread<'params, ThreadIdType: ThreadId> {
     builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
     reservations: Reservations<ThreadIdType>,
-    on_done: Vec<OnDone>,
+    on_done: Vec<OnDone<'params>>,
 }
 
 /// Handle to a running async thread.
@@ -47,7 +47,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// for the full contract — same semantics here.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
-        F: FnOnce(&Done) + Send + 'static,
+        F: FnOnce(&Done) + Send + 'params,
     {
         self.on_done.push(Box::new(callback));
         self
@@ -89,7 +89,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         struct Unrun<'params, ThreadIdType: ThreadId> {
             builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
             reservations: Reservations<ThreadIdType>,
-            guard: InitGuard,
+            guard: InitGuard<'params>,
         }
         let Self {
             builders,

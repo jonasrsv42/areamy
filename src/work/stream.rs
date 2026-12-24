@@ -75,7 +75,7 @@ where
     ThreadIdType: ThreadId,
 {
     pub(crate) workables: Workables<'params, ThreadIdType>,
-    pub(crate) on_done: Vec<OnDone>,
+    pub(crate) on_done: Vec<OnDone<'params>>,
 }
 
 /// [`Streams`] puts a root on its own thread: `threads.add(root.stream::<EncoderThread>())`.
@@ -157,9 +157,12 @@ where
     ///   set).
     /// - The `&Done` / inner `&Error` references are valid only for
     ///   the duration of the call; clone fields to retain anything.
+    /// - May borrow whatever the thread's nodes may (`'params`). It is
+    ///   held until the thread exits, so a [`Writer`](crate::work::Writer)
+    ///   it owns into this same thread keeps the thread from closing.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
-        F: FnOnce(&Done) + Send + 'static,
+        F: FnOnce(&Done) + Send + 'params,
     {
         self.on_done.push(Box::new(callback));
         self
@@ -172,7 +175,7 @@ where
         /// (closing their edges) before the guard fires `on_done`, as on every other exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             workables: Workables<'params, ThreadIdType>,
-            guard: InitGuard,
+            guard: InitGuard<'params>,
         }
         let Self { workables, on_done } = self;
         let unrun = Unrun {

@@ -9,7 +9,7 @@ use core::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::sync::Mutex;
 
-pub(super) type OnFirstError = Box<dyn FnOnce(&Failure) + Send + 'static>;
+pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'params>;
 
 /// Inject an `on_done` hook on every thread that races to drain
 /// `callbacks` on the first `Done::Error` / `Done::Panic`.
@@ -25,12 +25,12 @@ pub(super) type OnFirstError = Box<dyn FnOnce(&Failure) + Send + 'static>;
 /// double-panic when fired from the panic path).
 pub(super) fn inject<'params>(
     threads: &mut [Box<dyn TypeErasedInternalThreadStream<'params> + 'params>],
-    callbacks: Vec<OnFirstError>,
+    callbacks: Vec<OnFirstError<'params>>,
 ) {
     if callbacks.is_empty() {
         return;
     }
-    let slot: Arc<Mutex<Vec<OnFirstError>>> = Arc::new(Mutex::new(callbacks));
+    let slot: Arc<Mutex<Vec<OnFirstError<'params>>>> = Arc::new(Mutex::new(callbacks));
 
     for thread in threads.iter_mut() {
         let slot = slot.clone();

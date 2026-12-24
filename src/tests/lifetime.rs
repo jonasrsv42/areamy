@@ -14,7 +14,7 @@
 //! Topology extensions (one borrow shared across more than one node):
 //! - Multi-thread bundle sharing `&config` (see [`work`])
 //! - Async parent chain in poll (see [`poll`])
-//! - Borrowed Sync poll output sink — exercises `Kind::Output<'params>` (see [`poll`])
+//! - Borrowed Sync poll output sink — exercises `OutputKind::Output<'params>` (see [`poll`])
 //! - Borrowed parent pushing into a poll node via `pushes` —
 //!   exercises `Get<dyn ... + 'params>` selection (see [`poll`])
 //!

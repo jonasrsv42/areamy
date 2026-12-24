@@ -67,7 +67,7 @@ mod tests {
     use crate::graph::Select;
     use crate::message::Message;
     use crate::node::{bifurcation, biunion, line};
-    use crate::poll::edge::Kind;
+    use crate::poll::edge::{InputKind, OutputKind};
     use crate::pull::Pullable;
     use crate::work::{Bifurcation, Biunion, Line, Pulled};
 
@@ -96,7 +96,7 @@ mod tests {
         holds::<Biunion<'_, T>, Out, Message<T::Out, T::Signal>>();
     }
 
-    fn poll_line_ends<'params, I: Kind, O: Kind, T>()
+    fn poll_line_ends<'params, I: InputKind, O: OutputKind, T>()
     where
         T: line::poll::builder::types::Types<'params>,
     {
@@ -105,7 +105,7 @@ mod tests {
         holds::<Node<'params, I, O, T>, Out, Message<T::Out, T::Signal>>();
     }
 
-    fn poll_biunion_ends<'params, L: Kind, R: Kind, O: Kind, T>()
+    fn poll_biunion_ends<'params, L: InputKind, R: InputKind, O: OutputKind, T>()
     where
         T: biunion::poll::builder::types::Types<'params>,
     {

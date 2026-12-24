@@ -5,7 +5,7 @@ use super::types::Types;
 use crate::error::Error;
 use crate::graph::{Downstream, Edge, In, Select};
 use crate::node::biunion::{self, Inputs};
-use crate::poll::edge::{Async, Deferred, Kind, Sync};
+use crate::poll::edge::{Async, Deferred, InputKind, OutputKind, Sync};
 use crate::poll::input;
 use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
@@ -14,8 +14,8 @@ use core::marker::PhantomData;
 impl<'params, RightEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
     for Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
 where
-    RightEdge: Kind,
-    OutEdge: Kind,
+    RightEdge: InputKind,
+    OutEdge: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
@@ -43,8 +43,8 @@ where
 impl<'params, LeftEdge, OutEdge, T, UpstreamType> Downstream<UpstreamType>
     for Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
 where
-    LeftEdge: Kind,
-    OutEdge: Kind,
+    LeftEdge: InputKind,
+    OutEdge: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
@@ -71,8 +71,8 @@ where
 impl<'params, RightEdge, OutEdge, T>
     Select<Node<'params, Deferred, RightEdge, OutEdge, T>, biunion::Left>
 where
-    RightEdge: Kind,
-    OutEdge: Kind,
+    RightEdge: InputKind,
+    OutEdge: OutputKind,
     T: Types<'params>,
 {
     /// Resolve the left input to [`Sync`]: a sync→poll bridge woken by its reserved node.
@@ -106,8 +106,8 @@ where
 impl<'params, LeftEdge, OutEdge, T>
     Select<Node<'params, LeftEdge, Deferred, OutEdge, T>, biunion::Right>
 where
-    LeftEdge: Kind,
-    OutEdge: Kind,
+    LeftEdge: InputKind,
+    OutEdge: OutputKind,
     T: Types<'params>,
 {
     /// Resolve the right input to [`Sync`]: a sync→poll bridge woken by its reserved node.

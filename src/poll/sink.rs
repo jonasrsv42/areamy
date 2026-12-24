@@ -9,7 +9,7 @@ use crate::signal::Origin;
 pub trait Sink: graph::Sink + Schedule {}
 impl<T: graph::Sink + Schedule> Sink for T {}
 
-/// The `dyn` [`Sink`] a poll [`Sync`](crate::poll::Sync) edge is boxed as.
+/// The `dyn` [`Sink`] a poll node's [`Sync`](crate::poll::Sync) output is boxed as.
 pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
 impl<'params, DataType, SignalType> FollowsData for DynSink<'params, Message<DataType, SignalType>>

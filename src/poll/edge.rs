@@ -5,4 +5,4 @@ pub mod traits;
 pub use null::Null;
 pub(crate) use poll::channel;
 pub use poll::{Receiver, Sender};
-pub use traits::{Async, Deferred, Direct, Kind, Linktime, Sync};
+pub use traits::{Async, Deferred, Direct, InputKind, OutputKind, Sync};

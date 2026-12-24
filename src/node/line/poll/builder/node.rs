@@ -40,7 +40,7 @@ use crate::graph::{Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
-use crate::poll::edge::{self, Async, Deferred, Direct, Kind, Null, Sync};
+use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
@@ -53,8 +53,8 @@ use core::marker::PhantomData;
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
 pub struct Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Kind,
-    OutEdgeType: Kind,
+    InEdgeType: InputKind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
 {
     reservation: InEdgeType::Reservation<T::ThreadId>,
@@ -71,8 +71,8 @@ where
 
 impl<'params, InEdgeType, OutEdgeType, T> Connection for Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Kind,
-    OutEdgeType: Kind,
+    InEdgeType: InputKind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
 {
 }
@@ -87,8 +87,8 @@ impl<'params, T: Types<'params>> Threaded for Node<'params, Async, Deferred, T> 
 
 impl<'params, InEdgeType, OutEdgeType, T> Edge<In> for Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Kind,
-    OutEdgeType: Kind,
+    InEdgeType: InputKind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::In, T::Signal>;
@@ -96,8 +96,8 @@ where
 
 impl<'params, InEdgeType, OutEdgeType, T> Edge<Out> for Node<'params, InEdgeType, OutEdgeType, T>
 where
-    InEdgeType: Kind,
-    OutEdgeType: Kind,
+    InEdgeType: InputKind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
 {
     type Message = Message<T::Out, T::Signal>;
@@ -151,7 +151,7 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
             // Reserved at mint: a node never added leaves its slot empty at build.
             reservation: reservations.reserve(),
             factory,
-            input: Default::default(),
+            input: (),
             output: Null::new(),
             options,
             _phantom: PhantomData,
@@ -163,7 +163,7 @@ impl<'params, T: Types<'params>> Node<'params, Deferred, Deferred, T> {
 // .input(), then .output() or .sink(), in either order
 // ============================================================
 
-impl<'params, OutEdgeType: Kind, T: Types<'params>> Node<'params, Deferred, OutEdgeType, T> {
+impl<'params, OutEdgeType: OutputKind, T: Types<'params>> Node<'params, Deferred, OutEdgeType, T> {
     /// Resolve input to [`Sync`]: a sync→poll bridge receiver woken by the reserved node.
     pub fn input(self) -> Node<'params, Sync, OutEdgeType, T>
     where
@@ -184,7 +184,7 @@ impl<'params, OutEdgeType: Kind, T: Types<'params>> Node<'params, Deferred, OutE
     }
 }
 
-impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Deferred, T> {
+impl<'params, InEdgeType: InputKind, T: Types<'params>> Node<'params, InEdgeType, Deferred, T> {
     /// Resolve output to [`Sync`], which pushes into every edge `pushes` adds, so its data must be
     /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
     ///
@@ -251,7 +251,7 @@ impl<'params, InEdgeType: Kind, T: Types<'params>> Node<'params, InEdgeType, Def
 impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
     for Node<'params, Deferred, OutEdgeType, T>
 where
-    OutEdgeType: Kind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
@@ -275,7 +275,7 @@ where
 impl<'params, OutEdgeType, T, UpstreamType> Downstream<UpstreamType>
     for Node<'params, Async, OutEdgeType, T>
 where
-    OutEdgeType: Kind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
@@ -295,7 +295,7 @@ impl<'params, ConnectionType, OutEdgeType, T> Get<ConnectionType>
     for Node<'params, Sync, OutEdgeType, T>
 where
     ConnectionType: Connection + ?Sized,
-    OutEdgeType: Kind,
+    OutEdgeType: OutputKind,
     T: Types<'params>,
     input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
@@ -310,7 +310,7 @@ where
 
 impl<'params, InEdgeType, T> Add<<Self as Outputs>::Sink> for Node<'params, InEdgeType, Sync, T>
 where
-    InEdgeType: Kind,
+    InEdgeType: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
@@ -322,7 +322,7 @@ where
 
 impl<'params, InEdgeType, T> Outputs for Node<'params, InEdgeType, Sync, T>
 where
-    InEdgeType: Kind,
+    InEdgeType: InputKind,
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {

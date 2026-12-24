@@ -153,7 +153,7 @@ fn poll_async_parent_chain_borrowed() {
 
 /// Add a `Box<dyn Sink + 'params>` directly onto a Sync poll line
 /// node's output `Fanout`. The sink holds `&config`; without `'params` on
-/// `Kind::Output` and the matching `Add` impl this would not compile.
+/// `OutputKind::Output` and the matching `Add` impl this would not compile.
 #[test]
 fn poll_borrowed_output_sink() {
     let _deadline = deadline(DEADLINE);

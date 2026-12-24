@@ -11,7 +11,7 @@ use std::thread::Scope;
 #[derive(Default)]
 pub struct ThreadBundle<'params> {
     threads: Vec<Box<dyn TypeErasedInternalThreadStream<'params> + 'params>>,
-    on_first_error: Vec<OnFirstError>,
+    on_first_error: Vec<OnFirstError<'params>>,
 }
 
 /// A handle to running threads, returned by [`ThreadBundle::start`].
@@ -52,6 +52,14 @@ impl<'params> ThreadBundle<'params> {
     /// misbehaving callback cannot abort the process or prevent its
     /// siblings from firing.
     ///
+    /// Callbacks may borrow whatever the threads may (`'params`). They
+    /// are held until a thread fails or every thread has exited, so a
+    /// [`Writer`](crate::work::Writer) one owns into the bundle keeps
+    /// it from closing cleanly. Keep the writer in an `Arc<Mutex<_>>`
+    /// and give the callback a [`Weak`](alloc::sync::Weak): dropping the
+    /// `Arc` then still closes it. One shared by reference outlives the
+    /// scope, so it closes only when you close it, on success too.
+    ///
     /// **Not provided** (and the caller must handle):
     /// - **Cross-bundle deduplication.** Each `ThreadBundle` has its
     ///   own latch. A new bundle gets a fresh one. If your event-loop
@@ -61,7 +69,7 @@ impl<'params> ThreadBundle<'params> {
     ///   during, or after `bundle.join()` — independent paths.
     pub fn on_first_error<F>(&mut self, callback: F) -> &mut Self
     where
-        F: FnOnce(&Failure) + Send + 'static,
+        F: FnOnce(&Failure) + Send + 'params,
     {
         self.on_first_error.push(Box::new(callback));
         self

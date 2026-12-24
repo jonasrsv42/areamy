@@ -25,7 +25,7 @@ pub type Task<'params> = Box<dyn FnOnce() -> Result<(), Error> + Send + 'params>
 pub trait TypeErasedInternalThreadStream<'params>: Send + 'params {
     /// Register a callback to fire when this thread exits. See
     /// [`ThreadStream::on_done`] for the contract.
-    fn on_done(&mut self, callback: OnDone);
+    fn on_done(&mut self, callback: OnDone<'params>);
 
     /// The thread's work loop as a task: `Ok(())` on clean exit, `Err` on failure. Its exit
     /// guard already holds the `on_done` callbacks, so a task dropped unrun still fires them.
@@ -43,7 +43,7 @@ impl<'params, ThreadType> TypeErasedInternalThreadStream<'params> for Spawn<Thre
 where
     ThreadType: TypeErasedInternalThreadStream<'params>,
 {
-    fn on_done(&mut self, callback: OnDone) {
+    fn on_done(&mut self, callback: OnDone<'params>) {
         self.thread.on_done(callback);
     }
 
@@ -63,7 +63,7 @@ where
 impl<'params, ThreadIdType: ThreadId> TypeErasedInternalThreadStream<'params>
     for ThreadStream<'params, ThreadIdType>
 {
-    fn on_done(&mut self, callback: OnDone) {
+    fn on_done(&mut self, callback: OnDone<'params>) {
         ThreadStream::on_done(self, move |done| callback(done));
     }
 
@@ -83,7 +83,7 @@ impl<'params, ThreadIdType: ThreadId> TypeErasedInternalThreadStream<'params>
 impl<'params, ThreadIdType: ThreadId> TypeErasedInternalThreadStream<'params>
     for poll::Thread<'params, ThreadIdType>
 {
-    fn on_done(&mut self, callback: OnDone) {
+    fn on_done(&mut self, callback: OnDone<'params>) {
         poll::Thread::on_done(self, move |done| callback(done));
     }
 

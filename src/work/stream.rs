@@ -75,7 +75,7 @@ where
     ThreadIdType: ThreadId,
 {
     pub(crate) workables: Workables<'params, ThreadIdType>,
-    pub(crate) on_done: Vec<OnDone>,
+    pub(crate) on_done: Vec<OnDone<'params>>,
 }
 
 /// [`Streams`] puts a root on its own thread: `threads.add(root.stream::<EncoderThread>())`.
@@ -157,9 +157,12 @@ where
     ///   set).
     /// - The `&Done` / inner `&Error` references are valid only for
     ///   the duration of the call; clone fields to retain anything.
+    /// - May borrow whatever the thread's nodes may (`'params`). It is
+    ///   held until the thread exits, so a [`Writer`](crate::work::Writer)
+    ///   it owns into this same thread keeps the thread from closing.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
-        F: FnOnce(&Done) + Send + 'static,
+        F: FnOnce(&Done) + Send + 'params,
     {
         self.on_done.push(Box::new(callback));
         self
@@ -172,7 +175,7 @@ where
         /// (closing their edges) before the guard fires `on_done`, as on every other exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             workables: Workables<'params, ThreadIdType>,
-            guard: InitGuard,
+            guard: InitGuard<'params>,
         }
         let Self { workables, on_done } = self;
         let unrun = Unrun {
@@ -396,16 +399,13 @@ mod tests {
 
     #[test]
     fn on_done_multiple_callbacks_fire_in_registration_order() {
+        let order = Mutex::new(Vec::<u32>::new());
         let mut thread = ThreadStream::<'_, TestThread>::new();
         thread.add(Box::new(ImmediateClose::new())).unwrap();
 
-        let order = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let o1 = order.clone();
-        let o2 = order.clone();
-        let o3 = order.clone();
-        thread.on_done(move |_| o1.lock().unwrap().push(1));
-        thread.on_done(move |_| o2.lock().unwrap().push(2));
-        thread.on_done(move |_| o3.lock().unwrap().push(3));
+        thread.on_done(|_| order.lock().unwrap().push(1));
+        thread.on_done(|_| order.lock().unwrap().push(2));
+        thread.on_done(|_| order.lock().unwrap().push(3));
 
         std::thread::scope(|s| {
             let _ = thread.start(s).join();

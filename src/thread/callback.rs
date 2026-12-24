@@ -23,33 +23,33 @@ use super::done::Done;
 use core::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 
-pub type OnDone = Box<dyn FnOnce(&Done) + Send + 'static>;
+pub type OnDone<'params> = Box<dyn FnOnce(&Done) + Send + 'params>;
 
 /// Holds `on_done` callbacks from before the thread runs until it exits, so every exit fires them
 /// once. Before the task starts: dropped, it fires a [NeverStarted] [Done::Error], because the
 /// task was dropped unrun (its spawn was refused). The OS's reason for that goes to `join`: the
 /// guard is dropped inside the refused spawn and never sees it. [start](Self::start) hands the
 /// callbacks to a [RunGuard].
-pub struct InitGuard {
-    callbacks: Vec<OnDone>,
+pub struct InitGuard<'params> {
+    callbacks: Vec<OnDone<'params>>,
     /// [ThreadId::name](crate::ThreadId::name), for a [NeverStarted].
     thread: &'static str,
 }
 
-impl InitGuard {
-    pub fn new(thread: &'static str, callbacks: Vec<OnDone>) -> Self {
+impl<'params> InitGuard<'params> {
+    pub fn new(thread: &'static str, callbacks: Vec<OnDone<'params>>) -> Self {
         Self { callbacks, thread }
     }
 
     /// The thread's task has begun. Consumed empty, this guard's drop fires nothing.
-    pub fn start(mut self) -> RunGuard {
+    pub fn start(mut self) -> RunGuard<'params> {
         RunGuard {
             callbacks: core::mem::take(&mut self.callbacks),
         }
     }
 }
 
-impl Drop for InitGuard {
+impl Drop for InitGuard<'_> {
     fn drop(&mut self) {
         if self.callbacks.is_empty() {
             return;
@@ -68,18 +68,18 @@ impl Drop for InitGuard {
 
 /// The callbacks while the task runs. The normal exit [drain](Self::drain)s them to fire with the
 /// real [Done]; dropped undrained, the task is unwinding, so it fires [Done::Panic].
-pub struct RunGuard {
-    callbacks: Vec<OnDone>,
+pub struct RunGuard<'params> {
+    callbacks: Vec<OnDone<'params>>,
 }
 
-impl RunGuard {
+impl<'params> RunGuard<'params> {
     /// Take the callbacks for the normal exit. Consumed empty, this guard's drop fires nothing.
-    pub fn drain(mut self) -> Vec<OnDone> {
+    pub fn drain(mut self) -> Vec<OnDone<'params>> {
         core::mem::take(&mut self.callbacks)
     }
 }
 
-impl Drop for RunGuard {
+impl Drop for RunGuard<'_> {
     fn drop(&mut self) {
         if self.callbacks.is_empty() {
             return;
@@ -96,7 +96,7 @@ impl Drop for RunGuard {
 
 /// Invoke every callback with the same `&Done` value, in order.
 /// Each callback is isolated via [`catch_unwind`].
-pub fn fire(callbacks: Vec<OnDone>, done: &Done) {
+pub fn fire(callbacks: Vec<OnDone<'_>>, done: &Done) {
     for cb in callbacks {
         invoke(cb, done);
     }
@@ -106,7 +106,7 @@ pub fn fire(callbacks: Vec<OnDone>, done: &Done) {
 /// into the spawn closure (which would double-panic when invoked from
 /// `InitGuard::drop`) and so it cannot stop later callbacks in
 /// [`fire`] / `InitGuard::drop` from running.
-fn invoke(cb: OnDone, done: &Done) {
+fn invoke(cb: OnDone<'_>, done: &Done) {
     if catch_unwind(AssertUnwindSafe(move || cb(done))).is_err() {
         #[cfg(not(feature = "silent"))]
         eprintln!("on_done callback panicked, ignoring");

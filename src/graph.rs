@@ -12,7 +12,8 @@
 //!
 //! The verbs join one end to one end. With [Via] a node owns a node; with [Pushes] a node pushes
 //! into a connection it gets from downstream. [At] names one end of a node that has several, so a
-//! verb sees a node with one. [Node] marks what a verb is called on.
+//! verb sees a node with one. A [Node] is what [At] and the verbs a runtime adds, such as
+//! [crate::Writes::writer], are called on.
 //!
 //! [tests] builds a node out of this vocabulary; `src/graph/misuse.rs` holds wiring that must not
 //! compile.

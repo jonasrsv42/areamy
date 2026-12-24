@@ -182,7 +182,7 @@ impl Node {
     }
 }
 
-/// The graph's verbs, such as `via` and `pushes`, can be called on our node.
+/// `at` and a runtime's verbs, such as `writer`, can be called on our node.
 impl graph::Node for Node {}
 
 impl Threaded for Node {

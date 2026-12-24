@@ -6,7 +6,7 @@
 //! multiple routine implementations.
 //!
 //! As an example look at the [crate::work::Workable::work] implementation in
-//! [crate::node::line::work::node::Line], this implementation is shared across many [LineRoutine] implementations.
+//! [crate::work::Line], this implementation is shared across many [LineRoutine] implementations.
 
 pub mod bifurcation;
 pub mod biunion;

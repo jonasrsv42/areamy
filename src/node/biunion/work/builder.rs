@@ -2,7 +2,7 @@
 use crate::edge::fanout::Fanout;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::Side;
-use crate::node::biunion::work::node::{Biunion, Input, Types};
+use crate::node::biunion::work::{Biunion, Input, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 

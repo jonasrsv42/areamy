@@ -1,7 +1,7 @@
 //! [BifurcationBuilder] sets a work [Bifurcation]'s options before it exists.
 use crate::edge::sync::Receiver;
 use crate::node::bifurcation::Sides;
-use crate::node::bifurcation::work::node::{Bifurcation, Types};
+use crate::node::bifurcation::work::{Bifurcation, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
@@ -50,16 +50,17 @@ mod tests {
     use crate::graph::{Get, TryPush};
     use crate::message::Message;
     use crate::node::bifurcation::routine::tests::HoldBifurcation;
-    use crate::node::bifurcation::work::node::Node;
+    use crate::node::bifurcation::work::BifurcationTypes;
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
-    use crate::work::Bifurcation;
-    use crate::work::DynSink;
+    use crate::work::{Bifurcation, DynSink};
     use core::num::NonZeroUsize;
 
     type TestSignal = Trackable<&'static str>;
-    type Hold =
-        Bifurcation<'static, Node<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>>;
+    type Hold = Bifurcation<
+        'static,
+        BifurcationTypes<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
+    >;
 
     #[test]
     fn bounded_bifurcation_refuses_past_its_bound() {

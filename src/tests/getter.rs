@@ -5,13 +5,12 @@ use crate::error::Error;
 use crate::graph::{Add, Closeable, Edge, Get, Out, Outputs, TryPush, TryPushable};
 use crate::message::Message;
 use crate::node::bifurcation::routine::tests::MockBifurcation;
-use crate::node::bifurcation::work::node::Node as BifurcationNode;
 use crate::node::biunion;
-use crate::node::biunion::work::node::Node as BiunionNode;
 use crate::node::line::routine::tests::MockWaitLine;
-use crate::node::line::work::node::Node as LineNode;
 use crate::node::routine::{Flush, Next, Send as RoutineSend};
-use crate::work::{self, Bifurcation, Biunion, Line, Workable};
+use crate::work::{
+    self, Bifurcation, BifurcationTypes, Biunion, BiunionTypes, Line, LineTypes, Workable,
+};
 use crate::writer::pull::WriterBuffer;
 use crate::{At, DefaultThread, Pushes, Trackable, closed, poll};
 use alloc::collections::VecDeque;
@@ -93,7 +92,7 @@ impl Flush for Mixed {
 
 impl biunion::BiunionRoutine<usize, f64, usize> for Mixed {}
 
-type MixedBiunion = Biunion<'static, BiunionNode<usize, f64, usize, Signal, DefaultThread, Mixed>>;
+type MixedBiunion = Biunion<'static, BiunionTypes<usize, f64, usize, Signal, DefaultThread, Mixed>>;
 
 #[test]
 fn poll_parent_into_work_children() {
@@ -106,7 +105,7 @@ fn poll_parent_into_work_children() {
     parent.pushes(&receiver).unwrap();
     parent.pushes(&receiver.sender()).unwrap();
 
-    let line: Line<LineNode<usize, usize, Signal, DefaultThread, MockWaitLine>> =
+    let line: Line<LineTypes<usize, usize, Signal, DefaultThread, MockWaitLine>> =
         Line::of(MockWaitLine::new(1));
     parent.pushes(&line).unwrap();
 
@@ -114,7 +113,7 @@ fn poll_parent_into_work_children() {
     parent.pushes(&buffer).unwrap();
 
     let bifurcation: Bifurcation<
-        BifurcationNode<usize, usize, usize, Signal, DefaultThread, MockBifurcation>,
+        BifurcationTypes<usize, usize, usize, Signal, DefaultThread, MockBifurcation>,
     > = Bifurcation::of(MockBifurcation::new());
     parent.pushes(&bifurcation).unwrap();
 
@@ -149,7 +148,7 @@ fn work_parent_still_served() {
         _tag: &tag,
         outputs: Vec::new(),
     };
-    let line: Line<LineNode<usize, usize, Signal, DefaultThread, MockWaitLine>> =
+    let line: Line<LineTypes<usize, usize, Signal, DefaultThread, MockWaitLine>> =
         Line::of(MockWaitLine::new(1));
     parent.pushes(&line).unwrap();
     let receiver = Receiver::<Message<usize>>::new();

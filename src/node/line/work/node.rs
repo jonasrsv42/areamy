@@ -25,12 +25,12 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Line::of] infers them from the routine and the wiring.
-pub struct LineTypes<InType, OutType, SignalType, ThreadIdType, RoutineType>(
+pub struct LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<fn() -> (InType, OutType, SignalType, ThreadIdType, RoutineType)>,
 );
 
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType> Types
-    for LineTypes<InType, OutType, SignalType, ThreadIdType, RoutineType>
+    for LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>
 where
     InType: Send + Sync,
     OutType: Clone + Send + Sync,
@@ -119,7 +119,7 @@ impl<T: Types> Workable for Line<'_, T> {
 }
 
 impl<'params, InType, OutType, SignalType, ThreadIdType, RoutineType>
-    Line<'params, LineTypes<InType, OutType, SignalType, ThreadIdType, RoutineType>>
+    Line<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
 where
     InType: Send + Sync,
     OutType: Clone + Send + Sync,
@@ -137,7 +137,8 @@ where
 
     /// Options for a line, such as [LineBuilder::bounded]; finish with [LineBuilder::build].
     pub fn builder()
-    -> LineBuilder<'params, LineTypes<InType, OutType, SignalType, ThreadIdType, RoutineType>> {
+    -> LineBuilder<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
+    {
         LineBuilder::new()
     }
 }
@@ -240,7 +241,7 @@ pub mod tests {
 
     type TestSignal = Trackable<&'static str>;
     type TestLine<'params, R> =
-        Line<'params, LineTypes<usize, usize, TestSignal, DefaultThread, R>>;
+        Line<'params, LineConstraint<usize, usize, TestSignal, DefaultThread, R>>;
 
     /// Counts the `work()` calls of the parent it wraps.
     struct Counting<W> {

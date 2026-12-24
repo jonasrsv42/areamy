@@ -3,4 +3,4 @@ mod builder;
 mod node;
 
 pub use builder::LineBuilder;
-pub use node::{Line, LineTypes, Types};
+pub use node::{Line, LineConstraint, Types};

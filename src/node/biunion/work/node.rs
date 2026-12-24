@@ -30,7 +30,7 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
-pub struct BiunionTypes<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
+pub struct BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
             LeftType,
@@ -44,7 +44,7 @@ pub struct BiunionTypes<LeftType, RightType, OutType, SignalType, ThreadIdType, 
 );
 
 impl<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType> Types
-    for BiunionTypes<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
+    for BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
 where
     LeftType: Send + Sync,
     RightType: Send + Sync,
@@ -165,7 +165,7 @@ impl<T: Types> Workable for Biunion<'_, T> {
 impl<'params, LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>
     Biunion<
         'params,
-        BiunionTypes<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
     >
 where
     LeftType: Send + Sync,
@@ -183,7 +183,7 @@ where
     /// [BiunionBuilder::build].
     pub fn builder() -> BiunionBuilder<
         'params,
-        BiunionTypes<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
+        BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
     > {
         BiunionBuilder::new()
     }
@@ -345,8 +345,10 @@ pub mod tests {
     use std::thread;
 
     type TestSignal = Trackable<&'static str>;
-    type Hold<'params> =
-        Biunion<'params, BiunionTypes<usize, usize, usize, TestSignal, DefaultThread, HoldBiunion>>;
+    type Hold<'params> = Biunion<
+        'params,
+        BiunionConstraint<usize, usize, usize, TestSignal, DefaultThread, HoldBiunion>,
+    >;
 
     #[test]
     fn marker_passes_through() {
@@ -528,7 +530,7 @@ pub mod tests {
     #[test]
     fn close_propagates_through_push_when_left_input_closed() {
         let mut biun =
-            Biunion::<BiunionTypes<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
+            Biunion::<BiunionConstraint<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))
@@ -548,7 +550,7 @@ pub mod tests {
     #[test]
     fn close_propagates_through_push_when_right_input_closed() {
         let mut biun =
-            Biunion::<BiunionTypes<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
+            Biunion::<BiunionConstraint<_, _, _, _, DefaultThread, _>>::of(MockBiunion::new());
 
         let output_edge = Receiver::<Message<usize>>::new();
         Add::<DynSink<'static, Message<usize>>>::add(&mut biun, Box::new(output_edge.sender()))

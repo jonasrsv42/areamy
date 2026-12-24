@@ -193,10 +193,10 @@ pub struct PollIntoWork;
 /// ```compile_fail
 /// #![deny(unused_must_use)]
 /// # include!("misuse/routines.rs");
-/// # use areamy::work::{Line, LineTypes};
+/// # use areamy::work::{Line, LineConstraint};
 /// # use areamy::{DefaultThread, Trackable, Via, Writes};
 /// # fn main() -> Result<(), areamy::error::Error> {
-/// # let head: Line<'_, LineTypes<usize, usize, Trackable<&'static str>, DefaultThread, Pass>> =
+/// # let head: Line<'_, LineConstraint<usize, usize, Trackable<&'static str>, DefaultThread, Pass>> =
 /// #     Line::of(pass());
 /// # let _input = head.writer()?;
 /// head.via(Line::of(pass()))?;

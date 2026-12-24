@@ -46,8 +46,8 @@ pub use via::Upstream;
 pub(crate) use work_each::work_each;
 pub use workable::Workable;
 
-pub use crate::node::bifurcation::work::{Bifurcation, BifurcationBuilder, BifurcationTypes};
-pub use crate::node::biunion::work::{Biunion, BiunionBuilder, BiunionTypes};
-pub use crate::node::line::work::{Line, LineBuilder, LineTypes};
+pub use crate::node::bifurcation::work::{Bifurcation, BifurcationBuilder, BifurcationConstraint};
+pub use crate::node::biunion::work::{Biunion, BiunionBuilder, BiunionConstraint};
+pub use crate::node::line::work::{Line, LineBuilder, LineConstraint};
 pub use crate::reader::work::{Reader, Reads, Tees, tee};
 pub use crate::writer::work::{Expects, Writer, Writes};

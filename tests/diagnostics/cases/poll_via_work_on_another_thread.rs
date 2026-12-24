@@ -2,7 +2,7 @@
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::poll::{self, future::line::FutureRoutine};
-use areamy::work::{Line, LineTypes};
+use areamy::work::{Line, LineConstraint};
 use areamy::{DefaultThread, Trackable, Via, Writes};
 
 areamy::thread_id!(Other);
@@ -13,7 +13,7 @@ fn main() -> Result<(), areamy::error::Error> {
         .line::<_, _, Trackable<&'static str>, _>(FutureRoutine::factory(forward))
         .input();
     let _input = head.writer()?;
-    let tail: Line<'_, LineTypes<usize, usize, Trackable<&'static str>, Other, Pass>> =
+    let tail: Line<'_, LineConstraint<usize, usize, Trackable<&'static str>, Other, Pass>> =
         Line::of(pass());
     let _out = head.via(tail)?;
     Ok(())

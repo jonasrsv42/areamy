@@ -28,7 +28,7 @@ pub trait Types {
 }
 
 /// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
-pub struct BifurcationTypes<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
+pub struct BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
             InType,
@@ -42,7 +42,7 @@ pub struct BifurcationTypes<InType, LeftType, RightType, SignalType, ThreadIdTyp
 );
 
 impl<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType> Types
-    for BifurcationTypes<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
+    for BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
 where
     InType: Send + Sync,
     LeftType: Clone + Send + Sync,
@@ -165,7 +165,7 @@ impl<T: Types> Workable for Bifurcation<'_, T> {
 impl<'params, InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
     Bifurcation<
         'params,
-        BifurcationTypes<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
+        BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
     >
 where
     InType: Send + Sync,
@@ -183,7 +183,7 @@ where
     /// [BifurcationBuilder::build].
     pub fn builder() -> BifurcationBuilder<
         'params,
-        BifurcationTypes<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
+        BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
     > {
         BifurcationBuilder::new()
     }
@@ -352,7 +352,7 @@ pub mod tests {
     type TestSignal = Trackable<&'static str>;
     type Hold = Bifurcation<
         'static,
-        BifurcationTypes<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
+        BifurcationConstraint<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
     >;
     type Edge = Box<DynSink<'static, Message<usize>>>;
 
@@ -585,7 +585,7 @@ pub mod tests {
 
     #[test]
     fn close_propagates_through_push_when_input_closed() {
-        let mut bifur = Bifurcation::<BifurcationTypes<_, _, _, _, DefaultThread, _>>::of(
+        let mut bifur = Bifurcation::<BifurcationConstraint<_, _, _, _, DefaultThread, _>>::of(
             MockBifurcation::new(),
         );
 

@@ -50,7 +50,7 @@ mod tests {
     use crate::graph::{Get, TryPush};
     use crate::message::Message;
     use crate::node::line::routine::tests::MockWaitLine;
-    use crate::node::line::work::LineTypes;
+    use crate::node::line::work::LineConstraint;
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
     use crate::work::{DynSink, Line};
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn bounded_line_refuses_past_its_bound() {
-        let line: Line<LineTypes<usize, usize, TestSignal, DefaultThread, MockWaitLine>> =
+        let line: Line<LineConstraint<usize, usize, TestSignal, DefaultThread, MockWaitLine>> =
             Line::builder()
                 .bounded(NonZeroUsize::MIN)
                 .build(MockWaitLine::new(1));

@@ -50,7 +50,7 @@ mod tests {
     use crate::graph::{Get, TryPush};
     use crate::message::Message;
     use crate::node::bifurcation::routine::tests::HoldBifurcation;
-    use crate::node::bifurcation::work::BifurcationTypes;
+    use crate::node::bifurcation::work::BifurcationConstraint;
     use crate::signal::Trackable;
     use crate::thread::DefaultThread;
     use crate::work::{Bifurcation, DynSink};
@@ -59,7 +59,7 @@ mod tests {
     type TestSignal = Trackable<&'static str>;
     type Hold = Bifurcation<
         'static,
-        BifurcationTypes<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
+        BifurcationConstraint<usize, usize, usize, TestSignal, DefaultThread, HoldBifurcation>,
     >;
 
     #[test]

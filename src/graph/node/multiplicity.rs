@@ -1,13 +1,3 @@
-//! Type markers.
-use alloc::sync::Arc;
-
-/// [`Connection`] is the base marker indicating that something can form an edge in our graph.
-pub trait Connection {}
-
-impl<ConnectionType: Connection + ?Sized> Connection for Arc<ConnectionType> {}
-impl<ConnectionType: Connection + ?Sized> Connection for Box<ConnectionType> {}
-impl<ConnectionType: Connection> Connection for Vec<ConnectionType> {}
-
 /// [`Multiplicity`] is an identifier of connection of a node.
 /// For a node with multiple outbound or inbound connections each connection can
 /// be identified with a multiplicity. A [crate::node::line] always has a [Unary]
@@ -16,7 +6,7 @@ impl<ConnectionType: Connection> Connection for Vec<ConnectionType> {}
 /// [crate::node::bifurcation] for output edges.
 pub trait Multiplicity {}
 
-/// [`Unary`] is the default multiplicity of all [Connection]. Implying that
+/// [`Unary`] is the default multiplicity of all [Connection](crate::Connection). Implying that
 /// it is unique and only one.
 pub struct Unary {}
 

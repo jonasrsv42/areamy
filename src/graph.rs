@@ -48,37 +48,26 @@
 //! if for some reason a subgraph needs to be as performant as possible, areamy provides a way to
 //! build a [crate::pull::Pullable] subgraph that avoids dynamic dispatch and all synchronization primitives. See [crate::node::line::pull::Line]
 
-mod add;
-mod at;
-mod box_as;
-mod closeable;
-mod edge;
-mod get;
-mod inlet;
-pub mod marker;
+mod connection;
 mod message;
 #[cfg(doctest)]
 mod misuse;
-mod outlet;
-mod outputs;
+mod node;
 mod pushes;
-mod schedule;
-mod sink;
 #[cfg(any(test, doc))]
 pub mod tests;
 mod via;
 
-pub use add::Add;
-pub use at::{At, Select, SelectMut, SelectRef};
-pub use box_as::BoxAs;
-pub use closeable::Closeable;
-pub use edge::{Edge, In, Out};
-pub use get::Get;
-pub use inlet::{Inlet, Receivable};
+pub use connection::{
+    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, Sink, TryPush, TryPushable,
+};
 pub use message::Message;
-pub use outlet::{Outlet, Pushable, TryPush, TryPushable};
-pub use outputs::Outputs;
+pub use node::{Add, At, Edge, Get, In, Out, Outputs, Select, SelectMut, SelectRef};
 pub use pushes::Pushes;
-pub use schedule::Schedule;
-pub use sink::Sink;
 pub use via::{Downstream, Via};
+
+/// Type markers.
+pub mod marker {
+    pub use super::connection::Connection;
+    pub use super::node::{Multiplicity, Unary};
+}

@@ -25,4 +25,4 @@ pub trait Origin: Debug + Eq + Sync + Send {}
 impl Origin for usize {}
 
 /// Default signal is usually a [crate::signal::Trackable<&static str>]
-impl Origin for &'static str {}
+impl Origin for &str {}

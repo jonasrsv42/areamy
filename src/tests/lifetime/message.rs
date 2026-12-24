@@ -13,7 +13,7 @@ use crate::work;
 use crate::writer::pull::WriterBuffer;
 use crate::{
     At, BifurcationIo, BiunionIo, Closeable, Expects, LineIo, Message, Pullable, Pushable, Pushes,
-    Reads, Schedules, Streams, Tees, Via, Writes, bifurcation, biunion,
+    Reads, Schedules, Streams, Tees, Via, bifurcation, biunion,
 };
 
 crate::thread_id!(RouteThread, MergeThread, PollThread);
@@ -116,31 +116,32 @@ fn pushes_carry_borrowed_messages_between_threads() {
     });
 }
 
-/// The `Io` pairs collect the borrowed data a signal chases out of each node kind.
+/// The `Io` pairs collect the borrowed data a borrowed signal chases out of each node kind.
 #[test]
 fn io_collects_borrowed_messages() {
     let _deadline = deadline(DEADLINE);
     let text = String::from(" path=home ");
+    let cue = String::from("end");
 
     let line = work::Line::of(Trim::default());
-    let mut io = LineIo::new(line.writer().unwrap(), line.reader().unwrap());
+    let mut io = LineIo::new(work::Writer::of(&line).unwrap(), line.reader().unwrap());
     io.push(Message::Data(text.as_str())).unwrap();
-    assert_eq!(io.flush("end").unwrap(), ["path=home"]);
+    assert_eq!(io.flush(Cue(&cue)).unwrap(), ["path=home"]);
 
     let mut router = work::Bifurcation::of(SplitKey::default());
-    let writer = router.writer().unwrap();
+    let writer = work::Writer::of(&router).unwrap();
     let left = router.at_mut::<bifurcation::Left>().tee().unwrap();
     let right = router.at_mut::<bifurcation::Right>().tee().unwrap();
     let mut io = BifurcationIo::new(writer, left, right, router);
     io.push(Message::Data(text.trim())).unwrap();
-    assert_eq!(io.left_mark("mark").unwrap(), ["path"]);
+    assert_eq!(io.left_mark(Cue(&cue)).unwrap(), ["path"]);
 
     let merge = work::Biunion::of(Merge::default());
-    let left = merge.at_ref::<biunion::Left>().writer().unwrap();
-    let right = merge.at_ref::<biunion::Right>().writer().unwrap();
+    let left = work::Writer::of(&merge.at_ref::<biunion::Left>()).unwrap();
+    let right = work::Writer::of(&merge.at_ref::<biunion::Right>()).unwrap();
     let mut io = BiunionIo::new(left, right, merge.reader().unwrap());
     io.left_push(Message::Data(text.trim())).unwrap();
-    assert_eq!(io.left_mark("mark").unwrap(), ["path=home"]);
+    assert_eq!(io.left_mark(Cue(&cue)).unwrap(), ["path=home"]);
 }
 
 /// Trims each `&str` a poll line gets.

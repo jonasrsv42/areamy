@@ -16,7 +16,8 @@ pub use multiplicity::{Multiplicity, Unary};
 pub use outputs::Outputs;
 
 /// A [`Node`] is a value the graph's verbs are called on, such as a line, or one side of a node
-/// that has several.
+/// that has several. The verbs are the methods that wire a graph, such as [`at`](At::at) or
+/// `writer`.
 ///
 /// Each verb is implemented once, for every [`Node`], so this marker is what narrows where a verb
 /// applies:

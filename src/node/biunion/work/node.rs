@@ -22,10 +22,10 @@ use core::num::NonZeroUsize;
 /// The types a [Biunion] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
 pub trait Types {
-    type Left: Send + Sync + 'static;
-    type Right: Send + Sync + 'static;
+    type Left: Send + Sync;
+    type Right: Send + Sync;
     type Out: Clone + Send + Sync;
-    type Signal: Origin + Clone + Send + Sync + 'static;
+    type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
     type Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>;
 }
@@ -38,10 +38,10 @@ pub struct Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>(
 impl<Left, Right, OutType, SignalType, ThreadIdType, RoutineType> Types
     for Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
 where
-    Left: Send + Sync + 'static,
-    Right: Send + Sync + 'static,
+    Left: Send + Sync,
+    Right: Send + Sync,
     OutType: Clone + Send + Sync,
-    SignalType: Origin + Clone + Send + Sync + 'static,
+    SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<Left, Right, OutType>,
 {
@@ -157,10 +157,10 @@ impl<T: Types> Workable for Biunion<'_, T> {
 impl<'params, Left, Right, OutType, SignalType, ThreadIdType, RoutineType>
     Biunion<'params, Node<Left, Right, OutType, SignalType, ThreadIdType, RoutineType>>
 where
-    Left: Send + Sync + 'static,
-    Right: Send + Sync + 'static,
+    Left: Send + Sync,
+    Right: Send + Sync,
     OutType: Clone + Send + Sync,
-    SignalType: Origin + Clone + Send + Sync + 'static,
+    SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BiunionRoutine<Left, Right, OutType>,
 {

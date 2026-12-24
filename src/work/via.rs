@@ -36,7 +36,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Line<'params, T>
 where
-    T: LineTypes<In: 'static, Signal: 'static>,
+    T: LineTypes<In: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Self;
@@ -48,7 +48,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Bifurcation<'params, T>
 where
-    T: BifurcationTypes,
+    T: BifurcationTypes<In: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Self;
@@ -60,7 +60,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Left>
 where
-    T: BiunionTypes,
+    T: BiunionTypes<Left: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Biunion<'params, T>;
@@ -74,7 +74,7 @@ where
 
 impl<'params, T, UpstreamType> Downstream<UpstreamType> for Select<Biunion<'params, T>, Right>
 where
-    T: BiunionTypes,
+    T: BiunionTypes<Right: 'params, Signal: 'params>,
     UpstreamType: Upstream<'params, Message = <Self as Edge<In>>::Message, ThreadId = T::ThreadId>,
 {
     type Out = Biunion<'params, T>;

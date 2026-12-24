@@ -50,4 +50,4 @@ pub use crate::node::bifurcation::work::node::Bifurcation;
 pub use crate::node::biunion::work::node::Biunion;
 pub use crate::node::line::work::node::Line;
 pub use crate::reader::work::{Reader, Reads, Tees, tee};
-pub use crate::writer::push::{Expects, Writer, Writes};
+pub use crate::writer::work::{Expects, Writer, Writes};

@@ -73,7 +73,7 @@ pub mod tests;
 mod via;
 
 pub use connection::{
-    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, Sink, TryPush, TryPushable,
+    BoxAs, Closeable, Inlet, Outlet, Pushable, Receivable, Schedule, TryPush, TryPushable,
 };
 pub use message::Message;
 pub use node::{Add, At, Edge, Get, In, Out, Outputs, Select, SelectMut, SelectRef};

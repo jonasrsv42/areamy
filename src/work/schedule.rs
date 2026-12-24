@@ -18,20 +18,13 @@ pub trait Schedules<'params> {
         up: impl Workable<ThreadId = ThreadIdType> + 'params,
     ) -> Result<(), Error>
     where
-        Self: Add<dyn Workable<ThreadId = ThreadIdType> + 'params, Unary>;
-}
-
-impl<'params, NodeType: Connection> Schedules<'params> for NodeType {
-    fn schedules<ThreadIdType>(
-        &mut self,
-        up: impl Workable<ThreadId = ThreadIdType> + 'params,
-    ) -> Result<(), Error>
-    where
         Self: Add<dyn Workable<ThreadId = ThreadIdType> + 'params, Unary>,
     {
         Add::add(self, Box::new(up))
     }
 }
+
+impl<NodeType: Connection> Schedules<'_> for NodeType {}
 
 #[cfg(test)]
 mod tests {

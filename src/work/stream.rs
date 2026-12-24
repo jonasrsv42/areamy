@@ -86,13 +86,6 @@ pub trait Streams<'params>: Sized {
     fn stream<ThreadIdType>(self) -> ThreadStream<'params, ThreadIdType>
     where
         ThreadIdType: ThreadId,
-        Self: Workable<ThreadId = ThreadIdType> + 'params;
-}
-
-impl<'params, NodeType: Connection> Streams<'params> for NodeType {
-    fn stream<ThreadIdType>(self) -> ThreadStream<'params, ThreadIdType>
-    where
-        ThreadIdType: ThreadId,
         Self: Workable<ThreadId = ThreadIdType> + 'params,
     {
         ThreadStream {
@@ -101,6 +94,8 @@ impl<'params, NodeType: Connection> Streams<'params> for NodeType {
         }
     }
 }
+
+impl<NodeType: Connection> Streams<'_> for NodeType {}
 
 /// A handle to a running thread, returned by [`ThreadStream::start`].
 ///

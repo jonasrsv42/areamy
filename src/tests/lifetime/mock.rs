@@ -11,7 +11,7 @@ use crate::graph::Schedule;
 use crate::graph::TryPush;
 use crate::graph::marker::Connection;
 use crate::poll::Context;
-use crate::poll::Sink;
+use crate::poll::DynSink;
 use crate::tests::mock::WakingOutput;
 use crate::wake;
 use crate::{
@@ -233,8 +233,7 @@ impl<'a> BifurcationRoutine<usize, usize, usize> for BorrowingBifurcation<'a> {}
 /// accept non-`'static` sinks.
 pub(super) struct BorrowingSink<'a> {
     pub(super) _config: &'a usize,
-    pub(super) forward:
-        Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync>,
+    pub(super) forward: Box<DynSink<'static, Message<usize>>>,
 }
 
 impl<'a> Connection for BorrowingSink<'a> {}
@@ -267,8 +266,6 @@ impl<'a> Closeable for BorrowingSink<'a> {
 /// Erase [`BorrowingSink<'a>`] to `Box<dyn Sink + 'a>`. Hides the
 /// object-lifetime default that would otherwise force the coercion to
 /// `'static` at the call site.
-pub(super) fn box_borrowing_sink<'a>(
-    s: BorrowingSink<'a>,
-) -> Box<dyn Sink<Message = Message<usize, Trackable<&'static str>>> + Send + Sync + 'a> {
+pub(super) fn box_borrowing_sink<'a>(s: BorrowingSink<'a>) -> Box<DynSink<'a, Message<usize>>> {
     Box::new(s)
 }

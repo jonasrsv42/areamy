@@ -6,17 +6,11 @@
 //! during [`GraphBuilder::build`](crate::poll::graph::GraphBuilder::build);
 //! data flows at runtime through those edges, not through this struct.
 
-use crate::message::Message;
 use crate::poll::traits::Upstream;
-use crate::signal::Origin;
 use crate::thread::ThreadId;
 
 /// Bundles parent [`Upstream`] configs for an async-input poll node.
-pub struct Input<'params, InType, SignalType: Origin, ThreadIdType: ThreadId> {
-    pub parents: Vec<
-        Box<
-            dyn Upstream<'params, Message = Message<InType, SignalType>, ThreadId = ThreadIdType>
-                + 'params,
-        >,
-    >,
+pub struct Input<'params, MessageType, ThreadIdType: ThreadId> {
+    pub parents:
+        Vec<Box<dyn Upstream<'params, Message = MessageType, ThreadId = ThreadIdType> + 'params>>,
 }

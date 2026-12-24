@@ -23,7 +23,7 @@ use core::num::NonZeroUsize;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 type Signal = Trackable<&'static str>;
-type Inlet = input::sync::Receiver<usize, Signal>;
+type Inlet = input::sync::Receiver<Message<usize>>;
 type Outlet = edge::sync::Sender<Message<usize>>;
 /// One output edge: the node takes a [Single], so these tests run its hold and retry.
 type Node<R> =
@@ -55,7 +55,7 @@ struct Biunion<R: Routine> {
     input: Inputs<Input<Node<R>, Left>, Input<Node<R>, Right>>,
     work: Work<Node<R>>,
     output: Output<Node<R>>,
-    upstream: Inputs<input::sync::Sender<usize, Signal>, input::sync::Sender<usize, Signal>>,
+    upstream: Inputs<input::sync::Sender<Message<usize>>, input::sync::Sender<Message<usize>>>,
     downstream: edge::sync::Receiver<Message<usize>>,
     woken: Woken,
     /// Output woken by its edges.
@@ -307,7 +307,7 @@ trait TestSide {
     const MUL: usize;
     /// `room` on this side, unbounded on the other.
     fn room(room: usize) -> Inputs<usize, usize>;
-    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<usize, Signal>;
+    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<Message<usize>>;
     fn poll<R: Routine>(b: &mut Biunion<R>) -> Result<core::task::Poll<()>, Error>;
     fn woken<R: Routine>(b: &Biunion<R>) -> &Flag;
 }
@@ -321,7 +321,7 @@ impl TestSide for Left {
             right: usize::MAX,
         }
     }
-    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<usize, Signal> {
+    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<Message<usize>> {
         &mut b.upstream.left
     }
     fn poll<R: Routine>(b: &mut Biunion<R>) -> Result<core::task::Poll<()>, Error> {
@@ -341,7 +341,7 @@ impl TestSide for Right {
             right: room,
         }
     }
-    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<usize, Signal> {
+    fn upstream<R: Routine>(b: &mut Biunion<R>) -> &mut input::sync::Sender<Message<usize>> {
         &mut b.upstream.right
     }
     fn poll<R: Routine>(b: &mut Biunion<R>) -> Result<core::task::Poll<()>, Error> {

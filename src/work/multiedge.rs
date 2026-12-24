@@ -4,7 +4,6 @@ use crate::closed;
 pub use crate::edge::sync::State;
 use crate::edge::waking::Receiver;
 use crate::error::Error;
-use crate::signal::Origin;
 use crate::wake::Parker;
 
 /// Block until any edge is [State::Ready], parking on `parker`, whose waker every edge's
@@ -31,11 +30,7 @@ pub(crate) trait Awaitable {
     fn state(&self) -> Result<State, Error>;
 }
 
-impl<DataType, SignalType> Awaitable for Receiver<DataType, SignalType>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-{
+impl<MessageType> Awaitable for Receiver<MessageType> {
     fn state(&self) -> Result<State, Error> {
         Receiver::state(self)
     }
@@ -51,7 +46,11 @@ mod tests {
 
     type Signal = &'static str;
 
-    fn pair() -> (Parker, Receiver<usize, Signal>, Receiver<usize, Signal>) {
+    fn pair() -> (
+        Parker,
+        Receiver<Message<usize, Signal>>,
+        Receiver<Message<usize, Signal>>,
+    ) {
         let parker = Parker::new();
         let left = Receiver::new(parker.waker(), None);
         let right = Receiver::new(parker.waker(), None);

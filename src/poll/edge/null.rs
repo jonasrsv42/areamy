@@ -5,48 +5,43 @@
 
 use crate::error::Error;
 use crate::graph::marker::Connection;
-use crate::graph::{Closeable, Outlet, Schedule, TryPush, TryPushable};
-use crate::message::Message;
-use crate::signal::Origin;
+use crate::graph::{self, Closeable, Outlet, Schedule, TryPush, TryPushable};
 use crate::wake;
 use core::marker::PhantomData;
 
 /// No-op sink. Discards all data pushed to it.
-pub struct Null<DataType, SignalType: Origin>(PhantomData<fn() -> (DataType, SignalType)>);
+pub struct Null<MessageType>(PhantomData<fn() -> MessageType>);
 
-impl<DataType, SignalType: Origin> Null<DataType, SignalType> {
+impl<MessageType: graph::Message> Null<MessageType> {
     pub fn new() -> Self {
         Self(PhantomData)
     }
 }
 
-impl<DataType, SignalType: Origin> Default for Null<DataType, SignalType> {
+impl<MessageType: graph::Message> Default for Null<MessageType> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<DataType, SignalType: Origin> Connection for Null<DataType, SignalType> {}
+impl<MessageType> Connection for Null<MessageType> {}
 
-impl<DataType, SignalType: Origin> Outlet for Null<DataType, SignalType> {
-    type Message = Message<DataType, SignalType>;
+impl<MessageType: graph::Message> Outlet for Null<MessageType> {
+    type Message = MessageType;
 }
 
-impl<DataType, SignalType: Origin> TryPushable for Null<DataType, SignalType> {
-    fn try_push(
-        &mut self,
-        _msg: Message<DataType, SignalType>,
-    ) -> Result<TryPush<Message<DataType, SignalType>>, Error> {
+impl<MessageType: graph::Message> TryPushable for Null<MessageType> {
+    fn try_push(&mut self, _msg: MessageType) -> Result<TryPush<MessageType>, Error> {
         Ok(TryPush::Pushed)
     }
 }
 
 /// Never refuses, so it never owes a wake: the waker is dropped.
-impl<DataType, SignalType: Origin> Schedule for Null<DataType, SignalType> {
+impl<MessageType> Schedule for Null<MessageType> {
     fn schedule(&mut self, _waker: wake::Waker) {}
 }
 
-impl<DataType, SignalType: Origin> Closeable for Null<DataType, SignalType> {
+impl<MessageType> Closeable for Null<MessageType> {
     fn close(&mut self) -> Result<(), Error> {
         Ok(())
     }

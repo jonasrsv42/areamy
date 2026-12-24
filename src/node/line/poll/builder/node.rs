@@ -40,13 +40,12 @@ use crate::graph::{Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::node;
-use crate::poll::Sink;
 use crate::poll::edge::{self, Async, Deferred, Direct, Kind, Null, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready};
 use crate::poll::thread::Thread;
 use crate::poll::traits::Upstream;
-use crate::poll::{Budget, Phase};
+use crate::poll::{Budget, DynSink, Phase, Sink};
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
@@ -60,8 +59,8 @@ where
 {
     reservation: InEdgeType::Reservation<T::ThreadId>,
     factory: T::Factory,
-    input: InEdgeType::Input<'params, T::In, T::Signal, T::ThreadId>,
-    output: OutEdgeType::Output<'params, T::Out, T::Signal>,
+    input: InEdgeType::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
+    output: OutEdgeType::Output<'params, Message<T::Out, T::Signal>>,
     options: Options,
     _phantom: PhantomData<fn() -> T>,
 }
@@ -327,8 +326,7 @@ where
     ConnectionType: Connection + ?Sized,
     OutEdgeType: Kind,
     T: Types<'params>,
-    T::In: Send + core::marker::Sync,
-    input::sync::Receiver<T::In, T::Signal>: Get<ConnectionType>,
+    input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input.edge)
@@ -336,7 +334,7 @@ where
 }
 
 // ============================================================
-// Add<dyn Sink + Send + Sync> — Sync output only
+// Add<DynSink> — Sync output only
 // ============================================================
 
 impl<'params, InEdgeType, T> Add<<Self as Outputs>::Sink> for Node<'params, InEdgeType, Sync, T>
@@ -357,7 +355,7 @@ where
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
-    type Sink = dyn Sink<Message = Self::Message> + Send + core::marker::Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }
 
 // ============================================================

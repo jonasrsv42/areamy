@@ -19,7 +19,7 @@ use crate::graph::{Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion;
 use crate::node::biunion::Inputs;
-use crate::poll::Sink;
+use crate::poll::DynSink;
 use crate::poll::edge::{Async, Deferred, Kind, Null, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
@@ -29,8 +29,8 @@ use core::marker::PhantomData;
 
 /// Builder input edges grouped together.
 pub struct BuilderInput<'params, LeftEdge: Kind, RightEdge: Kind, T: Types<'params>> {
-    pub left: LeftEdge::Input<'params, T::Left, T::Signal, T::ThreadId>,
-    pub right: RightEdge::Input<'params, T::Right, T::Signal, T::ThreadId>,
+    pub left: LeftEdge::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
+    pub right: RightEdge::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
 }
 
 /// Biunion node builder.
@@ -46,7 +46,7 @@ where
         Inputs<LeftEdge::Reservation<T::ThreadId>, RightEdge::Reservation<T::ThreadId>>,
     pub(crate) factory: T::Factory,
     pub(crate) input: BuilderInput<'params, LeftEdge, RightEdge, T>,
-    pub(crate) output: OutEdge::Output<'params, T::Out, T::Signal>,
+    pub(crate) output: OutEdge::Output<'params, Message<T::Out, T::Signal>>,
     pub(crate) options: Options,
     pub(crate) _phantom: PhantomData<fn() -> T>,
 }
@@ -208,8 +208,7 @@ where
     RightEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
-    T::Left: Send + core::marker::Sync,
-    input::sync::Receiver<T::Left, T::Signal>: Get<ConnectionType>,
+    input::sync::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input.left.edge)
@@ -223,8 +222,7 @@ where
     LeftEdge: Kind,
     OutEdge: Kind,
     T: Types<'params>,
-    T::Right: Send + core::marker::Sync,
-    input::sync::Receiver<T::Right, T::Signal>: Get<ConnectionType>,
+    input::sync::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input.right.edge)
@@ -232,7 +230,7 @@ where
 }
 
 // ============================================================
-// Add<dyn Sink> — Sync output
+// Add<DynSink> — Sync output
 // ============================================================
 
 impl<'params, LeftEdge, RightEdge, T> Add<<Self as Outputs>::Sink>
@@ -256,5 +254,5 @@ where
     T: Types<'params>,
     T::Out: Clone + Send + core::marker::Sync,
 {
-    type Sink = dyn Sink<Message = Self::Message> + Send + core::marker::Sync + 'params;
+    type Sink = DynSink<'params, Self::Message>;
 }

@@ -58,8 +58,8 @@ pub type Parents<'params, ThreadIdType> = Vec<Box<dyn Workable<ThreadId = Thread
 
 /// Input edges grouped by biunion side.
 pub struct Input<T: Types> {
-    pub left: waking::Receiver<T::Left, T::Signal>,
-    pub right: waking::Receiver<T::Right, T::Signal>,
+    pub left: waking::Receiver<Message<T::Left, T::Signal>>,
+    pub right: waking::Receiver<Message<T::Right, T::Signal>>,
     parker: Parker,
 }
 
@@ -265,7 +265,7 @@ where
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Left> for Biunion<'params, T>
 where
     ConnectionType: Connection + ?Sized,
-    waking::Receiver<T::Left, T::Signal>: Get<ConnectionType>,
+    waking::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input.left)
@@ -276,7 +276,7 @@ where
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Right> for Biunion<'params, T>
 where
     ConnectionType: Connection + ?Sized,
-    waking::Receiver<T::Right, T::Signal>: Get<ConnectionType>,
+    waking::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
         Get::get(&self.input.right)

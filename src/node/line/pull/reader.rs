@@ -1,21 +1,14 @@
 use crate::error::Error;
-use crate::message::Message;
 use crate::pull::Pullable;
-use crate::signal::Origin;
 
-/// [`read_until`] will [Pullable::pull] until it receives the target [Message<DataType, SignalType>]
+/// [`read_until`] will [Pullable::pull] until it receives the target message.
 ///
 /// * `pullable` - the [Pullable] to [Pullable::pull].
 /// * `condition` - the target message to stop at
-pub fn read_until<ThreadIdType, DataType, SignalType>(
-    pullable: &mut impl Pullable<ThreadId = ThreadIdType, Message = Message<DataType, SignalType>>,
-    condition: Message<DataType, SignalType>,
-) -> Result<Vec<Message<DataType, SignalType>>, Error>
-where
-    DataType: Send + Sync,
-    SignalType: Origin + Send + Sync,
-    Message<DataType, SignalType>: PartialEq,
-{
+pub fn read_until<MessageType: PartialEq>(
+    pullable: &mut impl Pullable<Message = MessageType>,
+    condition: MessageType,
+) -> Result<Vec<MessageType>, Error> {
     let mut a = Vec::new();
     loop {
         let message = pullable.pull()?;

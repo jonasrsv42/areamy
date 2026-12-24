@@ -85,7 +85,7 @@ fn sync_edge_close_by_drop() -> Result<(), Error> {
 
 #[test]
 fn poll_input_edge() -> Result<(), Error> {
-    let rx = input::sync::Receiver::<usize, Signal>::new(core::task::Waker::noop().clone(), None);
+    let rx = input::sync::Receiver::<Message<usize>>::new(core::task::Waker::noop().clone(), None);
     let mut tx = rx.sender();
     tx.push_back(Message::Data(1))?;
     tx.push_back(Message::Flush("f".into()))?;

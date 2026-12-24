@@ -3,10 +3,9 @@
 use super::r#async;
 use super::sync;
 use crate::error::Error;
-use crate::message::Message;
+use crate::graph;
 use crate::poll::edge::{self, Receiver};
 use crate::poll::graph::{Graph, Reserved, Slot};
-use crate::signal::Origin;
 use crate::thread::ThreadId;
 use core::num::NonZeroUsize;
 
@@ -16,14 +15,12 @@ pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
     pub target: TargetType,
 }
 
-impl<DataType, SignalType: Origin, ThreadIdType: ThreadId>
-    sync::Input<DataType, SignalType, ThreadIdType>
-{
+impl<MessageType, ThreadIdType: ThreadId> sync::Input<MessageType, ThreadIdType> {
     /// The cross-thread edge, read in the node reserved at mint.
     pub(crate) fn ready(
         self,
         graph: &Graph<'_, ThreadIdType>,
-    ) -> Ready<sync::Receiver<DataType, SignalType>, ThreadIdType> {
+    ) -> Ready<sync::Receiver<MessageType>, ThreadIdType> {
         Ready {
             slot: graph.claim(self.reserved),
             target: self.edge,
@@ -31,11 +28,9 @@ impl<DataType, SignalType: Origin, ThreadIdType: ThreadId>
     }
 }
 
-impl<'params, DataType, SignalType, ThreadIdType>
-    r#async::Input<'params, DataType, SignalType, ThreadIdType>
+impl<'params, MessageType, ThreadIdType> r#async::Input<'params, MessageType, ThreadIdType>
 where
-    DataType: 'static,
-    SignalType: Origin + Clone + Send + core::marker::Sync + 'static,
+    MessageType: graph::Message + 'params,
     ThreadIdType: ThreadId,
 {
     /// Build each parent into `graph`, feeding a same-thread edge that wakes `reserved`.
@@ -44,7 +39,7 @@ where
         reserved: Reserved<ThreadIdType>,
         bound: Option<NonZeroUsize>,
         graph: &mut Graph<'params, ThreadIdType>,
-    ) -> Result<Ready<Vec<Receiver<Message<DataType, SignalType>>>, ThreadIdType>, Error> {
+    ) -> Result<Ready<Vec<Receiver<MessageType>>, ThreadIdType>, Error> {
         let slot = graph.claim(reserved);
         let mut edges = Vec::new();
         for parent in self.parents {

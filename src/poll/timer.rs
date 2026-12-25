@@ -15,8 +15,7 @@ use std::time::Instant;
 /// All the timers of one poll thread, in one heap.
 ///
 /// It is borrowed for one call at a time and runs none of the user's code meanwhile, so borrows
-/// never overlap. For the same reason the `wake` given to [Self::expire] must not touch the timers,
-/// since the heap is still borrowed.
+/// never overlap. For the same reason the `wake` given to [Self::expire] must not touch the timers.
 #[derive(Clone)]
 pub(crate) struct Timers {
     heap: Rc<RefCell<DeadlineHeap>>,

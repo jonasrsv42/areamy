@@ -25,10 +25,7 @@ pub trait BiunionRoutine<LeftType, RightType, OutType>:
 impl<LeftType, RightType, OutType, F, Fut> BiunionRoutine<LeftType, RightType, OutType>
     for FutureRoutine<Inputs<Receiver<LeftType>, Receiver<RightType>>, Sender<OutType>, F, Fut>
 where
-    Self: routine::TrySend<LeftType, biunion::Left>
-        + routine::TrySend<RightType, biunion::Right>
-        + routine::Flush
-        + routine::Poll,
+    Self: routine::Poll,
 {
 }
 

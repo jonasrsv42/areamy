@@ -18,7 +18,7 @@ pub trait LineRoutine<InType, OutType>:
 impl<InType, OutType, F, Fut> LineRoutine<InType, OutType>
     for FutureRoutine<Receiver<InType>, Sender<OutType>, F, Fut>
 where
-    Self: routine::TrySend<InType> + routine::Flush + routine::Poll,
+    Self: routine::Poll,
 {
 }
 

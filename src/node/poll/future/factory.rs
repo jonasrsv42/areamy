@@ -8,16 +8,16 @@ use core::num::NonZeroUsize;
 /// [RoutineFactory] of a [FutureRoutine], with its options. Made by [FutureRoutine::factory] or
 /// [once::factory](super::once::factory).
 pub struct Factory<InputType, OutputType, F, Fut> {
-    factory: F,
+    futures: F,
     bound: Option<NonZeroUsize>,
     /// `fn` keeps the factory `Send` whatever the future.
     routine: PhantomData<fn() -> (InputType, OutputType, Fut)>,
 }
 
 impl<InputType, OutputType, F, Fut> Factory<InputType, OutputType, F, Fut> {
-    pub(super) fn new(factory: F) -> Self {
+    pub(super) fn new(futures: F) -> Self {
         Self {
-            factory,
+            futures,
             bound: None,
             routine: PhantomData,
         }
@@ -48,7 +48,7 @@ where
         FutureRoutine {
             input: InputType::channel(wakers.input, wakers.work.clone(), self.bound),
             output: OutputType::channel(wakers.output, wakers.work, self.bound),
-            futures: Some(self.factory),
+            futures: Some(self.futures),
             future: None,
         }
     }

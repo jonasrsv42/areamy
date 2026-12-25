@@ -16,7 +16,7 @@ use core::num::NonZeroUsize;
 /// - The bundle's other ends, which the node holds, take each input ([TrySend](crate::TrySend)) and
 ///   give each output ([Next](crate::Next)) at its [Multiplicity](crate::graph::Multiplicity).
 /// - [FutureRoutine](super::FutureRoutine) implements the node's routine trait, e.g.
-///   `impl LineRoutine<..> for FutureRoutine<..> where Self: TrySend<..> + Flush + Poll`.
+///   `impl LineRoutine<..> for FutureRoutine<..> where Self: Poll`.
 ///
 /// A whole one, with two inputs and two outputs: `tests/poll_shape.rs`.
 pub trait Receivers: Sized {

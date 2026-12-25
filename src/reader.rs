@@ -12,10 +12,11 @@ use crate::graph;
 pub trait Reader {
     type Message: graph::Message + Send;
 
-    /// [`Reader::read`] will [Reader::poll] and if there's no result it will schedule work until
-    /// there is.
+    /// Returns the next message, doing what it takes to get one, e.g. working or pulling the node
+    /// it owns, or blocking until another pushes.
     fn read(&mut self) -> Result<Self::Message, Error>;
 
-    /// [`Reader::poll`] will return the first result in a queue, otherwise None if it's empty.
+    /// Returns the next message if the reader already holds it, without work or waiting. A reader
+    /// that buffers nothing, such as [pull::Reader], always returns `None`.
     fn poll(&mut self) -> Result<Option<Self::Message>, Error>;
 }

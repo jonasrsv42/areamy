@@ -8,7 +8,8 @@ use crate::wake;
 
 /// Wraps a sink so a signal passes only right behind data: a signal with no data before it, or
 /// right after another signal, is dropped. A `pushes` side path may be a back-edge into its own
-/// upstream, and this keeps a signal from circling the loop forever.
+/// upstream, and this keeps a signal from circling the loop forever: it stops at the first round
+/// that puts no data before it.
 ///
 /// Each capability is forwarded only when the inner sink has it, so the same wrapper serves
 /// work and poll sinks.

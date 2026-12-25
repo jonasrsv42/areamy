@@ -11,7 +11,8 @@ use crate::node::biunion::poll::routine::BiunionRoutine;
 use crate::node::biunion::poll::routine::tests::{MockBiunion, noop_biunion_wakers};
 use crate::poll::context::mock::noop_context;
 use crate::poll::input;
-use crate::poll::{BUDGET, BiunionInputs, Budget, Context, Phase, Pollable};
+use crate::poll::{BUDGET, Budget, Context, Phase, Pollable};
+use crate::wake::LocalWaker;
 use crate::wake::Waker;
 use crate::wake::mock::{counting_waker, tracking_local_waker};
 use crate::{Accept, DefaultThread};
@@ -79,13 +80,13 @@ impl Biunion<MockBiunion> {
 
 impl<R: Routine> Biunion<R> {
     /// A node over the routine `routine` builds from the input wakers.
-    fn with(routine: impl FnOnce(BiunionInputs) -> R) -> Self {
+    fn with(routine: impl FnOnce(Inputs<LocalWaker>) -> R) -> Self {
         Self::draining_into(routine, edge::sync::Receiver::new())
     }
 
     /// Same, draining into `downstream`.
     fn draining_into(
-        routine: impl FnOnce(BiunionInputs) -> R,
+        routine: impl FnOnce(Inputs<LocalWaker>) -> R,
         downstream: edge::sync::Receiver<Message<usize>>,
     ) -> Self {
         let left = input::sync::Receiver::new(core::task::Waker::noop().clone(), None);
@@ -187,12 +188,12 @@ struct Bounded {
     queue: VecDeque<(bool, usize)>,
     room: Room,
     refused: Inputs<bool, bool>,
-    wakers: BiunionInputs,
+    wakers: Inputs<LocalWaker>,
     flushed: bool,
 }
 
 impl Bounded {
-    fn new(room: Room, wakers: BiunionInputs) -> Self {
+    fn new(room: Room, wakers: Inputs<LocalWaker>) -> Self {
         Self {
             queue: VecDeque::new(),
             room,

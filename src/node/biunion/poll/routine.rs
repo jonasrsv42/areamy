@@ -11,7 +11,7 @@
 //!
 //! Each side is its own Input phase holding its own refused message. After
 //! [routine::Accept::Full] on a side, wake that side's Input
-//! ([BiunionInputs](super::factory::BiunionInputs) `left` / `right`) once it has
+//! ([`wakers.input.left`](crate::poll::Wakers) / `right`) once it has
 //! room. A routine with one budget for both sides wakes every side it refused.
 //! Sides drain independently: one side holding never stops the other.
 
@@ -34,6 +34,7 @@ pub trait BiunionRoutine<LeftType, RightType, OutType>:
 pub mod tests {
     use crate::Accept;
     use crate::biunion;
+    use crate::biunion::Inputs;
     use crate::error::Error;
     use crate::poll::Context;
     use crate::poll::context::mock::noop_context;
@@ -52,7 +53,7 @@ pub mod tests {
     }
 
     impl MockBiunion {
-        pub fn new(wakers: crate::poll::BiunionWakers) -> Self {
+        pub fn new(wakers: crate::poll::Wakers<Inputs<LocalWaker>>) -> Self {
             MockBiunion {
                 output: VecDeque::new(),
                 waker: wakers.output,
@@ -62,9 +63,9 @@ pub mod tests {
         }
     }
 
-    pub fn noop_biunion_wakers() -> crate::poll::BiunionWakers {
-        crate::poll::BiunionWakers {
-            input: crate::poll::BiunionInputs {
+    pub fn noop_biunion_wakers() -> crate::poll::Wakers<Inputs<LocalWaker>> {
+        crate::poll::Wakers {
+            input: Inputs {
                 left: noop_local_waker(),
                 right: noop_local_waker(),
             },

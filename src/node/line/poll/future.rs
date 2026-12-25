@@ -6,7 +6,7 @@
 //! [Input::Flush](crate::poll::future::Input::Flush).
 //! The future drives I/O, reads from input, writes to output.
 //!
-//! Created via [LineRoutineFactory]
+//! Created via [RoutineFactory]
 //! — the routine is born on the async thread and can hold non-Send types.
 //!
 //! # Lifecycle
@@ -51,13 +51,13 @@
 //! ```
 
 use crate::error::Error;
-use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::routine::LineRoutine;
+use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::future::Factory;
 use crate::node::routine;
 use crate::poll::Context;
 use crate::poll::future::{input, output};
 use core::future::Future;
-use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 use core::pin::Pin;
 
@@ -80,7 +80,7 @@ where
     Fut: Future<Output = Result<(), Error>>,
 {
     /// `bound` caps the input and the output queue each; `None` is unbounded.
-    pub fn new(wakers: LineWakers, bound: Option<NonZeroUsize>, factory: F) -> Self {
+    pub fn new(wakers: Wakers, bound: Option<NonZeroUsize>, factory: F) -> Self {
         // `work` is the context the routine is polled with: the queues' home, whose timer
         // re-polls the routine at a `*_with_timeout` deadline.
         let (input, _) = input::channel(wakers.input, wakers.work.clone(), bound);
@@ -94,7 +94,7 @@ where
         }
     }
 
-    /// Create a [LineRoutineFactory] from an `async fn` or a closure returning a future,
+    /// Create a [RoutineFactory] from an `async fn` or a closure returning a future,
     /// unbounded until [Factory::bounded]. It receives the input/output queues — wakers are
     /// wired automatically. The future may borrow from the enclosing scope (`'params`).
     ///
@@ -112,34 +112,13 @@ where
     ///     Ok(())
     /// }));
     /// ```
-    pub fn factory(factory: F) -> Factory<InType, OutType, F> {
-        Factory {
-            factory,
-            bound: None,
-            types: PhantomData,
-        }
+    pub fn factory(factory: F) -> Factory<Self, F> {
+        Factory::new(factory)
     }
 }
 
-/// [LineRoutineFactory] of a [FutureRoutine]; see [FutureRoutine::factory].
-pub struct Factory<InType, OutType, F> {
-    factory: F,
-    bound: Option<NonZeroUsize>,
-    /// `fn` keeps the factory `Send` whatever the queue types.
-    types: PhantomData<fn(input::Receiver<InType>, output::Sender<OutType>)>,
-}
-
-impl<InType, OutType, F> Factory<InType, OutType, F> {
-    /// Caps the input and the output queue at `bound` each; `None` is unbounded. The routine's
-    /// queues, not the node's input edges (those are the node builder's `.bounded`). Close drops
-    /// what the queues hold; Flush before closing to deliver it.
-    pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
-        self.bound = bound.into();
-        self
-    }
-}
-
-impl<'params, InType, OutType, F, Fut> LineRoutineFactory<'params> for Factory<InType, OutType, F>
+impl<'params, InType, OutType, F, Fut> RoutineFactory<'params, Wakers>
+    for Factory<FutureRoutine<InType, OutType, F, Fut>, F>
 where
     InType: 'params,
     OutType: 'params,
@@ -148,7 +127,7 @@ where
 {
     type Routine = FutureRoutine<InType, OutType, F, Fut>;
 
-    fn create(self, wakers: LineWakers) -> Self::Routine {
+    fn create(self, wakers: Wakers) -> Self::Routine {
         FutureRoutine::new(wakers, self.bound, self.factory)
     }
 }

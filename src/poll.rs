@@ -46,17 +46,14 @@ pub use traits::Upstream;
 pub use try_join::try_join;
 
 pub use crate::node::biunion::poll::builder::BiunionBuilder;
-pub use crate::node::biunion::poll::factory::{
-    BiunionInputs, BiunionRoutineFactory, BiunionWakers,
-};
 pub use crate::node::biunion::poll::node::Biunion;
 pub use crate::node::biunion::poll::routine::BiunionRoutine;
 pub use crate::node::biunion::poll::types::BiunionConstraint;
 pub use crate::node::line::poll::builder::LineBuilder;
-pub use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 pub use crate::node::line::poll::node::Line;
 pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
+pub use crate::node::poll::factory::{RoutineFactory, Wakers};
 
 /// What a [Line] is generic over.
 ///

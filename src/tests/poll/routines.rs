@@ -3,6 +3,7 @@
 //! traits, created by its factory as a node would, so its types are inferred from the same bounds.
 
 use crate::biunion;
+use crate::biunion::Inputs;
 use crate::error::Error;
 use crate::node::biunion::poll::routine::tests::noop_biunion_wakers;
 use crate::node::line::poll::routine::tests::noop_line_wakers;
@@ -11,9 +12,8 @@ use crate::poll::context::mock::noop_context;
 use crate::poll::future::biunion::FutureRoutine as BiunionFuture;
 use crate::poll::future::line::{FutureRoutine, once};
 use crate::poll::future::{Input, Receiver, Sender};
-use crate::poll::{
-    BiunionRoutine, BiunionRoutineFactory, Either, LineRoutine, LineRoutineFactory, race, try_join,
-};
+use crate::poll::{BiunionRoutine, Either, LineRoutine, RoutineFactory, Wakers, race, try_join};
+use crate::wake::LocalWaker;
 use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::Pin;
@@ -86,7 +86,7 @@ fn segment<R: Poll + Next<usize>>(
 /// Runs `segments` through the line routine `factory` creates; the output per segment.
 fn run_line<'params, F>(factory: F, segments: &[&[usize]]) -> Vec<Vec<usize>>
 where
-    F: LineRoutineFactory<'params>,
+    F: RoutineFactory<'params, Wakers>,
     F::Routine: LineRoutine<usize, usize>,
 {
     let mut routine = factory.create(noop_line_wakers());
@@ -107,7 +107,7 @@ where
 /// and right; the output per segment, sorted as the sides interleave.
 fn run_biunion<'params, F>(factory: F, segments: &[&[usize]]) -> Vec<Vec<usize>>
 where
-    F: BiunionRoutineFactory<'params>,
+    F: RoutineFactory<'params, Wakers<Inputs<LocalWaker>>>,
     F::Routine: BiunionRoutine<usize, usize, usize>,
 {
     let mut routine = factory.create(noop_biunion_wakers());

@@ -14,5 +14,6 @@ pub mod line;
 pub mod output;
 mod waiters;
 
+pub use crate::node::poll::future::Factory;
 pub use input::{Input, Receiver};
 pub use output::Sender;

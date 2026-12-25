@@ -5,10 +5,12 @@ use super::mock::{
     Hold, HoldBiunion, IoThread, Msg, RIGHT, Signal, drain, drain_edge, hold, hold_biunion,
     run_poll, slow_hold_biunion,
 };
+use crate::biunion::Inputs;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::error::Error;
-use crate::poll::{self, BiunionWakers};
+use crate::poll::{self, Wakers};
 use crate::sync::Receiver;
+use crate::wake::LocalWaker;
 use crate::work;
 use crate::{At, Closeable, Message, Pushable, Pushes, Reads, Via, Writes, biunion};
 
@@ -147,7 +149,10 @@ fn poll_biunion_unconnected_left() -> Result<(), Error> {
 }
 
 /// Push everything, then run the poll thread inline until it drains and exits.
-fn poll_biunion<R>(routine: fn(BiunionWakers) -> R, left_first: bool) -> Result<Vec<Msg>, Error>
+fn poll_biunion<R>(
+    routine: fn(Wakers<Inputs<LocalWaker>>) -> R,
+    left_first: bool,
+) -> Result<Vec<Msg>, Error>
 where
     R: PollBiunionRoutine<usize, usize, usize> + 'static,
 {

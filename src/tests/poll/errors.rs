@@ -2,7 +2,7 @@
 
 use crate::error::{Error, ErrorKind};
 use crate::poll;
-use crate::poll::{Context, LineWakers};
+use crate::poll::{Context, Wakers};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::LocalWaker;
 use crate::work;
@@ -51,7 +51,7 @@ fn ends_with(fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
     let mut writer = writer_node.writer()?;
     let mut async_thread = poll::Thread::<IoThread>::new();
     let node = async_thread
-        .line(move |wakers: LineWakers| Failing {
+        .line(move |wakers: Wakers| Failing {
             work: wakers.work.wake.local,
             fail,
         })

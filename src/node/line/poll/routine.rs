@@ -9,7 +9,7 @@
 //!
 //! Unlike the sync [LineRoutine](crate::node::line::routine::LineRoutine), does NOT require
 //! [std::marker::Send]. Async routines are created on the async thread via
-//! [LineRoutineFactory](super::factory::LineRoutineFactory) and never cross
+//! [RoutineFactory](crate::poll::RoutineFactory) and never cross
 //! threads. This allows routines to hold non-Send types like `Rc<RefCell<_>>`
 //! for zero-cost shared state with their futures.
 //!
@@ -21,7 +21,7 @@
 //!
 //! [routine::TrySend::try_send] never blocks. A full routine returns
 //! [routine::Accept::Full] with the message and MUST wake the Input phase
-//! ([LineWakers::input](super::factory::LineWakers)) once room frees (e.g. in
+//! ([Wakers::input](crate::poll::Wakers)) once room frees (e.g. in
 //! [routine::Next] or [routine::Poll]). Wake once per refusal, after room frees;
 //! waking while still full just burns a poll. The node retries the held message
 //! before taking anything else. A routine that never refuses never wakes Input.
@@ -115,7 +115,7 @@ pub mod tests {
     }
 
     impl MockLine {
-        pub fn new(wakers: crate::poll::LineWakers) -> Self {
+        pub fn new(wakers: crate::poll::Wakers) -> Self {
             MockLine {
                 state: 0,
                 output: VecDeque::new(),
@@ -162,8 +162,8 @@ pub mod tests {
 
     impl LineRoutine<usize, usize> for MockLine {}
 
-    pub fn noop_line_wakers() -> crate::poll::LineWakers {
-        crate::poll::LineWakers {
+    pub fn noop_line_wakers() -> crate::poll::Wakers {
+        crate::poll::Wakers {
             input: noop_local_waker(),
             work: noop_context(),
             output: noop_local_waker(),

@@ -1,10 +1,12 @@
+use crate::biunion::Inputs;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
 use crate::graph::Multiplicity;
-use crate::poll::{self, BiunionWakers, Context, LineWakers};
+use crate::poll::{self, Context, Wakers};
 use crate::sync::Receiver;
 use crate::thread::{ThreadId, Threaded};
+use crate::wake::LocalWaker;
 use crate::{
     Accept, DefaultThread, Message, Pullable, Trackable, Workable, bifurcation, biunion, closed,
     reader,
@@ -98,11 +100,11 @@ impl crate::Poll for Hold {
 impl crate::LineRoutine<usize, usize> for Hold {}
 impl crate::poll::LineRoutine<usize, usize> for Hold {}
 
-pub fn hold(_: LineWakers) -> Hold {
+pub fn hold(_: Wakers) -> Hold {
     Hold::new()
 }
 
-pub fn echo(_: LineWakers) -> Hold {
+pub fn echo(_: Wakers) -> Hold {
     Hold::echo()
 }
 
@@ -171,7 +173,7 @@ impl<R: crate::Poll> crate::Poll for Slow<R> {
 impl crate::poll::LineRoutine<usize, usize> for Slow<Hold> {}
 impl PollBiunionRoutine<usize, usize, usize> for Slow<HoldBiunion> {}
 
-pub fn slow_hold(_: LineWakers) -> Slow<Hold> {
+pub fn slow_hold(_: Wakers) -> Slow<Hold> {
     Slow::new(Hold::new())
 }
 
@@ -235,11 +237,11 @@ impl crate::Poll for HoldBiunion {
 impl crate::BiunionRoutine<usize, usize, usize> for HoldBiunion {}
 impl PollBiunionRoutine<usize, usize, usize> for HoldBiunion {}
 
-pub fn hold_biunion(_: BiunionWakers) -> HoldBiunion {
+pub fn hold_biunion(_: Wakers<Inputs<LocalWaker>>) -> HoldBiunion {
     HoldBiunion::new()
 }
 
-pub fn slow_hold_biunion(_: BiunionWakers) -> Slow<HoldBiunion> {
+pub fn slow_hold_biunion(_: Wakers<Inputs<LocalWaker>>) -> Slow<HoldBiunion> {
     Slow::new(HoldBiunion::new())
 }
 

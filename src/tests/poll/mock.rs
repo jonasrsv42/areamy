@@ -4,7 +4,7 @@ use crate::Accept;
 use crate::error::Error;
 use crate::poll;
 use crate::poll::future::{Input, input};
-use crate::poll::{Context, LineWakers};
+use crate::poll::{Context, Wakers};
 use crate::tests::mock::WakingOutput;
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -20,7 +20,7 @@ pub(super) struct PollDouble {
 }
 
 impl PollDouble {
-    pub(super) fn new(wakers: LineWakers) -> Self {
+    pub(super) fn new(wakers: Wakers) -> Self {
         // The timer would re-poll the routine at a `recv_with_timeout` deadline.
         let (input, receiver) = input::channel(wakers.input, wakers.work, None);
         Self {

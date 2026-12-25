@@ -139,7 +139,7 @@ struct PollDouble {
     out: VecDeque<usize>,
 }
 impl PollDouble {
-    fn new(_wakers: areamy::poll::LineWakers) -> Self {
+    fn new(_wakers: areamy::poll::Wakers) -> Self {
         Self {
             out: VecDeque::new(),
         }

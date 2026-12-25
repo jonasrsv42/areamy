@@ -13,13 +13,14 @@
 
 use crate::error::Error;
 use crate::node::biunion::Inputs;
-use crate::node::biunion::poll::factory::{BiunionRoutineFactory, BiunionWakers};
 use crate::node::biunion::poll::routine::BiunionRoutine;
+use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::future::Factory;
 use crate::node::{biunion, routine};
 use crate::poll::Context;
 use crate::poll::future::{input, output};
+use crate::wake::LocalWaker;
 use core::future::Future;
-use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 use core::pin::Pin;
 
@@ -43,7 +44,11 @@ where
     Fut: Future<Output = Result<(), Error>>,
 {
     /// `bound` caps each input queue and the output queue; `None` is unbounded.
-    pub fn new(wakers: BiunionWakers, bound: Option<NonZeroUsize>, factory: F) -> Self {
+    pub fn new(
+        wakers: Wakers<Inputs<LocalWaker>>,
+        bound: Option<NonZeroUsize>,
+        factory: F,
+    ) -> Self {
         // `work` is the context the routine is polled with: the queues' home, whose timer
         // re-polls the routine at a `*_with_timeout` deadline.
         let (left, _) = input::channel(wakers.input.left, wakers.work.clone(), bound);
@@ -58,7 +63,7 @@ where
         }
     }
 
-    /// Create a [BiunionRoutineFactory] for `thread.biunion()` from an `async fn` or a closure
+    /// Create a [RoutineFactory] for `thread.biunion()` from an `async fn` or a closure
     /// returning a future, unbounded until [Factory::bounded]. Users don't need to handle wakers.
     ///
     /// ```ignore
@@ -67,37 +72,14 @@ where
     ///     Ok(())
     /// }));
     /// ```
-    pub fn factory(factory: F) -> Factory<LeftType, RightType, OutType, F> {
-        Factory {
-            factory,
-            bound: None,
-            types: PhantomData,
-        }
+    pub fn factory(factory: F) -> Factory<Self, F> {
+        Factory::new(factory)
     }
 }
 
-/// [BiunionRoutineFactory] of a [FutureRoutine]; see [FutureRoutine::factory].
-pub struct Factory<LeftType, RightType, OutType, F> {
-    factory: F,
-    bound: Option<NonZeroUsize>,
-    /// `fn` keeps the factory `Send` whatever the queue types.
-    types: PhantomData<
-        fn(input::Receiver<LeftType>, input::Receiver<RightType>, output::Sender<OutType>),
-    >,
-}
-
-impl<LeftType, RightType, OutType, F> Factory<LeftType, RightType, OutType, F> {
-    /// Caps each input queue and the output queue at `bound`; `None` is unbounded. The routine's
-    /// queues, not the node's input edges (those are the node builder's `.bounded`). Close drops
-    /// what the queues hold; Flush before closing to deliver it.
-    pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
-        self.bound = bound.into();
-        self
-    }
-}
-
-impl<'params, LeftType, RightType, OutType, F, Fut> BiunionRoutineFactory<'params>
-    for Factory<LeftType, RightType, OutType, F>
+impl<'params, LeftType, RightType, OutType, F, Fut>
+    RoutineFactory<'params, Wakers<Inputs<LocalWaker>>>
+    for Factory<FutureRoutine<LeftType, RightType, OutType, F, Fut>, F>
 where
     LeftType: 'params,
     RightType: 'params,
@@ -109,7 +91,7 @@ where
 {
     type Routine = FutureRoutine<LeftType, RightType, OutType, F, Fut>;
 
-    fn create(self, wakers: BiunionWakers) -> Self::Routine {
+    fn create(self, wakers: Wakers<Inputs<LocalWaker>>) -> Self::Routine {
         FutureRoutine::new(wakers, self.bound, self.factory)
     }
 }

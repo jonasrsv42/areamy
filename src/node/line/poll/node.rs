@@ -20,7 +20,7 @@
 //! The input's node is reserved at mint, so nodes mint in any order and a node never added
 //! leaves its slot empty at build.
 //!
-//! Stores a [LineRoutineFactory] instead of the routine. The factory is [Send]
+//! Stores a [RoutineFactory] instead of the routine. The factory is [Send]
 //! (crosses threads during spawn). The routine is created on the async
 //! thread and does NOT need to be [Send].
 
@@ -32,8 +32,8 @@ use crate::edge::single::Single;
 use crate::error::Error;
 use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
-use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::phases;
+use crate::node::poll::factory::{RoutineFactory, Wakers};
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready, Wired};
@@ -341,7 +341,7 @@ fn assemble<'params, T, TargetType, OutputType>(
     let work = graph.slot();
     let output_slot = graph.slot();
     let input_waker = input.slot.cx().wake.local.clone();
-    let routine = factory.create(LineWakers {
+    let routine = factory.create(Wakers {
         input: input_waker.clone(),
         work: work.cx().clone(),
         output: output_slot.cx().wake.local.clone(),

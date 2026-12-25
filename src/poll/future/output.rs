@@ -20,7 +20,7 @@ use core::num::NonZeroUsize;
 use shared::Shared;
 
 /// A queue holding at most `bound` items (`None`: unbounded). `output` is the node's Output
-/// waker, `home` the context the routine is polled with (`LineWakers::work`).
+/// waker, `home` the context the routine is polled with (`Wakers::work`).
 pub fn channel<T>(
     output: LocalWaker,
     home: Context,

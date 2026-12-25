@@ -8,14 +8,14 @@
 
 use crate::any_err;
 use crate::error::{AnyErr, Error};
-use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::routine::LineRoutine;
+use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::future::Factory;
 use crate::node::routine;
 use crate::poll::Context;
 use crate::poll::future::{input, output};
 use alloc::fmt;
 use core::future::Future;
-use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 use core::pin::Pin;
 
@@ -52,7 +52,7 @@ where
 {
     /// `bound` caps the input and the output queue each; `None` is unbounded. Calls `factory`
     /// at once: that only builds the future, which runs from the first poll.
-    pub fn new<F>(wakers: LineWakers, bound: Option<NonZeroUsize>, factory: F) -> Self
+    pub fn new<F>(wakers: Wakers, bound: Option<NonZeroUsize>, factory: F) -> Self
     where
         F: FnOnce(input::Receiver<InType>, output::Sender<OutType>) -> Fut,
     {
@@ -65,7 +65,7 @@ where
         }
     }
 
-    /// Create a [LineRoutineFactory] from an `async fn` or a closure returning a future,
+    /// Create a [RoutineFactory] from an `async fn` or a closure returning a future,
     /// unbounded until [Factory::bounded].
     ///
     /// ```ignore
@@ -75,36 +75,16 @@ where
     ///     Ok(())
     /// });
     /// ```
-    pub fn factory<F>(factory: F) -> Factory<InType, OutType, F>
+    pub fn factory<F>(factory: F) -> Factory<Self, F>
     where
         F: FnOnce(input::Receiver<InType>, output::Sender<OutType>) -> Fut,
     {
-        Factory {
-            factory,
-            bound: None,
-            types: PhantomData,
-        }
+        Factory::new(factory)
     }
 }
 
-/// [LineRoutineFactory] of a once [FutureRoutine]; see [FutureRoutine::factory].
-pub struct Factory<InType, OutType, F> {
-    factory: F,
-    bound: Option<NonZeroUsize>,
-    /// `fn` keeps the factory `Send` whatever the queue types.
-    types: PhantomData<fn(input::Receiver<InType>, output::Sender<OutType>)>,
-}
-
-impl<InType, OutType, F> Factory<InType, OutType, F> {
-    /// Caps the input and the output queue at `bound` each; `None` is unbounded. Close drops what
-    /// the queues hold; Flush before closing to deliver it.
-    pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
-        self.bound = bound.into();
-        self
-    }
-}
-
-impl<'params, InType, OutType, F, Fut> LineRoutineFactory<'params> for Factory<InType, OutType, F>
+impl<'params, InType, OutType, F, Fut> RoutineFactory<'params, Wakers>
+    for Factory<FutureRoutine<InType, OutType, Fut>, F>
 where
     InType: 'params,
     OutType: 'params,
@@ -113,7 +93,7 @@ where
 {
     type Routine = FutureRoutine<InType, OutType, Fut>;
 
-    fn create(self, wakers: LineWakers) -> Self::Routine {
+    fn create(self, wakers: Wakers) -> Self::Routine {
         FutureRoutine::new(wakers, self.bound, self.factory)
     }
 }

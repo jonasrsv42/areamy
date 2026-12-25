@@ -48,7 +48,10 @@ impl Deadline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::poll::timer::Timers;
     use crate::poll::timer::mock::noop_timer as timer;
+    use crate::wake::mock::counting_waker;
+    use core::sync::atomic::Ordering;
 
     fn expired() -> Deadline {
         Deadline {
@@ -85,6 +88,25 @@ mod tests {
                 .is_pending()
         );
         assert_eq!(deadline.armed.as_ref().map(TimerGuard::key), key);
+    }
+
+    #[test]
+    fn running_out_wakes_the_last_waker() {
+        let timers = Timers::new();
+        let timer = Timer::new(0, Waker::noop().clone(), &timers);
+        let (first, first_woken) = counting_waker();
+        let (last, last_woken) = counting_waker();
+        let mut deadline = Deadline::after(Duration::from_secs(60));
+        for waker in [&first.sync, &last.sync] {
+            assert!(
+                deadline
+                    .poll(Poll::<()>::Pending, waker, &timer)
+                    .is_pending()
+            );
+        }
+        timers.expire_by(deadline.at, |_| {});
+        assert_eq!(first_woken.load(Ordering::SeqCst), 0);
+        assert_eq!(last_woken.load(Ordering::SeqCst), 1);
     }
 
     #[test]

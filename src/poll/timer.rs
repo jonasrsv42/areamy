@@ -2,60 +2,18 @@ pub(crate) mod deadline;
 mod guard;
 mod key;
 mod target;
+mod timers;
 
 pub use guard::TimerGuard;
 pub(crate) use key::TimerKey;
+pub(crate) use timers::Timers;
 
 use crate::poll::graph::NodeId;
-use deadline::DeadlineHeap;
 use target::Target;
 
 use alloc::rc::Rc;
-use core::cell::RefCell;
 use core::task::Waker;
 use std::time::Instant;
-
-/// All the timers of one poll thread, in one heap.
-///
-/// It is borrowed for one call at a time and runs none of the user's code meanwhile, so borrows
-/// never overlap. The waker of a branch is the user's code, also when we clone or drop it, so we do
-/// that outside of the borrow.
-#[derive(Clone)]
-pub(crate) struct Timers {
-    heap: Rc<RefCell<DeadlineHeap<Target>>>,
-}
-
-impl Timers {
-    pub(crate) fn new() -> Self {
-        Self {
-            heap: Rc::new(RefCell::new(DeadlineHeap::new())),
-        }
-    }
-
-    /// When the next timer is due.
-    pub(crate) fn earliest(&self) -> Option<Instant> {
-        self.heap.borrow_mut().peek()
-    }
-
-    /// Wakes the target of each expired timer, earliest first. For a node that is a call to `wake`.
-    pub(crate) fn expire(&self, mut wake: impl FnMut(NodeId)) {
-        // `earliest` throws away dead entries, so we only read the clock when there is a live one.
-        if self.earliest().is_some() {
-            let now = Instant::now();
-            while let Some(target) = self.pop(now) {
-                match target {
-                    Target::Node(id) => wake(id),
-                    Target::Branch(waker) => waker.wake(),
-                }
-            }
-        }
-    }
-
-    /// A call of its own, so that the borrow ends before we wake.
-    fn pop(&self, now: Instant) -> Option<Target> {
-        self.heap.borrow_mut().pop(now)
-    }
-}
 
 /// Gets one node polled again at a later time.
 #[derive(Clone)]
@@ -112,24 +70,24 @@ impl Timer {
     }
 
     fn register(&self, target: Target, deadline: Instant) -> TimerKey {
-        self.node
-            .timers
-            .heap
-            .borrow_mut()
-            .register(target, deadline)
+        self.node.timers.register(target, deadline)
     }
 
     /// The future is polled with `waker` from now on.
     fn retarget(&self, key: TimerKey, waker: &Waker) {
-        let target = self.target(waker);
-        let old = self.node.timers.heap.borrow_mut().retarget(key, target);
-        drop(old);
+        // Usually it is the same one again, and then we save cloning it.
+        let same = self.node.timers.check(key, |target| match target {
+            Target::Node(_) => waker.will_wake(&self.node.home),
+            Target::Branch(old) => waker.will_wake(old),
+        });
+        if same == Some(false) {
+            self.node.timers.retarget(key, self.target(waker));
+        }
     }
 
     /// Call off a timer. One that already fired is ignored.
     fn cancel(&self, key: TimerKey) {
-        let target = self.node.timers.heap.borrow_mut().cancel(key);
-        drop(target);
+        self.node.timers.cancel(key);
     }
 
     /// True if both poll the same node. The id alone can't tell, since a poll thread that runs
@@ -142,7 +100,7 @@ impl Timer {
     /// True if both belong to the same poll thread.
     #[cfg(any(test, debug_assertions))]
     pub(crate) fn same_thread(&self, other: &Timer) -> bool {
-        Rc::ptr_eq(&self.node.timers.heap, &other.node.timers.heap)
+        self.node.timers.same(&other.node.timers)
     }
 }
 
@@ -164,18 +122,22 @@ mod tests {
     use super::*;
     use crate::poll::scheduler::Scheduler;
     use crate::tests::support::{DEADLINE, deadline};
+    use crate::wake::mock::counting_waker;
     use alloc::sync::Arc;
     use alloc::task::Wake;
+    use core::cell::RefCell;
+    use core::sync::atomic::Ordering;
     use core::time::Duration;
+
+    fn past() -> Instant {
+        Instant::now() - Duration::from_millis(50)
+    }
 
     #[test]
     fn schedule_at_drives_consumer() {
         let _deadline = deadline(DEADLINE);
         let (mut consumer, local, _, _) = Scheduler::started(43);
-        local
-            .context(42)
-            .timer
-            .schedule_at(Instant::now() - Duration::from_millis(50));
+        local.context(42).timer.schedule_at(past());
         // An expired deadline comes out as the node's id.
         assert_eq!(consumer.next(), 42);
     }
@@ -183,32 +145,43 @@ mod tests {
     #[test]
     fn a_dropped_guard_cancels_its_timer() {
         let (mut consumer, local, _, _) = Scheduler::started(4);
-        drop(
-            local
-                .context(3)
-                .timer
-                .arm(Instant::now() - Duration::from_millis(50)),
-        );
+        drop(local.context(3).timer.arm(past()));
         assert!(consumer.woken().is_empty());
     }
 
     #[test]
-    fn same_target_needs_same_node_and_heap() {
+    fn a_timer_wakes_whoever_polled_last() {
+        let (mut consumer, local, _, _) = Scheduler::started(3);
+        let (first, second) = (local.context(1), local.context(2));
+        let (branch, woken) = counting_waker();
+
+        let mut into_branch = first.timer.arm_for(&first.wake.sync, past());
+        into_branch.wake_through(&branch.sync);
+        assert!(consumer.woken().is_empty());
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+
+        let mut to_node = first.timer.arm_for(&branch.sync, past());
+        to_node.wake_through(&second.wake.sync);
+        assert_eq!(consumer.woken(), [2]);
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_plain_await_is_woken_by_id() {
         let timers = Timers::new();
-        let on = |id, timers| Timer::new(id, Waker::noop().clone(), timers);
-        let timer = on(1, &timers);
-        assert!(timer.same_target(&on(1, &timers)));
-        assert!(!timer.same_target(&on(2, &timers)));
-        assert!(!timer.same_target(&on(1, &Timers::new())));
+        let (home, woken) = counting_waker();
+        let timer = Timer::new(7, home.sync.clone(), &timers);
+        let _guard = timer.arm_for(&home.sync, past());
+        let mut ids = Vec::new();
+        timers.expire(|id| ids.push(id));
+        assert_eq!(ids, [7]);
+        assert_eq!(woken.load(Ordering::SeqCst), 0);
     }
 
     #[test]
     fn the_waker_of_a_branch_may_use_the_timers() {
         thread_local! {
             static TIMER: RefCell<Option<Timer>> = const { RefCell::new(None) };
-        }
-        fn past() -> Instant {
-            Instant::now() - Duration::from_millis(50)
         }
         struct Reentrant;
         impl Reentrant {

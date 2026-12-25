@@ -97,8 +97,6 @@ mod tests {
     use crate::poll::timer::Timer;
     use crate::poll::timer::mock::noop_timer;
     use crate::tests::support::{DEADLINE, deadline};
-    use crate::wake::mock::counting_waker;
-    use core::sync::atomic::Ordering;
     use core::task::{Context, Waker};
     use std::thread;
 
@@ -143,10 +141,11 @@ mod tests {
         let mut fut = sleep(Duration::from_millis(20));
         {
             let _guard = ThreadLocalGuard::set(cx.timer);
+            assert!(matches!(poll_once(&mut fut), Poll::Pending));
             assert!(matches!(poll_with(&mut fut, &cx.wake.sync), Poll::Pending));
         }
 
-        // The deadline wakes node 7 (the frame that first polled),
+        // The deadline wakes node 7, whose waker the last poll came with,
         // and the woken poll resolves.
         let start = Instant::now();
         assert_eq!(consumer.next(), 7);
@@ -217,31 +216,6 @@ mod tests {
         let _guard = ThreadLocalGuard::set(timer);
         assert!(matches!(poll_once(&mut fut), Poll::Pending));
         assert!(matches!(poll_once(&mut fut), Poll::Pending));
-    }
-
-    #[test]
-    fn a_sleep_wakes_whoever_polled_it_last() {
-        let _deadline = deadline(DEADLINE);
-        let (mut consumer, local, _, _) = Scheduler::started(3);
-        let (branch, woken) = counting_waker();
-        let polled = |fut: &mut SleepFut, id, waker: Option<&Waker>| {
-            let cx = local.context(id);
-            let _guard = ThreadLocalGuard::set(cx.timer);
-            let waker = waker.unwrap_or(&cx.wake.sync);
-            assert!(matches!(poll_with(fut, waker), Poll::Pending));
-        };
-
-        let mut into_branch = sleep(Duration::from_millis(100));
-        polled(&mut into_branch, 1, None);
-        polled(&mut into_branch, 1, Some(&branch.sync));
-        let mut to_node = sleep(Duration::from_millis(110));
-        polled(&mut to_node, 1, Some(&branch.sync));
-        polled(&mut to_node, 2, None);
-
-        // Node 1 is never woken.
-        assert_eq!(consumer.next(), 2);
-        assert_eq!(woken.load(Ordering::SeqCst), 1);
-        assert!(consumer.woken().is_empty());
     }
 
     #[test]

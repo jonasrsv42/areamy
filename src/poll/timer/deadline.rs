@@ -110,6 +110,14 @@ impl<T> DeadlineHeap<T> {
         self.take_live(key.cell, key.generation)
     }
 
+    /// Who a timer will wake. `None` if it already fired or was cancelled.
+    pub(crate) fn target(&self, key: TimerKey) -> Option<&T> {
+        let cell = self.cells.get(key.cell.index())?;
+        cell.target
+            .as_ref()
+            .filter(|_| cell.generation == key.generation)
+    }
+
     /// Wake `target` instead, at the same deadline. Returns the one that won't be woken, which is
     /// `target` itself if the timer already ended.
     pub(crate) fn retarget(&mut self, key: TimerKey, target: T) -> Option<T> {

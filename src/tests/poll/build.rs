@@ -67,7 +67,8 @@ fn optional_stage(stage: bool) -> Result<usize, Error> {
     let core = thread.line(PollDouble::new);
     let (mut writer, core): (work::Writer<Message<usize>>, Parent) = if stage {
         let pre = thread.line(PollDouble::new).input();
-        (pre.writer()?, Box::new(pre.via(core)?))
+        // A box of the node itself is owned like the node.
+        (pre.writer()?, Box::new(Box::new(pre).via(core)?))
     } else {
         let core = core.input();
         (core.writer()?, Box::new(core))

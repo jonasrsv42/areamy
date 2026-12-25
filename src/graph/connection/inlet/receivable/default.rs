@@ -2,7 +2,7 @@ use crate::closed;
 use crate::error::Error;
 use crate::graph::Receivable;
 
-/// Fan-in: drains from all inputs, closed only when ALL are closed.
+/// Many inputs read as if they were one, which is closed once all of them are.
 impl<T: Receivable> Receivable for Vec<T> {
     fn try_recv(&mut self) -> Result<Option<Self::Message>, Error> {
         let mut all_closed = true;

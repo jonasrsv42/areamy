@@ -25,7 +25,7 @@ impl<SinkType> FollowData<SinkType> {
         }
     }
 
-    /// Not just a question, since we also remember `message` for the next one.
+    /// Not just a question, since it also remembers `message` for the next one.
     fn passes<DataType, SignalType: Origin>(
         &mut self,
         message: &Message<DataType, SignalType>,
@@ -62,7 +62,7 @@ where
     SinkType: TryPushable<Message = Message<DataType, SignalType>>,
     SignalType: Origin,
 {
-    /// A refused message comes back to us, so it must not count as passed. Otherwise a refused
+    /// A refused message will be pushed again, so it must not count as passed. Otherwise a refused
     /// Flush would be dropped on the retry, as a signal that follows a signal.
     fn try_push(&mut self, message: Self::Message) -> Result<TryPush<Self::Message>, Error> {
         let last_was_data = self.last_was_data;

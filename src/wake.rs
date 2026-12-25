@@ -47,8 +47,8 @@ pub struct Waker {
     pub local: LocalWaker,
 }
 
-/// Shared [LocalWake] mocks for tests — this crate's, and downstream crates' via the
-/// `testing` feature (enable from `[dev-dependencies]` only).
+/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
+/// in `[dev-dependencies]`.
 #[cfg(any(test, feature = "testing"))]
 pub mod mock {
     use super::{LocalWake, LocalWaker, Waker};

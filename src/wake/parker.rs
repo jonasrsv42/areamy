@@ -1,5 +1,3 @@
-//! [Parker]: blocks one thread until woken.
-
 use alloc::sync::Arc;
 use alloc::task::Wake;
 use core::cell::Cell;
@@ -16,7 +14,7 @@ use std::time::Instant;
 pub(crate) struct Parker {
     /// Shared with every waker. Only one parker may sleep on it, since a wake only notifies one.
     inner: Arc<Inner>,
-    /// Makes us `!Sync` but still `Send`, so that only one thread at a time can park.
+    /// Makes it `!Sync` but still `Send`, so that only one thread at a time can park.
     _single: PhantomData<Cell<()>>,
 }
 
@@ -27,9 +25,9 @@ struct Inner {
 
 #[derive(Default)]
 struct State {
-    /// The token: set by a wake, cleared by the park it releases.
+    /// Set by a wake, and cleared by the park that it ends.
     woken: bool,
-    /// Asleep on `unpark`; a wake only notifies when set.
+    /// Someone sleeps on `unpark`, so a wake has to notify.
     parked: bool,
 }
 
@@ -44,25 +42,25 @@ impl Parker {
         }
     }
 
-    /// The waking half: clone freely, store anywhere.
+    /// A waker that ends the sleep.
     pub(crate) fn waker(&self) -> Waker {
         Waker::from(self.inner.clone())
     }
 
-    /// Block until woken since the last park.
+    /// Sleep until woken. If a wake has come since the last park we return at once.
     pub(crate) fn park(&self) {
         self.sleep(None);
     }
 
-    /// Block until woken since the last park, or until `deadline`. A wake present at the
-    /// deadline wins and is consumed, so no stale token outlives the call.
+    /// Same as [Self::park], but we give up at `deadline`. A wake that is there by then is used up,
+    /// so that it doesn't end the next park too.
     pub(crate) fn park_until(&self, deadline: Instant) {
         self.sleep(Some(deadline));
     }
 
-    /// Both parks, without a deadline we sleep for as long as it takes.
+    /// Without a deadline we sleep for as long as it takes.
     fn sleep(&self, deadline: Option<Instant>) {
-        // Poison is recovered: the state is two bools, valid in every combination.
+        // We can ignore poison, since the state is two bools and any combination of them is valid.
         let mut state = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
         // Woken before we parked, so we don't sleep. `parked` stays clear, so wakes skip the
         // notify.
@@ -70,10 +68,10 @@ impl Parker {
             state.woken = false;
             return;
         }
-        // Tell wakes to notify. Only a wake (which also sets the token, ending the loop) or our
-        // timeout clears it.
+        // Tell wakes to notify. It is cleared by our timeout, or by a wake, which also sets `woken`
+        // and so ends the loop.
         state.parked = true;
-        // Loop: the condvar may return spuriously, without a wake.
+        // A loop, since the condvar may return without a wake.
         while !state.woken {
             state = match deadline {
                 None => self
@@ -82,10 +80,10 @@ impl Parker {
                     .wait(state)
                     .unwrap_or_else(|p| p.into_inner()),
                 Some(deadline) => {
-                    // Recomputed each turn: a spurious return must not restart the full wait.
+                    // Computed again each turn, so that a spurious return doesn't restart the wait.
                     let remaining = deadline.saturating_duration_since(Instant::now());
-                    // Timed out unwoken (checked after the token, so a wake wins a tie): stop
-                    // asking wakes to notify a parker that left.
+                    // We timed out without a wake. `woken` is checked first, so a wake wins a tie.
+                    // Wakes don't have to notify us anymore since we are leaving.
                     if remaining.is_zero() {
                         state.parked = false;
                         return;
@@ -93,7 +91,7 @@ impl Parker {
                     self.inner
                         .unpark
                         .wait_timeout(state, remaining)
-                        // We ignore the timed out flag, the loop checks the token and the clock.
+                        // We ignore the timed out flag, the loop checks `woken` and the clock.
                         .map(|(state, _)| state)
                         .unwrap_or_else(|p| p.into_inner().0)
                 }
@@ -105,20 +103,19 @@ impl Parker {
 
 #[cfg(test)]
 impl Parker {
-    /// Read and clear a pending wake, so later checks see only wakes after this point.
+    /// Takes the pending wake, so that the next check only sees wakes from after this one.
     pub(crate) fn take_woken(&self) -> bool {
         let mut state = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
         mem::take(&mut state.woken)
     }
 
-    /// Whether the parker is asleep, readable from another thread.
+    /// Lets another thread see if the parker sleeps.
     pub(crate) fn parked_probe(&self) -> impl Fn() -> bool + Send + 'static + use<> {
         let inner = self.inner.clone();
         move || inner.state.lock().unwrap_or_else(|p| p.into_inner()).parked
     }
 }
 
-/// By reference too, so a stored waker never clones its `Arc`.
 impl Wake for Inner {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
@@ -126,15 +123,15 @@ impl Wake for Inner {
 
     fn wake_by_ref(self: &Arc<Self>) {
         let parked = {
-            // Poison is recovered, as in `sleep`.
+            // We ignore poison, same as in `sleep`.
             let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            // Set the token: kept for the next park if none is asleep. Wakes coalesce into it.
+            // If nobody sleeps this stays for the next park. Several wakes become one.
             state.woken = true;
-            // Claim the notify: a later wake sees false and skips it, this one releases the park.
+            // Take `parked`, so that this wake notifies and a later one sees false and skips it.
             mem::take(&mut state.parked)
         };
-        // Notify unlocked, so the woken parker doesn't block straight on our lock. Skipped when
-        // nobody sleeps, which saves the syscall.
+        // Notify after unlocking, so that the woken thread doesn't block straight on our lock. When
+        // nobody sleeps we skip it, which saves a syscall.
         if parked {
             self.unpark.notify_one();
         }

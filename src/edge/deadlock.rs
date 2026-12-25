@@ -1,8 +1,8 @@
 //! Logging around full edges, so that we can find deadlocks.
 
-/// Runs a blocking push `f`, logging "blocked" before and "unblocked" after (also when `f`
-/// errors or panics). A "blocked" with no matching "unblocked" is a deadlock, or a producer
-/// starved by others refilling the edge first.
+/// Runs `f`, a push that may block, and logs "blocked" before it and "unblocked" after, also when
+/// it fails or panics. A "blocked" that never gets its "unblocked" is a deadlock, or a producer
+/// that others keep getting ahead of.
 pub(crate) fn deadlock<R>(node: &str, edge: usize, f: impl FnOnce() -> R) -> R {
     log(node, edge, "blocked");
     // Dropped after `f`, on every exit path.
@@ -31,7 +31,8 @@ pub(crate) fn resumed(node: &str, edge: usize) {
     log(node, edge, "resumed");
 }
 
-/// Opt-in (`trace`): these fire on every full edge, which is normal operation.
+/// Only with the `trace` feature. It logs every full edge, and an edge being full is perfectly
+/// normal.
 fn log(node: &str, edge: usize, state: &str) {
     #[cfg(feature = "trace")]
     crate::thread::isolate::isolate(|| eprintln!("{node} edge {edge}: {state}"));

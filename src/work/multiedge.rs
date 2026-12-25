@@ -1,5 +1,3 @@
-//! Waiting on several edges at once: one waiter blocks on all of them.
-
 use crate::closed;
 pub use crate::edge::sync::State;
 use crate::edge::waking::Receiver;

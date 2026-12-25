@@ -2,7 +2,7 @@ use crate::error::Error;
 use crate::graph::{Add, Edge, Get, Multiplicity, Node, Out, Outputs, Unary};
 use core::marker::PhantomData;
 
-/// Like [Select](crate::graph::Select), but it borrows the node.
+/// What we get from [crate::At::at_mut]. It borrows the node, so we still have it afterwards.
 pub struct SelectMut<'node, NodeType, MultiplicityType> {
     node: &'node mut NodeType,
     multiplicity: PhantomData<MultiplicityType>,

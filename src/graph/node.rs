@@ -1,4 +1,4 @@
-//! What a node is, and how we get connections in and out of it.
+//! Nodes, and how we get connections in and out of them.
 
 mod add;
 mod at;

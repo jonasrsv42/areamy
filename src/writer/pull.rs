@@ -22,7 +22,6 @@ use core::num::NonZeroUsize;
 pub struct WriterBuffer<MessageType, ThreadIdType> {
     pub input: Receiver<MessageType>,
 
-    /// The thread that pulls us.
     thread: PhantomData<ThreadIdType>,
 }
 
@@ -38,9 +37,8 @@ where
         }
     }
 
-    /// Like [`WriterBuffer::new`], but holding at most `bound` messages, signals included; a
-    /// writer waits while it is full. Write from another thread than the one pulling: a full
-    /// buffer only drains when pulled.
+    /// A buffer that holds at most `bound` messages, signals included. Writers wait while it is
+    /// full, so write from another thread than the one that pulls, otherwise nobody makes room.
     pub fn bounded(bound: NonZeroUsize) -> Self {
         Self {
             input: Receiver::bounded(bound),

@@ -16,7 +16,7 @@ pub trait TryPushable: Outlet {
 #[must_use = "a refused message must be kept (parked) or it is lost"]
 #[derive(Debug, PartialEq)]
 pub enum TryPush<MessageType> {
-    /// It is gone and we don't have to think about it anymore.
+    /// The message was taken.
     Pushed,
     /// No room, but it is worth trying again. We get this the first time we are refused, and when
     /// the consumer has made some progress since the last time.
@@ -27,7 +27,7 @@ pub enum TryPush<MessageType> {
 }
 
 impl<MessageType> TryPush<MessageType> {
-    /// The handed-back message, `Full` or `Stuck` alike; `None` if the sink took it.
+    /// The message we got back, or [None] if it was taken.
     pub fn refused(self) -> Option<MessageType> {
         match self {
             TryPush::Pushed => None,

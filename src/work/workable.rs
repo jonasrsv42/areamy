@@ -13,7 +13,7 @@ mod default;
     note = "only a whole work node runs here, not a side of one; another kind runs its own way, e.g. a poll node by `poll::Thread::add`, a pull chain as `work::Pulled::of(chain)`"
 )]
 pub trait Workable: Threaded + Send + graph::Node {
-    /// Make some progress and return, so that others get a turn. We may block when there is nothing
-    /// to do. `Closed` means that we are done and can be dropped.
+    /// Make some progress and return, so that others get a turn. This may block when there is
+    /// nothing to do. `Closed` means that the node is done and can be dropped.
     fn work(&mut self) -> Result<(), Error>;
 }

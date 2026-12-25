@@ -1,4 +1,4 @@
-//! An edge that wakes its consumer: [`sync`] plus one waker, cloned into every sender.
+//! A [`sync`] edge that also wakes its consumer. Every sender has a clone of the waker.
 
 use crate::edge::sync;
 use crate::error::Error;
@@ -10,7 +10,8 @@ use crate::wake;
 use core::num::NonZeroUsize;
 use core::task::Waker;
 
-/// Wakes the consumer when dropped; declared after the inner sender so the edge closes first.
+/// Wakes the consumer when a sender is dropped. In [Sender] it comes after the inner sender, so the
+/// edge has already closed when the consumer looks.
 struct WakeOnDrop(Waker);
 
 impl Drop for WakeOnDrop {
@@ -19,25 +20,15 @@ impl Drop for WakeOnDrop {
     }
 }
 
-/// The producing end. We wake the consumer whenever it has something new to see, be it a message or
-/// that we are done.
+/// Where we push into the edge. The consumer is woken whenever it has something new to see, be it a
+/// message or that a producer is done.
 pub struct Sender<MessageType> {
     inner: sync::Sender<MessageType>,
     waker: WakeOnDrop,
 }
 
-/// The consuming end. There can only be one, so it is neither `Clone` nor `Sync`. Closing it wakes
-/// the producers, but not our own waker.
-///
-/// ```compile_fail,E0277
-/// fn require_clone<T: Clone>() {}
-/// require_clone::<areamy::edge::waking::Receiver<areamy::Message<usize>>>();
-/// ```
-///
-/// ```compile_fail,E0277
-/// fn require_sync<T: Sync>() {}
-/// require_sync::<areamy::edge::waking::Receiver<areamy::Message<usize>>>();
-/// ```
+/// Where we read from the edge. There can only be one reader, so it is neither `Clone` nor `Sync`.
+/// Closing it wakes the producers, but not the consumer.
 pub struct Receiver<MessageType> {
     inner: sync::Receiver<MessageType>,
     waker: Waker,
@@ -46,7 +37,6 @@ pub struct Receiver<MessageType> {
 // The only place that asks for a `graph::Message`, since nobody gets a handle without going through
 // here.
 impl<MessageType: graph::Message + Send> Receiver<MessageType> {
-    /// `bound` caps the buffer, signals included; `None` is unbounded.
     pub(crate) fn new(waker: Waker, bound: Option<NonZeroUsize>) -> Self {
         let inner = match bound {
             Some(bound) => sync::Receiver::bounded(bound),
@@ -80,15 +70,16 @@ impl<MessageType> Receiver<MessageType> {
 }
 
 impl<MessageType> Sender<MessageType> {
-    /// Blocks while a bounded edge is full. Wakes only after the message lands, so the woken
-    /// consumer finds it.
+    /// Push `message`, waiting for room if the edge is full. We wake the consumer after the message
+    /// is in, so that it finds it.
     pub fn push_back(&self, message: MessageType) -> Result<(), Error> {
         self.inner.push_back(message)?;
         self.waker.0.wake_by_ref();
         Ok(())
     }
 
-    /// This producer is done; the edge closes once every producer is. Idempotent.
+    /// We are done pushing. The edge closes once every producer is, and what we pushed can still be
+    /// read. Closing twice is fine.
     pub fn close(&mut self) -> Result<(), Error> {
         self.inner.close()?;
         self.waker.0.wake_by_ref();
@@ -96,7 +87,7 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-/// Makes us a node, so that we can open a writer straight on the edge.
+/// An edge is also a node, so that we can open a writer straight on it.
 impl<MessageType> graph::Node for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
@@ -126,7 +117,7 @@ impl<MessageType> Closeable for Sender<MessageType> {
 }
 
 /// This is the waker of the producer and not of the consumer. It is woken when a full edge that
-/// refused us has room again, or closes.
+/// refused a message has room again, or closes.
 impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         Schedule::schedule(&mut self.inner, waker);

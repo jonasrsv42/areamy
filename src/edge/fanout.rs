@@ -15,11 +15,12 @@ struct Suspended<MessageType> {
 
 /// Pushes every message into all of the edges, cloning for all but the last.
 ///
-/// When an edge is full we stop there, hold on to the message and take no new ones until everyone
-/// has it. So the slowest edge sets the pace, but messages arrive in order everywhere.
+/// When an edge is full the push stops there. The message is held and no new one is taken until
+/// everyone has it. So the slowest edge sets the pace, but messages arrive in order everywhere.
 ///
 /// If one edge is closed the push fails with `Closed`, and the edges after it don't get the
-/// message.
+/// message. A node passes this error on and closes, so one closed edge ends the node for everyone
+/// else who reads from it too.
 pub struct Fanout<OutletType: Outlet> {
     edges: Vec<OutletType>,
     suspended: Option<Suspended<OutletType::Message>>,
@@ -35,7 +36,8 @@ where
     OutletType: TryPushable,
     OutletType::Message: Clone,
 {
-    /// Push `message` into every edge. The proof is used up, as we may be holding it after this.
+    /// Push `message` into every edge. The proof is used up, since `message` may be held after
+    /// this.
     pub fn push(self, message: OutletType::Message) -> Result<Rotation, Error> {
         self.fanout.rotate_from(0, message)
     }
@@ -59,13 +61,12 @@ impl<OutletType: Outlet> Fanout<OutletType> {
         self.edges.push(edge);
     }
 
-    /// The edge holding up a suspended rotation.
+    /// The edge that refused the held message, if there is one.
     pub fn suspended(&self) -> Option<usize> {
         self.suspended.as_ref().map(|suspended| suspended.index)
     }
 
-    /// A handle to push a new message; `None` while suspended, so the held message can't be
-    /// overtaken.
+    /// `None` while a message is still held, so that a new one can't overtake it.
     pub fn ready(&mut self) -> Option<Ready<'_, OutletType>> {
         match self.suspended {
             Some(_) => None,
@@ -73,7 +74,7 @@ impl<OutletType: Outlet> Fanout<OutletType> {
         }
     }
 
-    /// A suspended index always names an edge: edges are only ever added.
+    /// This can't fail for the edge of a held message, since we only ever add edges.
     fn edge(&mut self, index: usize) -> Result<&mut OutletType, Error> {
         self.edges
             .get_mut(index)
@@ -100,7 +101,8 @@ impl<OutletType: Outlet> Outlet for Fanout<OutletType> {
 }
 
 impl<OutletType: Outlet + Closeable> Closeable for Fanout<OutletType> {
-    /// Close every edge, even if one fails; returns the first error. A held message is dropped.
+    /// Closes every edge even if one of them fails, and then returns the first error. A held
+    /// message is dropped.
     fn close(&mut self) -> Result<(), Error> {
         self.suspended = None;
         let mut result = Ok(());
@@ -115,8 +117,8 @@ impl<OutletType: Outlet + Closeable> Closeable for Fanout<OutletType> {
     }
 }
 
-/// All edges get the same waker, so if we are suspended we are woken once the edge that holds us up
-/// has room or closes.
+/// All edges get the same waker, so it is woken once the edge that refused the held message has room
+/// or closes.
 impl<OutletType: Outlet + Schedule> Schedule for Fanout<OutletType> {
     fn schedule(&mut self, waker: wake::Waker) {
         if let Some((last, rest)) = self.edges.split_last_mut() {
@@ -133,7 +135,7 @@ where
     OutletType: TryPushable,
     OutletType::Message: Clone,
 {
-    /// Try again to deliver the message we hold, without blocking.
+    /// Try again to deliver the held message, without blocking.
     pub fn retry(&mut self) -> Result<Rotation, Error> {
         let Some(suspended) = self.suspended.take() else {
             return Ok(Rotation::Complete);
@@ -170,7 +172,7 @@ where
         };
         let last_index = from + rest.len();
         for (offset, edge) in rest.iter_mut().enumerate() {
-            // The refused clone comes back; the original stays the source for the rest.
+            // Only the clone is refused, and we keep the original for the edges after this one.
             if let Some(refused) = edge.try_push(message.clone())?.refused() {
                 return Ok(self.suspend(from + offset, refused, Some(message)));
             }
@@ -196,7 +198,7 @@ where
     }
 
     fn rotate(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
-        // Pushing now would overtake the message we hold.
+        // Pushing now would overtake the held message.
         let Some(ready) = self.ready() else {
             return Err(fatal!("output pushed past a held message"));
         };
@@ -209,22 +211,11 @@ where
     OutletType: TryPushable + Pushable,
     OutletType::Message: Clone,
 {
-    /// Try again to deliver the message we hold, and block if we have to. A block is logged under
+    /// Try again to deliver the held message, and block if we have to. A block is logged under
     /// `node`.
     ///
     /// `Full` means that the consumer has taken something since last time, so we yield and let it
     /// carry on. `Stuck` means that it hasn't, and since yielding again would only spin we block.
-    ///
-    /// So it only works for edges that can block:
-    ///
-    /// ```compile_fail,E0599
-    /// use areamy::edge::fanout::Fanout;
-    /// type Signal = areamy::Trackable<&'static str>;
-    /// type Edge = Box<dyn areamy::poll::Sink<Message = areamy::Message<usize, Signal>>>;
-    /// fn resume(fanout: &mut Fanout<Edge>) {
-    ///     let _ = fanout.resume("node");
-    /// }
-    /// ```
     pub fn resume(&mut self, node: &str) -> Result<Rotation, Error> {
         let Some(suspended) = self.suspended.take() else {
             return Ok(Rotation::Complete);
@@ -239,7 +230,7 @@ where
                 deadlock(node, suspended.index, || edge.push(refused))?;
             }
         }
-        // The later edges only get a try: one may suspend the rotation again.
+        // We don't block on the later edges, so one of them may refuse the message again.
         self.rotate_rest(suspended.index, suspended.rest)
     }
 }

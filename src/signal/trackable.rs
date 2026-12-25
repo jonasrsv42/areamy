@@ -40,8 +40,9 @@ use core::ops::Deref;
 /// yet.
 ///
 /// The count can't tell a copy that is still on its way from one that is sitting somewhere nobody
-/// reads. If there is such a copy, or if the signal is dropped before it gets to our output, then
-/// whoever waits for it waits forever.
+/// reads, e.g. in a tee or behind a `pushes` that doesn't lead back to our output. If there is such
+/// a copy, or if the signal is dropped before it gets to our output, then whoever waits for it
+/// waits forever.
 //
 // TODO: wake whoever waits when the last copy is dropped, instead of reading the count when a copy
 // arrives. A copy can be dropped after we looked, and then nobody looks again.
@@ -50,11 +51,12 @@ pub struct Trackable<OriginType>
 where
     OriginType: Origin,
 {
-    /// Cloned only with the [Trackable], so its strong count is [Trackable::active].
+    /// Only cloned together with the [Trackable], since we use its strong count for
+    /// [Trackable::active].
     origin: Arc<OriginType>,
 }
 
-/// By hand, since a derive would require a [Clone] origin.
+/// We write it by hand since a derive would ask for the origin to be [Clone] too.
 impl<OriginType> Clone for Trackable<OriginType>
 where
     OriginType: Origin,
@@ -76,7 +78,7 @@ where
         }
     }
 
-    /// How many handles to this signal are alive, this one included.
+    /// How many copies of this signal are alive, this one included.
     pub fn active(&self) -> usize {
         Arc::strong_count(&self.origin)
     }

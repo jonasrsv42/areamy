@@ -13,6 +13,7 @@ pub trait Reader {
     fn read(&mut self) -> Result<Self::Message, Error>;
 
     /// [`Reader::poll`] will return a message if we already have one, otherwise None. It does no
-    /// work and doesn't wait.
+    /// work and doesn't wait. Once the graph has closed and we have read everything it can fail
+    /// with [Closed](crate::error::ErrorKind::Closed).
     fn poll(&mut self) -> Result<Option<Self::Message>, Error>;
 }

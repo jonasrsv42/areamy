@@ -20,7 +20,7 @@ use crate::error::Error;
 pub trait Downstream<UpstreamType> {
     /// What we get back from `via`, usually the node itself.
     type Out;
-    /// Owns `upstream`: `down.own(up)` is `up.via(down)`.
+    /// `up.via(down)` ends up here as `down.own(up)`.
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error>;
 }
 

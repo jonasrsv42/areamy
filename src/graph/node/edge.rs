@@ -32,8 +32,9 @@ pub struct In<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
 /// An output of a node. A node with two of them has e.g. `Out<Left>` and `Out<Right>`.
 pub struct Out<SideType: Multiplicity = Unary>(PhantomData<fn() -> SideType>);
 
-/// Checked by the compiler, never run. Generic over the node's `Types`, so each end's data is a
-/// type of its own: the mocks carry `usize` on every side and wouldn't show a swap.
+/// Never run, the compiler checks it. Every input and output has a type of its own here, so that
+/// mixing up two of them doesn't compile. With the mocks it would, since they use `usize`
+/// everywhere.
 #[cfg(test)]
 #[expect(dead_code)]
 mod tests {

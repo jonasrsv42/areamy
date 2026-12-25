@@ -76,7 +76,7 @@ impl Error {
         }
     }
 
-    /// Is this a user defined error of type `T`? Use [Self::downcast_any] to take it out.
+    /// True for a user defined error of type `T`. Use [Self::downcast_any] to take it out.
     pub fn is<T: AnyErr + 'static>(&self) -> bool {
         match &self.kind {
             ErrorKind::Any(any_err) => (any_err.as_ref() as &dyn Any).downcast_ref::<T>().is_some(),
@@ -84,7 +84,7 @@ impl Error {
         }
     }
 
-    /// Whether this is [ErrorKind::Closed]: the normal end of a connection, not a failure.
+    /// True if we have just reached the end, so there is no failure to handle.
     pub fn is_closed(&self) -> bool {
         matches!(self.kind, ErrorKind::Closed)
     }

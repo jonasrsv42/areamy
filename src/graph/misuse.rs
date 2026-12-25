@@ -1,6 +1,6 @@
 //! Graphs that should not compile, and [Wiring], one that should.
 
-/// The passing wiring the cases below break.
+/// This one compiles, and the ones below each break it in their own way.
 ///
 /// ```
 /// # include!("misuse/routines.rs");
@@ -25,7 +25,8 @@
 /// ```
 pub struct Wiring;
 
-/// An upstream is moved by `via`: owning it twice (a cycle's first step) is a use after move.
+/// `via` moves the upstream, so it can't get two owners. That also means that owners can't form a
+/// cycle.
 ///
 /// ```compile_fail,E0382
 /// # include!("misuse/routines.rs");
@@ -41,7 +42,7 @@ pub struct Wiring;
 /// ```
 pub struct OwnedTwice;
 
-/// A moved side is owned too: the router can't be wired again after `at().via`.
+/// `at` moves the whole node, so after `at().via` we can't connect its other output anymore.
 ///
 /// ```compile_fail,E0382
 /// # include!("misuse/routines.rs");
@@ -58,7 +59,7 @@ pub struct OwnedTwice;
 /// ```
 pub struct SideOwnedTwice;
 
-/// A two-sided upstream needs its side named; no guessing by data type.
+/// If the upstream has two outputs we have to pick one. We don't guess it from the data type.
 ///
 /// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
@@ -74,7 +75,7 @@ pub struct SideOwnedTwice;
 /// ```
 pub struct UpstreamSideMissing;
 
-/// A two-sided downstream needs its side named, even when the input types differ.
+/// If the downstream has two inputs we have to pick one, even when their types differ.
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
@@ -89,7 +90,7 @@ pub struct UpstreamSideMissing;
 /// ```
 pub struct DownstreamSideMissing;
 
-/// `at` moves: pushing from a moved side would drop the node.
+/// `at` moves the node and `pushes` doesn't give it back, so it would be dropped.
 ///
 /// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
@@ -105,7 +106,7 @@ pub struct DownstreamSideMissing;
 /// ```
 pub struct PushFromMovedSide;
 
-/// `at_ref` only gets from a node: it can't be pushed from.
+/// `at_ref` can only get from a node, so we can't push from it.
 ///
 /// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
@@ -121,7 +122,7 @@ pub struct PushFromMovedSide;
 /// ```
 pub struct PushFromSharedSide;
 
-/// `at_ref` only gets from a node: it can't take a tee.
+/// `at_ref` can only get from a node, so we can't add a tee to it.
 ///
 /// ```compile_fail,E0599
 /// # include!("misuse/routines.rs");
@@ -137,7 +138,7 @@ pub struct PushFromSharedSide;
 /// ```
 pub struct TeeOnSharedSide;
 
-/// The data types of an owning edge must match.
+/// The upstream has to output what the downstream takes in.
 ///
 /// ```compile_fail,E0271
 /// # include!("misuse/routines.rs");
@@ -188,7 +189,7 @@ pub struct WorkIntoPoll;
 /// ```
 pub struct PollIntoWork;
 
-/// `via` hands back the downstream; dropping it drops the subgraph.
+/// `via` gives back the downstream, which owns the upstream. If we drop it we drop both.
 ///
 /// ```compile_fail
 /// #![deny(unused_must_use)]
@@ -205,7 +206,7 @@ pub struct PollIntoWork;
 /// ```
 pub struct DroppedDownstream;
 
-/// A reader owns the node it drives; dropping it drops the subgraph.
+/// A reader owns the node it drives, so if we drop it we drop the node.
 ///
 /// ```compile_fail
 /// #![deny(unused_must_use)]
@@ -221,7 +222,7 @@ pub struct DroppedDownstream;
 /// ```
 pub struct DroppedReader;
 
-/// A thread stream owns its root; dropping it unstarted drops the subgraph.
+/// A thread owns its nodes, so if we drop it before starting we drop them too.
 ///
 /// ```compile_fail
 /// #![deny(unused_must_use)]
@@ -247,3 +248,47 @@ pub struct DroppedStream;
 /// let _ = Get::<Sender<areamy::Message<usize>>>::get(&receiver);
 /// ```
 pub struct GetConcrete;
+
+/// An edge has only one reader, so we can't clone the receiver.
+///
+/// ```compile_fail,E0277
+/// fn require_clone<T: Clone>() {}
+/// require_clone::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
+/// ```
+pub struct CloneSyncReceiver;
+
+/// An edge has only one reader, so two threads can't share the receiver.
+///
+/// ```compile_fail,E0277
+/// fn require_sync<T: Sync>() {}
+/// require_sync::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
+/// ```
+pub struct ShareSyncReceiver;
+
+/// An edge has only one reader, so we can't clone the receiver.
+///
+/// ```compile_fail,E0277
+/// fn require_clone<T: Clone>() {}
+/// require_clone::<areamy::edge::waking::Receiver<areamy::Message<usize>>>();
+/// ```
+pub struct CloneWakingReceiver;
+
+/// An edge has only one reader, so two threads can't share the receiver.
+///
+/// ```compile_fail,E0277
+/// fn require_sync<T: Sync>() {}
+/// require_sync::<areamy::edge::waking::Receiver<areamy::Message<usize>>>();
+/// ```
+pub struct ShareWakingReceiver;
+
+/// `resume` may block, so it only works for edges that can.
+///
+/// ```compile_fail,E0599
+/// use areamy::edge::fanout::Fanout;
+/// type Signal = areamy::Trackable<&'static str>;
+/// type Edge = Box<dyn areamy::poll::Sink<Message = areamy::Message<usize, Signal>>>;
+/// fn resume(fanout: &mut Fanout<Edge>) {
+///     let _ = fanout.resume("node");
+/// }
+/// ```
+pub struct ResumePollEdge;

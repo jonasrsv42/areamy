@@ -12,10 +12,13 @@ where
 {
     /// What our routines work on.
     Data(DataType),
-    /// Asks every node to output what it has accumulated and start fresh, as if the stream ended
+    /// Asks the nodes to output what they have accumulated and start fresh, as if the stream ended
     /// here.
     ///
     /// Flush before closing, otherwise we may lose what a routine was still holding on to.
+    ///
+    /// It may not reach every node. A [`pushes`](crate::Pushes) connection drops a signal that
+    /// doesn't come right after data.
     Flush(SignalType),
     /// A bookmark in the stream. Routines never see it, but what they have ready goes out before
     /// it.

@@ -4,12 +4,16 @@ use crate::graph::{Add, BoxAs, Message, Outputs, Unary};
 
 /// Listens in on a node that something else runs.
 pub struct Reader<MessageType> {
-    /// Unbounded: the node never waits for this reader, which may be on the node's own thread.
+    /// Unbounded, since we may read on the same thread as the node runs on. If it had to wait for
+    /// us then neither would get anywhere.
     buffer: Receiver<MessageType>,
 }
 
 /// [`Tees`] lets us listen in on the output of a node without owning it. We get everything it
 /// pushes, signals included. It doesn't wait for us, so what we don't read piles up.
+///
+/// Keep the reader for as long as the node should run. Once it is dropped the next push of the node
+/// fails with `Closed`, and then the node closes for everyone else who reads from it too.
 ///
 /// ```ignore
 /// let mut out = encoder.tee()?;
@@ -30,7 +34,7 @@ pub trait Tees: Outputs<Unary> {
 impl<NodeType: Outputs<Unary>> Tees for NodeType {}
 
 impl<MessageType> Reader<MessageType> {
-    /// Blocks until the node pushes, then returns the oldest message.
+    /// Get the oldest message, waiting for the node to push one if there is none.
     pub fn read(&mut self) -> Result<MessageType, Error> {
         let output = self.buffer.read_front()?;
         Ok(output)

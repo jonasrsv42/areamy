@@ -4,7 +4,7 @@ use crate::graph::{Multiplicity, Unary};
 mod default;
 
 /// [`Get`] is used for retrieving a connection from a node so that we can [Add](crate::graph::Add)
-/// it to another. Such as getting the input queue of one node and adding it as an output of a
+/// it to another, such as getting the input queue of one node and adding it as an output of a
 /// different node.
 ///
 /// As with [Add](crate::graph::Add) a common pattern is to [Get::get] a `dyn Trait`.

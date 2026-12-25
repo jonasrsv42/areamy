@@ -1,8 +1,10 @@
 //! Work graphs. A node runs when the node downstream of it needs data, so scheduling is a walk up
 //! the call stack towards the input.
 //!
-//! One call stack can only wait for one thing. While a node blocks on an empty input the other
-//! upstreams of the same owner don't run, even if they have data. If that hurts, use [crate::poll].
+//! A call stack waits in one node at a time. While a node blocks on an empty input the other
+//! upstreams of the same owner don't run, even if they have data. If that hurts, let the sources
+//! run on other threads and push into one input, or into the two inputs of a [Biunion], which waits
+//! for both. Or use [crate::poll].
 //!
 //! An upstream that only gets its data from another upstream of the same owner isn't supported,
 //! since it blocks waiting for a node that can't run until it returns.
@@ -11,14 +13,16 @@
 //!
 //! # Bounded inputs
 //!
-//! Bound an input when its producers are on other threads or are the node's own [crate::Via]
-//! upstreams, since those yield and get another turn once there is room. Any other producer on the
-//! same thread can end up waiting for room that only its own call stack can make, and it does so
-//! forever. This includes a node further down that pushes back into an earlier input.
+//! Bound an input when its producers are on other threads. They block when it is full, but this
+//! thread keeps running and makes room. The node's own [crate::Via] upstreams are fine too, since
+//! they yield and get another turn once there is room. Any other producer on the same thread can
+//! end up waiting forever for room that only its own call stack can make. This includes a node
+//! further down that pushes back into an earlier input.
 //!
 //! Between two threads, bound one direction only. If both are bounded each can block on the other.
 //!
-//! With the `trace` feature such a deadlock shows up as a "blocked" without an "unblocked".
+//! With the `trace` feature such a deadlock shows up as a "blocked" without an "unblocked". It can
+//! also be a producer that others keep getting ahead of.
 
 pub(crate) mod multiedge;
 mod pulled;

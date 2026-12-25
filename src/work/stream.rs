@@ -3,8 +3,8 @@
 //! A [`ThreadStream`] hasn't started yet and a [`ThreadStreamHandle`] has, so we can't add nodes to
 //! a running thread by mistake.
 //!
-//! The nodes are dropped as soon as the work is done, which closes their edges. Hence other threads
-//! find out that we are gone without anyone having to join us first.
+//! The nodes are dropped as soon as the work is done, which closes their edges. That way other
+//! threads find out that this one is done without having to join it first.
 
 use crate::error::Error;
 use crate::graph::{self, Add};
@@ -101,24 +101,24 @@ where
         Self::default()
     }
 
-    /// Call `callback` when the thread exits, no matter if it closed, failed or panicked.
+    /// Call `callback` when the thread is done, no matter if it closed, failed or panicked. By then
+    /// its nodes are dropped, so their edges are closed.
     ///
     /// ```ignore
     /// thread.on_done(|_| alive.store(false, Ordering::Relaxed));
     /// ```
     ///
-    /// It runs on the dying thread, after our nodes are dropped and their edges closed. Don't block
-    /// in it, since that keeps the thread from exiting. That includes sending on a bounded channel,
-    /// and taking a lock that is held by someone who waits for this thread.
+    /// It runs on the thread that ends, which can't be joined until it returns. So don't block in
+    /// it, e.g. on a bounded channel or on a lock held by someone who waits for this thread. If the
+    /// OS refuses to start the thread it runs inside of [`start`](Self::start) instead, with a
+    /// [`NeverStarted`](crate::thread::NeverStarted) error, so don't take a lock that you hold
+    /// while starting either.
     ///
-    /// If the OS refuses to give us a thread it is called with a
-    /// [`NeverStarted`](crate::thread::NeverStarted) error from inside of [`start`](Self::start)
-    /// instead, so don't take a lock that you hold while starting either.
+    /// Don't let it own a [`Writer`](crate::work::Writer) into this same thread, since that keeps
+    /// the input open and the thread never ends.
     ///
-    /// A panic in it is caught, and the other callbacks still run.
-    ///
-    /// It lives as long as the thread. If it owns a [`Writer`](crate::work::Writer) into this same
-    /// thread then that input stays open, and the thread never closes.
+    /// If it panics the other callbacks still run. With `panic = "abort"` any panic ends the
+    /// process before anything can be called.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Done) + Send + 'params,
@@ -128,10 +128,10 @@ where
     }
 
     /// The guard is made out here and not in the closure, so that `on_done` also fires when the OS
-    /// refuses us a thread and the closure is dropped without running.
+    /// refuses to start the thread and the closure is dropped without running.
     pub(crate) fn into_task(self) -> impl FnOnce() -> Result<(), Error> + Send + 'params {
-        /// One struct for the sake of drop order. If we never run, the workables drop first and
-        /// close their edges, and then the guard fires `on_done`, as on every other exit.
+        /// One struct for the sake of drop order. If the task never runs the workables drop first
+        /// and close their edges, and then the guard fires `on_done`, same as on every other exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             workables: Workables<'params, ThreadIdType>,
             guard: InitGuard<'params>,
@@ -167,7 +167,8 @@ where
         self.with().start(scope)
     }
 
-    /// Configure the OS thread before we start it, `thread.with().stack_size(64 * 1024).start(s)`.
+    /// Configure the OS thread before we start it, e.g.
+    /// `thread.with().stack_size(64 * 1024).start(s)`.
     pub fn with(self) -> Spawn<Self> {
         Spawn::new(self)
     }

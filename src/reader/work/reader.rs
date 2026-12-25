@@ -8,8 +8,8 @@ use crate::work::{Upstream, Workable};
 #[must_use = "a reader owns the node it drives; dropping it drops the subgraph"]
 pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread> {
     workable: Box<dyn Workable<ThreadId = ThreadIdType> + 'params>,
-    /// Unbounded, since we both drain it and fill it by working the node. If it were full we would
-    /// only block ourselves.
+    /// Unbounded, since the thread that drains it also fills it by working the node. If it were
+    /// full that thread would only block itself.
     buffer: Receiver<MessageType>,
 }
 

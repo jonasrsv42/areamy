@@ -3,7 +3,7 @@
 //! It closes when the receiver is dropped, or when the last sender is.
 //!
 //! When a [bounded](Receiver::bounded) queue is full the senders wait. It isn't fair, since a free
-//! slot goes to whoever gets there first. Hence a busy sender can starve the others.
+//! slot goes to whoever gets there first, so a busy sender can starve the others.
 
 mod receiver;
 mod sender;

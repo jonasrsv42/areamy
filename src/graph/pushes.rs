@@ -17,10 +17,8 @@ use crate::graph::{Get, Message, Outputs, Unary};
 /// up.pushes::<Frame>(&merge.at_ref(Left))?;
 /// ```
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` has no single output to push from",
-    note = "a node with several outputs needs one borrowed: `node.at_mut(Multiplicity).pushes(..)`",
-    note = "`at` moves the node; `pushes` only borrows it: use `at_mut`",
-    note = "a poll node has an output after `.output()`"
+    message = "`{Self}` can't be pushed from here",
+    note = "pushing needs one open output: name one of several by `node.at_mut(Multiplicity)` (`at` moves the node), or open it, e.g. by `.output()`"
 )]
 pub trait Pushes: Outputs<Unary> {
     /// Pushes this node's output into `down`'s input.

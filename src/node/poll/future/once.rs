@@ -7,7 +7,7 @@
 //! Any later data or Flush is a wiring bug, raised as [Exhausted] so callers can match it with
 //! [Error::is](crate::Error::is).
 
-use crate::node::poll::future::{Factory, Receivers, Segments, Senders};
+use crate::node::poll::future::{Factory, Futures, Receivers, Senders};
 use alloc::fmt;
 
 /// A spent once routine was handed data or a Flush.
@@ -28,7 +28,7 @@ impl core::error::Error for Exhausted {}
 /// An [FnOnce] that makes a routine's one future.
 pub struct Once<F>(Option<F>);
 
-impl<InputType, OutputType, F, Fut> Segments<InputType, OutputType, Fut> for Once<F>
+impl<InputType, OutputType, F, Fut> Futures<InputType, OutputType, Fut> for Once<F>
 where
     F: FnOnce(InputType, OutputType) -> Fut,
 {

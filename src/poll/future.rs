@@ -49,6 +49,6 @@ pub mod input;
 pub mod output;
 mod waiters;
 
-pub use crate::node::poll::future::{Factory, FutureRoutine, Receivers, Segments, Senders, once};
+pub use crate::node::poll::future::{Factory, FutureRoutine, Futures, Receivers, Senders, once};
 pub use input::{Input, Receiver};
 pub use output::Sender;

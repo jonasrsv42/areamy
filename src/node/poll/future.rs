@@ -173,15 +173,16 @@ impl<T> Senders for output::Sender<T> {
     }
 }
 
-/// What makes a [FutureRoutine]'s futures: an [FnMut] one per segment, a [once::Once] one in all.
-pub trait Segments<InputType, OutputType, Fut> {
+/// The futures of a [FutureRoutine], like an iterator handed each segment's ends: one per segment
+/// from an [FnMut], a single one from [once::factory].
+pub trait Futures<InputType, OutputType, Fut> {
     /// The next segment's future; `None` once there are no more.
     fn next(&mut self, input: InputType, output: OutputType) -> Option<Fut>;
     /// Whether every future was made.
     fn spent(&self) -> bool;
 }
 
-impl<InputType, OutputType, F, Fut> Segments<InputType, OutputType, Fut> for F
+impl<InputType, OutputType, F, Fut> Futures<InputType, OutputType, Fut> for F
 where
     F: FnMut(InputType, OutputType) -> Fut,
 {
@@ -215,7 +216,7 @@ impl<InputType, OutputType, F, Fut> FutureRoutine<InputType, OutputType, F, Fut>
 where
     InputType: Receivers,
     OutputType: Senders,
-    F: Segments<InputType, OutputType, Fut>,
+    F: Futures<InputType, OutputType, Fut>,
 {
     fn refuse_if_spent(&self) -> Result<(), Error> {
         match self.future.is_none() && self.factory.spent() {
@@ -274,7 +275,7 @@ impl<'params, InputType, OutputType, F, Fut>
 where
     InputType: Receivers + 'params,
     OutputType: Senders + 'params,
-    F: Segments<InputType, OutputType, Fut> + Send + 'params,
+    F: Futures<InputType, OutputType, Fut> + Send + 'params,
     Fut: Future<Output = Result<(), Error>> + 'params,
 {
     type Routine = FutureRoutine<InputType, OutputType, F, Fut>;
@@ -315,7 +316,7 @@ impl<InputType, OutputType, F, Fut, InType, MultiplicityType>
 where
     InputType: Receivers<Senders: routine::TrySend<InType, MultiplicityType>>,
     OutputType: Senders,
-    F: Segments<InputType, OutputType, Fut>,
+    F: Futures<InputType, OutputType, Fut>,
     MultiplicityType: Multiplicity,
 {
     fn try_send(&mut self, message: InType) -> Result<routine::Accept<InType>, Error> {
@@ -341,7 +342,7 @@ impl<InputType, OutputType, F, Fut> routine::Flush for FutureRoutine<InputType, 
 where
     InputType: Receivers,
     OutputType: Senders,
-    F: Segments<InputType, OutputType, Fut>,
+    F: Futures<InputType, OutputType, Fut>,
 {
     fn flush(&mut self) -> Result<(), Error> {
         // Must error: the node would enter Flushing with no future to finish it, and hang.
@@ -354,7 +355,7 @@ impl<InputType, OutputType, F, Fut> routine::Poll for FutureRoutine<InputType, O
 where
     InputType: Receivers,
     OutputType: Senders,
-    F: Segments<InputType, OutputType, Fut>,
+    F: Futures<InputType, OutputType, Fut>,
     Fut: Future<Output = Result<(), Error>>,
 {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {

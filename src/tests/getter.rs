@@ -1,4 +1,4 @@
-//! Children hand out their input as whichever sink the parent names: work or poll.
+//! A node can give its input as a work sink or a poll sink, depending on what its parent asks for.
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;

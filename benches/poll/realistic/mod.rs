@@ -1,4 +1,4 @@
-//! Graphs shaped like downstream's, driven by `harness`.
+//! Graphs shaped like real applications.
 
 pub mod assistant;
 pub mod floor;

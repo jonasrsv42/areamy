@@ -1,6 +1,4 @@
-//! [poll::sleep] through the real poll loop: the TLS guard installs
-//! the polled node's waker, the sleep captures it, and the deadline
-//! heap re-polls the node.
+//! [poll::sleep] through the real poll loop.
 
 use crate::error::Error;
 use crate::poll;

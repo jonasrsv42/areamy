@@ -1,18 +1,13 @@
-//! A cloud proxy, as gemproxy: one poll thread between a device and a model, full duplex.
+//! A proxy between a device and a model in the cloud: one poll thread that is woken from both sides.
 //!
 //! ```text
 //! mic ─▶ into → hop×depth ─▶ model (work thread) ─▶ back → hop×(depth-1) ─▶ speaker edge
 //!        └─── poll thread ──┘                       └──── poll thread ─────┘
 //! ```
 //!
-//! The model replies to each request of `burst` frames with as many. Two remote sources wake the
-//! poll thread: the bench thread (the device) and the model.
-//!
-//! - `burst`: the model replies in bursts while the mic pushes the next request, so both remote
-//!   sources burst into the poll thread at once. An extreme reply; `depth` follows the sync
-//!   stages on each leg.
-//! - `steady`: the mic sends one frame per period and the model echoes each as it comes: no burst
-//!   anywhere, so a change that only helps bursts shows as none here.
+//! - `burst`: the model replies in bursts while the mic pushes the next request, with `depth` hops in
+//!   the picture above.
+//! - `steady`: one frame at a time, so a change that only helps bursts shows nothing here.
 
 use crate::harness::{self, Bench, Graph, Metric};
 use crate::support::{AudioFrame, SyncHop};

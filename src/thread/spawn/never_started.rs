@@ -1,17 +1,14 @@
-//! [NeverStarted]: the error of a thread the OS refused to spawn.
-
 use crate::any_err;
 use crate::error::{AnyErr, Error};
 
-/// A thread the OS refused to spawn: match it with `error.is::<NeverStarted>()`. `on_done`
-/// callbacks get it without the OS's reason, because they fire as the refused spawn drops them;
-/// `join` returns it with the reason, as `Join::Error`.
+/// [`NeverStarted`] is the error of a thread the OS refused to spawn. We can find it with
+/// `error.is::<NeverStarted>()`.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct NeverStarted {
-    /// The thread's [ThreadId::name](crate::ThreadId::name).
     pub thread: &'static str,
-    /// Why the OS refused; only in `join`'s error.
+    /// Why the OS refused. Only the error from `join` has it, since `on_done` callbacks are called
+    /// before the reason is known.
     pub reason: Option<std::io::Error>,
 }
 
@@ -34,7 +31,6 @@ impl core::error::Error for NeverStarted {
 }
 
 impl NeverStarted {
-    /// As an areamy [Error].
     pub(crate) fn into_error(self) -> Error {
         any_err!(Box::new(self) as Box<dyn AnyErr>)
     }

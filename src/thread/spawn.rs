@@ -1,5 +1,3 @@
-//! [Spawn]: a thread on its way to its own OS thread, with the options for it.
-
 mod never_started;
 
 pub use never_started::NeverStarted;
@@ -8,33 +6,29 @@ use super::join::Spawned;
 use crate::error::Error;
 use std::thread::{Builder, Scope};
 
-/// A thread that will get its own OS thread, and the options for it. It can only be started or
-/// added to a [ThreadBundle](crate::ThreadBundle), never run on the current thread, so nothing
-/// set here can be silently ignored.
+/// [`Spawn`] is an idle thread together with options for the OS thread it will get.
 ///
-/// ```ignore
-/// let encoder = encoder.with().stack_size(32 * 1024);
-/// bundle.add(decoder).add(encoder);
+/// ```
+/// # use areamy::{DefaultThread, ThreadBundle, poll};
+/// # let encoder = poll::Thread::<DefaultThread>::new();
+/// # let mut bundle = ThreadBundle::new();
+/// bundle.add(encoder.with().stack_size(32 * 1024));
 /// ```
 ///
-/// Configured means spawned: a poll thread can [run](crate::poll::Thread::run) on the current
-/// thread, but once configured there is no `run` to ignore the options.
+/// A poll thread can also [run](crate::poll::Thread::run) on the current OS thread, but there the
+/// options would be silently ignored. Hence a [`Spawn`] has no `run`:
 ///
 /// ```compile_fail,E0599
 /// use areamy::{DefaultThread, poll};
 /// let configured = poll::Thread::<DefaultThread>::new().with().stack_size(64 * 1024);
 /// configured.run();
 /// ```
-///
-/// A spawn the OS refuses still ends the thread like any exit: its `on_done` callbacks fire with a
-/// [NeverStarted] `Done::Error`, and `join` returns it with the OS's reason as `Join::Error`.
 #[must_use = "a Spawn does nothing until started or added to a bundle"]
 pub struct Spawn<ThreadType> {
     pub(crate) thread: ThreadType,
     pub(crate) options: Options,
 }
 
-/// How an OS thread is spawned. Set through [Spawn]; unnameable outside the crate.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     /// Bytes; the platform default when `None`.
@@ -49,8 +43,8 @@ impl<ThreadType> Spawn<ThreadType> {
         }
     }
 
-    /// Stack size of the OS thread, in bytes. Otherwise the platform default, which on ESP-IDF
-    /// (the menuconfig pthread default, a few KB) is often too small for deep poll frames.
+    /// Stack size in bytes. Worth setting on embedded, since the default there can be a few KB and a
+    /// deep graph needs more.
     pub fn stack_size(mut self, bytes: usize) -> Self {
         self.options.stack_size = Some(bytes);
         self
@@ -58,10 +52,7 @@ impl<ThreadType> Spawn<ThreadType> {
 }
 
 impl Options {
-    /// Spawn `task` into `scope`, on an OS thread named `thread_name`.
-    ///
-    /// The name comes as a string, not a `ThreadId` type parameter: a bundle holds its threads
-    /// type-erased, so only [ThreadId::name](crate::ThreadId::name) survives to here.
+    /// The name is a string, since a bundle has already erased the [ThreadId](crate::ThreadId) types.
     pub(crate) fn spawn<'scope, 'env, TaskType>(
         self,
         scope: &'scope Scope<'scope, 'env>,

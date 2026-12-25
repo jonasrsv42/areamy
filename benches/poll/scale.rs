@@ -1,15 +1,9 @@
-//! Graphs of up to tens of thousands of ids, for how the scheduler scales with graph size rather
-//! than with today's graphs.
+//! How the scheduler scales with the size of the graph. Its size is counted in `ids`, which is what
+//! the poll thread schedules: three per line (input, work, output). Idle lines pad the graph out.
 //!
-//! `ids` counts the poll thread's ids: three per line (input, work, output). Idle lines pad a
-//! graph to its size; their inputs stay open and nothing reaches them after their first poll.
-//! Frames are `usize`, so nothing allocates per frame and each node's work stays small.
-//!
-//! - `sparse`: one routine wakes itself on every poll, the rest idle. An iteration is one batch
-//!   of one id: the per-wake cost of a mostly idle graph.
-//! - `burst`: one frame into each of `ids / 3` parallel lines at once, read back off one edge.
-//! - `remote`: one frame at a time from the bench thread into one line of an idle graph. A remote
-//!   wake polls only its own id.
+//! - `sparse`: one routine that keeps waking itself in an idle graph, i.e. the cost of a wake.
+//! - `burst`: a frame into every line at once.
+//! - `remote`: one line of an idle graph, fed from another thread.
 
 use crate::harness::Metric;
 use crate::harness::cpu_clock::CpuClock;
@@ -199,7 +193,7 @@ impl Lines {
         }
     }
 
-    /// No frame came back twice. After the clock stops.
+    /// Checks that no frame came back twice. Call it after the clock stops.
     fn settled(&self) {
         assert_eq!(self.output.len().unwrap(), 0, "a frame too many");
     }

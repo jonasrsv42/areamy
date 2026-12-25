@@ -1,7 +1,4 @@
-//! Lifetime cascade through the [`Reader`](crate::work::Reader) wrappers.
-//!
-//! `work::Reader` and `pull::Reader` carry `'params`, so they own a non-`'static` workable or
-//! pullable. `tee::Reader` owns no node, so it names no lifetime but its message's.
+//! Readers of nodes that borrow.
 
 use super::mock::BorrowingLine;
 use crate::pull;

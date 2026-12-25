@@ -1,9 +1,5 @@
-//! Lifetime cascade through the [`Writer`](crate::work::Writer) wrapper.
-//!
-//! `work::Writer` and `WriterBuffer`'s `Get` impls carry `'params` so
-//! they bridge to borrowed-routine graph nodes. Without `'params`,
-//! `borrowed_node.writer()` and `buffer.writer()` would force
-//! the routine's `'params` to `'static`.
+//! Writers into nodes that borrow. Asking a node for its writer shouldn't force the node to be
+//! `'static`.
 
 use super::mock::{BorrowingLine, LifetimeThread};
 use crate::edge::sync::Receiver;

@@ -1,7 +1,4 @@
-//! Sibling-thread teardown tests.
-//!
-//! Each test pins a different cross-thread edge type so we can see
-//! exactly which channel still lacks close-on-drop.
+//! When a thread ends, the threads connected to it should end too instead of waiting forever.
 
 use crate::error::{Error, ErrorKind};
 use crate::node::line::poll::routine::tests::MockLine;

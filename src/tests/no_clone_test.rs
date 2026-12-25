@@ -1,8 +1,4 @@
-//! Non-cloneable data through a pullable pipeline.
-//!
-//! `Box<T>` is not [`Clone`] — these tests prove a pullable graph segment
-//! can carry it. A chain of incrementers takes `Box<1>` and yields
-//! `Box<n>` at the sink, with no cloning along the way.
+//! Boxed data, and a signal that is not [`Clone`], through a chain of pull lines.
 
 use crate::Origin;
 use crate::error::Error;

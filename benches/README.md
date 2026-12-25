@@ -9,15 +9,15 @@ One criterion target per area. Benchmark ids are `area/scenario/params`, paramet
 | `work` | `work/*` | work lines, fan-out, biunion, helper threads |
 | `pull` | `pull/*` | pull lines |
 | `poll` | `poll/micro/*` | one routine between two sync edges |
-| | `poll/realistic/*` | graphs shaped like downstream's (`assistant`: firmware, `proxy`: gemproxy), and the harness's floor |
-| | `poll/scale/*` | graphs of 64 to 10240 ids, mostly idle (`sparse`, `remote`) or all fed at once (`burst`): how the scheduler scales with graph size |
+| | `poll/realistic/*` | graphs shaped like real applications, and the harness's floor |
+| | `poll/scale/*` | large graphs, mostly idle (`sparse`, `remote`) or all fed at once (`burst`): how the scheduler scales with graph size |
 
 ```bash
 cargo bench --bench poll -- realistic     # one area, one group
 cargo bench -- 'bound=8/'                 # a parameter across areas; the `/` keeps out bound=80
 ```
 
-`benches/common.rs` holds routines every target shares; `benches/<area>/` holds an area's own,
+`benches/common.rs` holds routines the benches share; `benches/<area>/` holds an area's own,
 such as `poll/harness.rs`, which drives the realistic graphs.
 
 ## Metrics
@@ -46,23 +46,9 @@ cargo bench --bench poll -- realistic --baseline before        # with it
 ```
 
 Criterion's verdicts assume a quiet machine, so it reports drift as significant change. Run
-before and after alternately, at least three times each, and compare against the id's spread
-between runs of identical code (five runs each, 2026-10-19):
-
-| Id | Pinned (`2-7`) | Unpinned |
-|---|---|---|
-| `poll/realistic/assistant/unpaced/bound=8/*` | ~3% | ~3% |
-| `poll/realistic/assistant/unpaced/bound=none/*` | ~3% | ~1% |
-| `poll/realistic/assistant/slow_speaker/*` | <1% | ~1% |
-| `poll/realistic/floor/*` | ~10% | ~10% |
-
-Not yet measured this way: `assistant/paced` and `proxy/*`. Over three alternating rounds they
-spread ~1–3% (2026-10-21), `proxy/burst` up to ~5% and `assistant/paced` up to ~6%
-(2026-10-25).
-
-`unpaced/bound=8` also shifts level with core placement: about 15% faster when its threads land
-on SMT siblings, which hand off wakes sooner. Compare its baselines only from the same `taskset`
-set in one session. The floor settles at one of two levels per run; read it as rough.
+before and after alternately, at least three times each, and compare against how much the id
+varies between runs of identical code. Compare baselines only from the same `taskset` set in one
+session, since the numbers also depend on which cores the threads land on.
 
 The output thread's frame count is checked at the end of a run, after criterion has saved its
 samples: discard the baseline of a run that fails there.
@@ -79,8 +65,8 @@ taskset -c 2-7 cargo bench ...               # off busy cores
 ```
 
 Leave at least one core per bench thread (the realistic benches use three), or their hand-offs
-take turns on a core instead of running side by side. `lscpu -e` shows SMT siblings: where cpu
-`n` and `n+8` share a core, `2-7` puts every thread on its own core.
+take turns on a core instead of running side by side. `lscpu -e` shows which cpus are SMT siblings
+and share a core, pick only one of each.
 
 ## Adding a bench
 

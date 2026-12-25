@@ -1,5 +1,5 @@
-//! A routine's `work` context's wakers, as its node's builder hands them over, are the very ones
-//! it's polled with: a future parked on them is woken where the runtime polls.
+//! The wakers a routine gets when it is built are the same ones it is later polled with, so a future
+//! parked on them wakes the right node.
 
 use crate::biunion::Inputs;
 use crate::error::Error;

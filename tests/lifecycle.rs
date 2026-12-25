@@ -1,50 +1,12 @@
-//! End-to-end bundle lifecycle test.
+//! A graph that fails, is torn down and built again.
 //!
-//! Mixes all three graph paradigms in one graph per generation:
+//! ```text
+//! writer → pull → work (fails on its second message) → poll → receiver
+//! ```
 //!
-//! - **Pull** segment: [`WriterBuffer`] → [`Pullable::then`] line
-//!   (identity).
-//! - **Work** segment on a bundled OS thread: a line node fed by the
-//!   pull chain through [`work::Pulled`], whose routine ([`FailAfter`]) processes one message
-//!   successfully and then errors on the second, so each generation
-//!   actually produces real output before the failure path runs.
-//! - **Poll** segment on a second bundled OS thread: a poll line
-//!   node that doubles its input, with sync↔poll bridge edges on
-//!   both sides.
-//! - **Sink** end: a [`Receiver`] on the main thread, drained by a
-//!   helper thread that accumulates observed values so the main
-//!   thread can assert that real data flowed in each generation
-//!   before the failure.
-//!
-//! Demonstrates the recommended orchestrator pattern for restartable
-//! graphs:
-//!
-//! 1. Build graph version `gen`. Register
-//!    [`ThreadBundle::on_first_error`] with `gen` captured in the
-//!    closure.
-//! 2. Start the bundle. Push two items, a Flush between them so the
-//!    first is delivered whatever closes behind it. The work-thread routine
-//!    accepts the first (it flows all the way to the sink as a
-//!    doubled value), then errors on the second; the callback fires
-//!    with a `GraphEvent { generation: gen, kind: Error }`.
-//! 3. Orchestrator dequeues. Compares `event.generation` to the
-//!    current generation — events from older bundles are discarded;
-//!    matching events trigger teardown (close writer, join bundle,
-//!    join drain thread, inspect collected values) and rebuild with
-//!    `gen + 1`.
-//! 4. After [`TARGET_GENERATIONS`] cycles, exit.
-//!
-//! The test injects exactly one stale event per transition to force
-//! the dedup path to run, and asserts:
-//!
-//! - the target number of cycles completed,
-//! - exactly `TARGET_GENERATIONS - 1` stale events were observed,
-//! - every generation's drain thread saw at least one value flow
-//!   through the graph before the error.
-//!
-//! Cycle / loop topology is exercised separately by
-//! `src/tests/cycle_test.rs`; this test stays linear so the
-//! lifecycle plumbing is the focus.
+//! Each graph has a generation. `on_first_error` sends us an event with the generation in it, and we
+//! rebuild the graph when we get one. But an event from an older generation is about a graph that is
+//! already gone, so we ignore those.
 
 use areamy::error::Error;
 use areamy::poll::future::{Input, Receiver, Sender};

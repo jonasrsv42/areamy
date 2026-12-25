@@ -1,32 +1,16 @@
-//! A simple streaming speech pipeline, pipelined across threads, with backpressure.
-//!
-//! For low latency, speech recognition commonly pins each stage to its own thread: the
-//! frontend (features + voice activity detection), the encoder and the decoder. The stages then
-//! run in parallel on consecutive chunks, like an assembly line: while the decoder works on
-//! chunk n, the encoder is already on n + 1 and the frontend on n + 2. Latency per chunk stays
-//! close to the slowest stage rather than the sum of all three.
-//!
-//! Live, a pipeline has to keep up with the microphone; if it can't, it's broken. Bounded
-//! inputs still earn their keep there by absorbing stalls and blips without growing without
-//! limit. Where the source really does outrun the pipeline is offline: evaluating a 10-hour
-//! recording read as fast as the disk allows. Unbounded, the early stages would buffer hours of
-//! audio waiting for the decoder.
-//!
-//! This example is that offline case. The recording is read as fast as possible, each stage is
-//! a little slower than the one before it, and the main thread is the app reading transcripts:
+//! Speech recognition with a thread per stage, like an assembly line: while the decoder works on
+//! chunk n, the encoder is already on n + 1 and the frontend on n + 2.
 //!
 //! ```text
 //! recording ─▶ [frontend + VAD] ─▶ [encoder] ─▶ [decoder] ─▶ app
 //!               1 ms / chunk        2 ms         3 ms
 //! ```
 //!
-//! Every input holds at most a few chunks. When the decoder falls behind, the encoder blocks on
-//! the decoder's full input, then the frontend on the encoder's, and finally the reader of the
-//! recording itself: memory stays flat however long the file, and the whole run goes at the
-//! decoder's pace. With `--features trace`, each wait prints a "blocked" / "unblocked" pair to
-//! stderr.
+//! The recording is read as fast as possible but the decoder is slow, so we bound every input. A full
+//! input makes the stage before it wait, all the way back to the reader, and hence memory stays flat
+//! however long the recording is.
 //!
-//! Run with `cargo run --example simple_speech_example`. `cargo test` runs it too.
+//! Run with `cargo run --example simple_speech_example`. Add `--features trace` to see the waits.
 
 use areamy::Error;
 use areamy::thread::Join;
@@ -92,7 +76,6 @@ impl Flush for Stage {
 impl LineRoutine<usize, usize> for Stage {}
 
 fn main() -> Result<(), Error> {
-    // Every input is bounded.
     let mut frontend = Line::builder().bounded(QUEUE).build(Stage::costing(1));
     let mut encoder = Line::builder().bounded(QUEUE).build(Stage::costing(2));
     let mut decoder = Line::builder().bounded(QUEUE).build(Stage::costing(3));
@@ -128,7 +111,6 @@ fn main() -> Result<(), Error> {
             })
         };
 
-        // The app reads transcripts as they come.
         for transcribed in 1..=CHUNKS {
             let chunk = transcripts.read()?;
             let in_flight = read_from_file

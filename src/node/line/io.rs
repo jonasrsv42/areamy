@@ -2,6 +2,7 @@
 //! linear graphs.
 use crate::error::Error;
 use crate::message::Message;
+use crate::node::io::collect_marked;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::work::Sink;
@@ -83,18 +84,14 @@ where
         let trackable = Trackable::new(origin);
 
         self.writer.push(Message::Flush(trackable.clone()))?;
-        let mut datas: Vec<OutType> = Vec::new();
+        let mut datas = Vec::new();
         loop {
-            let object = self.reader.read()?;
-
-            match object {
+            match self.reader.read()? {
                 Message::Data(data) => datas.push(data),
-                Message::Flush(trackable_) => {
-                    if trackable_ == trackable && trackable.active() == 2 {
-                        return Ok(datas);
-                    }
+                Message::Flush(back) if back == trackable && trackable.active() == 2 => {
+                    return Ok(datas);
                 }
-                Message::Marker(_) => (),
+                _ => (),
             }
         }
     }
@@ -111,20 +108,7 @@ where
     pub fn mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.writer.push(Message::Marker(trackable.clone()))?;
-        let mut datas: Vec<OutType> = Vec::new();
-        loop {
-            let object = self.reader.read()?;
-
-            match object {
-                Message::Data(data) => datas.push(data),
-                Message::Flush(_) => (),
-                Message::Marker(trackable_) => {
-                    if trackable_ == trackable && trackable.active() == 2 {
-                        return Ok(datas);
-                    }
-                }
-            }
-        }
+        collect_marked(|| self.reader.read(), &trackable, 2..=2)
     }
 }
 

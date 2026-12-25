@@ -116,6 +116,10 @@ fn added_past_the_graph(id: NodeId, n: usize) {
 /// Made on any thread ([Send]); [GraphBuilder::build] runs once on the poll thread and adds its
 /// nodes to the [Graph]. `'params` bounds how long the pollables it adds may hold borrows captured
 /// from the surrounding scope.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a poll node",
+    note = "a poll thread runs poll nodes only: start a work node's own thread with `stream`, and join the two with `pushes`"
+)]
 pub trait GraphBuilder<'params, ThreadIdType: ThreadId>: Send + 'params {
     fn build(self: Box<Self>, graph: &mut Graph<'params, ThreadIdType>) -> Result<(), Error>;
 }

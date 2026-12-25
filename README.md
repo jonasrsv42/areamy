@@ -39,7 +39,7 @@ the scheduling graph.
 - **In-band segments** (`Flush`, `Marker`): [src/message.rs](src/message.rs)
 - **Fan-in, fan-out, two-input and two-output nodes**: [`Wiring`](src/graph/misuse.rs)
 - **Opt-in backpressure**: [src/tests/backpreassure.rs](src/tests/backpreassure.rs)
-- **Clean teardown and restart**: [src/thread/bundle/core.rs](src/thread/bundle/core.rs)
+- **Clean teardown and restart**: [tests/lifecycle.rs](tests/lifecycle.rs)
 - **Async timeouts and sleep**: [src/poll/sleep.rs](src/poll/sleep.rs)
 - **Zero dependencies, runs on ESP32**: [Embedded](#embedded)
 
@@ -115,8 +115,8 @@ More: [`tests/example.rs`](tests/example.rs), and a networking-shaped one (socke
 ## Diagnostics
 
 The errors a wrong graph prints are part of the API. `compile_fail` doctests in
-[`src/graph/misuse.rs`](src/graph/misuse.rs) show the wrong graphs. How many errors each prints,
-and with which codes, is checked against
+[`src/graph/misuse.rs`](src/graph/misuse.rs) show wrong graphs. How many errors each graph in
+[`tests/diagnostics/cases`](tests/diagnostics/cases) prints, and with which codes, is checked against
 [`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt); a `// hint:` line in a case
 names words its first error must say:
 
@@ -125,8 +125,8 @@ names words its first error must say:
 ./scripts/diagnostics-check.sh --bless    # rewrite expected.txt
 ```
 
-Only the counts and codes are compared, not the wording. The counts can change with the
-compiler: after a toolchain change, a failure means inspect the output and re-bless.
+Apart from the hints, only the counts and codes are compared, not the wording. The counts can
+change with the compiler: after a toolchain change, a failure means inspect the output and re-bless.
 
 ## Embedded
 

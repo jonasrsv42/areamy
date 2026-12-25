@@ -1,20 +1,14 @@
 use crate::thread::ThreadId;
 
-/// A unit of computation threaded into the graph: a thread schedules it, directly or through its
-/// owner.
+/// [`Threaded`] gives a node a color. The color is a [ThreadId], and a thread only schedules nodes
+/// of its own color.
 ///
-/// Its [ThreadId](Threaded::ThreadId) is a marker that colors it. The color is stated by the
-/// node's type or where the node meets a thread, and bubbles along owning connections: an owner
-/// schedules what it owns, so both have one color. Data connections don't carry it.
+/// The color bubbles along ownership: a node schedules the nodes it owns, hence they all get the
+/// same color. Pushing data doesn't carry the color along, so data can cross between threads.
 ///
-/// As a node also moves into its one owner, coloring rules out at compile time:
-///
-/// - Orphaned nodes: no color reaches them. A node with a color can still be dropped unscheduled.
-/// - Scheduling overlap: a second owner, or an owner or thread of another color.
-/// - Scheduling contention: a tree of owners is wired in one color and moves to its thread whole,
-///   so trees meet only at data connections.
-///
-/// A color is a type, not an OS thread: nothing checks which one runs it, or that only one does.
+/// This lets the compiler catch a node that no color reaches, since no thread would ever schedule
+/// it, and a node that two threads of different color would contend for. But a color is only a type,
+/// so nothing checks which OS thread it ends up on.
 ///
 /// ```compile_fail,E0283
 /// # include!("../graph/misuse/routines.rs");
@@ -35,7 +29,7 @@ use crate::thread::ThreadId;
     note = "a node type of your own names its thread: `impl Threaded for MyNode {{ type ThreadId = ..; }}`"
 )]
 pub trait Threaded {
-    /// The node's color.
+    /// The group of threads that is allowed to schedule this node, i.e. its color.
     type ThreadId: ThreadId;
 }
 

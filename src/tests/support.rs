@@ -1,5 +1,3 @@
-//! Test support shared across the crate.
-
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
 use core::time::Duration;

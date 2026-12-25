@@ -1,8 +1,6 @@
-//! Bidi streaming integration test using an async closure as a routine.
-//!
-//! Demonstrates async connect → concurrent writer + reader via
-//! [areamy::poll::try_join], with flush triggering half-close and
-//! reconnect per segment.
+//! An async closure as a routine: it connects, then writes and reads at the same time with
+//! [areamy::poll::try_join]. A Flush half-closes the connection, and what comes after it connects
+//! again.
 
 use areamy::error::Error;
 use areamy::poll;

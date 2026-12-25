@@ -1,13 +1,7 @@
-//! Signal-policy handling in a cyclic graph.
+//! A graph with a cycle: the biunion adds 1, and the bifurcation sends it back until it is above 5.
 //!
-//! Topology: biunion → bifurcation, with bifurcation's left output fed
-//! back into biunion's left input. The biunion increments by 1; the
-//! bifurcation routes values > 5 to its right output (final sink) and
-//! values ≤ 5 back through the cycle.
-//!
-//! - Forward edge (biunion → bifurcation) uses `via` (Forward policy).
-//! - Back-edge (bifurcation → biunion) uses `pushes` (FollowData policy)
-//!   so signals don't propagate around the loop forever.
+//! The way back uses `pushes`, which only lets a signal pass right behind data. Otherwise a signal
+//! would travel around the loop forever.
 
 use crate::error::Error;
 use crate::node::{bifurcation, biunion};

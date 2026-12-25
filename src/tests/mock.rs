@@ -1,5 +1,3 @@
-//! Mocks shared across the test modules.
-
 use crate::wake::LocalWaker;
 use alloc::collections::VecDeque;
 

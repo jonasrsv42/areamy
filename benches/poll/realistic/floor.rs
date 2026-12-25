@@ -1,6 +1,4 @@
-//! The harness with no graph: the input is the output edge's own sender. What a realistic
-//! bench costs before areamy's runtime does anything; a gain that brings a bench near this
-//! is hidden by it.
+//! The harness with no graph in it. A bench close to this one is measuring the harness and not areamy.
 
 use crate::harness::{Bench, Graph, Output};
 use areamy::ThreadBundle;

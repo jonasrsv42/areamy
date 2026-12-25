@@ -1,5 +1,4 @@
-//! A node shape of one's own runs an async fn: two inputs and two outputs, by the steps of
-//! `poll::future::Receivers`' "New shapes".
+//! How to run an async fn on a poll node of your own, here with two inputs and two outputs.
 
 use areamy::graph::Multiplicity;
 use areamy::poll::future::{FutureRoutine, Input, Receiver, Receivers, Sender, Senders};

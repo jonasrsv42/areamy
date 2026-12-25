@@ -1,7 +1,3 @@
-//! Injection logic for [`ThreadBundle::on_first_error`].
-//!
-//! [`ThreadBundle::on_first_error`]: super::ThreadBundle::on_first_error
-
 use crate::thread::done::Failure;
 use crate::thread::isolate::isolate;
 use crate::thread::type_erase::BundledThread;
@@ -10,16 +6,11 @@ use std::sync::Mutex;
 
 pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'params>;
 
-/// Inject an `on_done` hook on every thread that races to drain
-/// `callbacks` on the first `Done::Error` / `Done::Panic`.
+/// Shares one list of callbacks between all threads. The first to fail takes the whole list and
+/// the rest find it empty, so each callback runs at most once.
 ///
-/// The mutex + `mem::take` pattern is the at-most-once latch: the
-/// first thread to lock and find a non-empty vec drains it and fires
-/// all callbacks; subsequent winners find the slot empty and do
-/// nothing.
-///
-/// Each user callback is dispatched inside [`isolate`] so one
-/// misbehaving callback cannot prevent its siblings from running.
+/// Each callback runs in its own [`isolate`], since one that panics shouldn't cost the others
+/// their turn.
 pub(super) fn inject<'params>(
     threads: &mut [Box<dyn BundledThread<'params> + 'params>],
     callbacks: Vec<OnFirstError<'params>>,

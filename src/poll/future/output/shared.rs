@@ -9,8 +9,7 @@ use core::num::NonZeroUsize;
 
 pub(super) struct Inner<T> {
     pub(super) buffer: VecDeque<T>,
-    /// Output's last pop found the queue empty; the next send wakes it. Its other stops (budget,
-    /// a parked edge) wake it themselves.
+    /// The node ran out of items, or has not looked yet, so the next send has to wake it.
     pub(super) armed: bool,
     /// Parked `send`s.
     pub(super) waiters: Waiters,
@@ -20,11 +19,11 @@ pub(super) struct Inner<T> {
 pub(super) struct Shared<T> {
     inner: RefCell<Inner<T>>,
     pub(super) bound: Option<NonZeroUsize>,
-    /// The node's Output phase.
+    /// Woken when there is something to take.
     pub(super) output: LocalWaker,
-    /// The node's waker, the one the routine is polled with.
+    /// What the future is polled with.
     pub(super) home: wake::Waker,
-    /// Re-polls the routine at a [send_with_timeout](super::Sender::send_with_timeout) deadline.
+    /// For timeouts.
     pub(super) timer: Timer,
 }
 

@@ -1,17 +1,11 @@
-//! Futures parked on a [FutureRoutine](super::FutureRoutine) queue.
+//! Who to wake when a queue changes, because there is something to read or room to send again.
 //!
-//! A future parks while its queue can't serve it (`recv` on empty, `send` on full) and is woken
-//! by the next change (a send, a pop). Two kinds of parked future:
+//! Most futures are polled with the waker of the node, which we call home. We recognise it, so
+//! parking is just a flag, and we can wake through its cheaper same-thread waker.
 //!
-//! - **Home:** polled with the node's own waker (plain `.await`, or a combinator that passes `cx`
-//!   through, as [try_join](fn@crate::poll::try_join) does). Recognised by a pointer compare and
-//!   woken through the node's [LocalWaker](crate::wake::LocalWaker): no atomics, no clone.
-//! - **Other:** polled with a combinator's per-branch waker (e.g. `FuturesUnordered`). That waker
-//!   marks the branch ready, then wakes the node; waking the node alone would re-poll the
-//!   combinator but not the branch. Kept by clone, deduped by `will_wake`.
-//!
-//! The queue's wakes of the node's phases (Input after a refusal, Output after an empty pop) go
-//! to fixed wakers and live beside this, in the queue.
+//! But some combinators, like `FuturesUnordered`, give every branch a waker of its own to know
+//! which one to poll. If we only woke the node it would poll the combinator, but the combinator
+//! would not poll the branch. So those wakers we keep.
 
 use crate::wake;
 use core::mem;
@@ -28,8 +22,7 @@ pub(crate) struct Waiters {
 }
 
 impl Waiters {
-    /// Records `waker` once; clones only a new other. `home` is the node's waker, the one the
-    /// routine is polled with.
+    /// Remember `waker`, once. `home` is what the routine is polled with.
     pub(crate) fn park(&mut self, waker: &Waker, home: &wake::Waker) {
         if waker.will_wake(&home.sync) {
             // A pointer compare: true for every clone of the node's waker.
@@ -40,8 +33,8 @@ impl Waiters {
         }
     }
 
-    /// Takes every parked future, under the queue's borrow; nobody parked takes nothing. Taking
-    /// is what makes a wake one-shot: a future re-parks only when polled again.
+    /// Everyone parked, to be woken once the borrow is released. A future that still can't go on
+    /// parks again when it is polled.
     pub(crate) fn take(&mut self) -> Awaking {
         Awaking {
             home: mem::take(&mut self.home),

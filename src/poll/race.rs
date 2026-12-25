@@ -1,21 +1,27 @@
-//! First-to-complete race between two futures.
-
 use core::future::{Future, poll_fn};
 use core::pin::pin;
 use core::task::Poll;
 
-/// One of two heterogeneous values.
+/// Which side of a [race](fn@race) won, with its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Either<A, B> {
     Left(A),
     Right(B),
 }
 
-/// Race two futures; resolve with whichever finishes first and drop
-/// the loser (the pinned locals die with the completing frame).
-/// Error-agnostic — fallible arms surface as
-/// `Either<Result<..>, Result<..>>` for the caller to judge.
-/// Left-biased when both are ready in the same poll.
+/// Wait for whichever finishes first and drop the other. If both are ready `left` wins.
+///
+/// ```
+/// # use areamy::{error::Error, poll::{Either, race, sleep, future::{Input, Receiver}}};
+/// # fn handle(_: Input<u8>) {}
+/// # async fn next(input: Receiver<u8>, timeout: std::time::Duration) -> Result<(), Error> {
+/// match race(input.recv(), sleep(timeout)).await {
+///     Either::Left(item) => handle(item?),
+///     Either::Right(slept) => slept?, // nothing came in time
+/// }
+/// # Ok(())
+/// # }
+/// ```
 pub async fn race<LeftFut: Future, RightFut: Future>(
     left: LeftFut,
     right: RightFut,

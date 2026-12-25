@@ -1,12 +1,12 @@
 use crate::graph::{BoxAs, Closeable, Schedule, TryPushable};
 
-/// A poll [`Sink`]: what a poll node pushes into without blocking, and closes. After a refused
-/// `try_push`, it wakes the waker it was [Schedule]d once it may take more, or on close, so a poll
-/// node waits for that instead of blocking its thread.
+/// Where a poll node pushes its output. Blocking on a full sink would stop the whole thread, so it
+/// refuses instead. It wakes the waker we [Schedule]d with once there may be room, or when it
+/// closes.
 pub trait Sink: TryPushable + Closeable + Schedule {}
 impl<T: TryPushable + Closeable + Schedule> Sink for T {}
 
-/// The `dyn` [`Sink`] a poll node's [`Sync`](crate::poll::Sync) output is boxed as.
+/// Any [`Sink`], so that one node can push to sinks of different types.
 pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
 impl<'params, T> BoxAs<DynSink<'params, T::Message>> for T

@@ -1,5 +1,3 @@
-//! [TimerKey]: a live timer's heap cell and the generation that owns it.
-
 /// Index into the deadline heap's cell table. Transparent newtype so
 /// cell indices can't be mixed up with node ids or other counters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,16 +24,14 @@ impl Generation {
         Self(0)
     }
 
-    /// Successor generation. Wraps on overflow rather than panic: a
-    /// key surviving a full 2^64 cycle of its cell would be falsely
-    /// live — astronomically unlikely.
+    /// Wraps. A key would have to outlive 2^64 reuses of its cell to be mistaken for a live one.
     pub(crate) fn next(self) -> Self {
         Self(self.0.wrapping_add(1))
     }
 }
 
-/// A live timer, held by its [TimerGuard](super::TimerGuard). Firing or cancelling invalidates it:
-/// later use is a no-op, its generation guarding the cell's reuse.
+/// The ticket for one timer. It is void once the timer fired or was cancelled, also if its cell is
+/// used for another timer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TimerKey {
     pub(crate) cell: CellId,

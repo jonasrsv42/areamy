@@ -4,11 +4,12 @@ use crate::error::Error;
 use crate::node::routine::Next;
 use alloc::rc::Rc;
 
-/// Pops from the queue. Held by the node.
+/// Where the node reads the output of its async fn.
 pub struct Receiver<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Receiver<T> {
-    /// Next item; a pop that frees room wakes every waiting send, after the borrow.
+    /// The next item. Taking one makes room, so we wake everyone who waits to send, once the borrow
+    /// is released. If there is none the next send wakes Output.
     pub fn pop(&self) -> Result<Option<T>, Error> {
         let (item, awaking) = {
             let mut inner = self.0.borrow()?;
@@ -22,7 +23,6 @@ impl<T> Receiver<T> {
         Ok(Some(item))
     }
 
-    /// A sender into the queue.
     pub fn sender(&self) -> Sender<T> {
         Sender(self.0.clone())
     }

@@ -1,5 +1,3 @@
-//! An input resolved at build time: the node's input slot and what its Input phase reads.
-
 use crate::error::Error;
 use crate::graph::{self, Receivable};
 use crate::poll::edge::{self, Async, InputKind, Sync};
@@ -7,13 +5,13 @@ use crate::poll::graph::{Graph, Slot};
 use crate::poll::input::sync;
 use crate::thread::ThreadId;
 
-/// One input ready to assemble: the slot its Input phase fills, and the edge(s) it reads.
+/// An input ready to run. We know where its node goes and what it reads.
 pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
     pub slot: Slot<ThreadIdType>,
     pub target: TargetType,
 }
 
-/// The kind of an input that is wired: its node can be built.
+/// Marks an input as connected. A node only builds if all of its inputs are.
 #[diagnostic::on_unimplemented(
     message = "a poll node's input is not wired",
     label = "has an input that is not wired",
@@ -34,7 +32,7 @@ pub(crate) trait Wired: InputKind {
         ThreadIdType: ThreadId;
 }
 
-/// The cross-thread edge, read in the node reserved at mint.
+/// This is already an edge, so there is nothing to build.
 impl Wired for Sync {
     type Target<'params, MessageType: graph::Message + 'params> = sync::Receiver<MessageType>;
 
@@ -53,7 +51,7 @@ impl Wired for Sync {
     }
 }
 
-/// Builds each parent into the graph, feeding a same-thread edge that wakes the reserved node.
+/// Building a node builds its parents too, each with an edge that wakes the node.
 impl Wired for Async {
     type Target<'params, MessageType: graph::Message + 'params> = Vec<edge::Receiver<MessageType>>;
 

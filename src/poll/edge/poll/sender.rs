@@ -1,5 +1,3 @@
-//! The producer end.
-
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
@@ -8,12 +6,12 @@ use crate::wake;
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
-/// Producer handle. `!Send`, `!Clone`: the edge's only producer. Dropping it closes the edge.
-/// Don't share one (e.g. through `Rc<RefCell<_>>`) once bounded: the edge has one refusal flag
-/// and one waker, so a second producer loses wakes.
+/// The producing side of an edge. There is only one, and dropping it closes the edge.
 ///
-/// [`Schedule`]: after a [`TryPush::Full`], the scheduled waker is woken at the next pop or when
-/// the receiver closes; a [`TryPush::Stuck`] is already owed that wake.
+/// Don't share it through an `Rc<RefCell<_>>`. A bounded edge remembers one refusal and one waker,
+/// so two producers would lose each other's wakes.
+///
+/// After a refusal the scheduled waker is woken at the next pop, or when the receiver closes.
 ///
 /// ```compile_fail,E0277
 /// fn require_send<T: Send>() {}
@@ -28,7 +26,6 @@ impl<MessageType> Sender<MessageType> {
         Self { shared }
     }
 
-    /// Mark the edge closed and wake the consumer. Idempotent.
     fn close_and_wake(&self) {
         if !self.shared.closed.replace(true) {
             self.shared.consumer.wake();

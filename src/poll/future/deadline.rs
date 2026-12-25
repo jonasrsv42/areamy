@@ -1,5 +1,3 @@
-//! The deadline of a `*_with_timeout` wait on a [FutureRoutine](super::FutureRoutine) queue.
-
 use crate::poll::limit::deadline_after;
 use crate::poll::timer::{Timer, TimerGuard};
 use core::task::Poll;

@@ -1,15 +1,3 @@
-//! Value-returning concurrent join with heterogeneous outputs.
-//!
-//! Deliberately 2-arity ([futures-lite] stance): N arms nest —
-//! `try_join(a, try_join(b, c))` — and downstream crates roll flat
-//! tuples or fairness if they need them. First `Err` resolves
-//! immediately and drops the other arm (the pinned locals die with
-//! the completing frame), so cancellation composes with drop-cancels
-//! semantics. Zero-alloc: the arms live inline in the returned
-//! future, at the price of it being unnameable (`impl Future`).
-//!
-//! [futures-lite]: https://docs.rs/futures-lite
-
 use core::future::{Future, poll_fn};
 use core::mem;
 use core::pin::pin;
@@ -22,8 +10,8 @@ enum Partial<LeftValue, RightValue> {
     Right(RightValue),
 }
 
-/// Run two fallible futures concurrently; resolve with both values,
-/// or with the first error (dropping the other future eagerly).
+/// Run two futures at once and wait for both values. The first error wins and drops the other
+/// future. For more than two we can nest, as in `try_join(a, try_join(b, c))`.
 pub async fn try_join<LeftValue, RightValue, ErrorType>(
     left: impl Future<Output = Result<LeftValue, ErrorType>>,
     right: impl Future<Output = Result<RightValue, ErrorType>>,

@@ -2,8 +2,6 @@
 //!
 //! Optionally bounded. A push wakes the consumer; a pop after a refusal wakes the producer's
 //! scheduled waker. Dropping either end closes the edge and wakes the other.
-//!
-//! The edge moves its messages unopened, so it carries any message type.
 
 mod receiver;
 mod sender;
@@ -23,11 +21,11 @@ struct Shared<MessageType> {
     /// Maximum messages the buffer holds, signals included; `None` is unbounded.
     bound: Option<NonZeroUsize>,
     closed: Cell<bool>,
-    /// Refused since the last pop: a retry before then is `Stuck`, and the next pop wakes the
-    /// producer.
+    /// The producer was told the edge is full since the last pop. So the next pop has to wake it,
+    /// and trying again before that is `Stuck`.
     refused: Cell<bool>,
     consumer: LocalWaker,
-    /// The producer's scheduled waker, read when it fires.
+    /// Whoever waits for room. We wake the one stored here at that time.
     producer: Cell<Option<LocalWaker>>,
 }
 
@@ -48,8 +46,7 @@ impl<MessageType> Shared<MessageType> {
     }
 }
 
-/// An edge whose pushes wake `consumer`. `bound` caps the buffer, signals included; `None` is
-/// unbounded.
+/// A new edge. Every push wakes `consumer`.
 pub(crate) fn channel<MessageType>(
     consumer: LocalWaker,
     bound: Option<NonZeroUsize>,

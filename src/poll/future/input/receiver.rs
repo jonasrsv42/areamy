@@ -9,7 +9,7 @@ use core::mem;
 use core::task::{Context, Poll};
 use core::time::Duration;
 
-/// Receives from the queue. Held by the future.
+/// Where the async fn reads its input. Clones share one queue, so an item goes to only one of them.
 pub struct Receiver<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Clone for Receiver<T> {
@@ -19,24 +19,14 @@ impl<T> Clone for Receiver<T> {
 }
 
 impl<T> Receiver<T> {
-    /// Await the next input item.
-    ///
-    /// Returns `Ok(Input::Data(T))` for data, `Ok(Input::Flush)` when
-    /// flushed. After Flush, subsequent calls return `Err(Closed)`.
+    /// The next item. After [Input::Flush] there are no more, only `Err(Closed)`.
     pub fn recv(&self) -> impl Future<Output = Result<Input<T>, Error>> + '_ {
         poll_fn(|cx| self.poll_take(cx))
     }
 
-    /// Await the next input item, bounded by `timeout`.
+    /// As [Self::recv], or `None` if nothing came within `timeout` of this call.
     ///
-    /// Resolves to `Ok(Some(Input::*))` if an item arrives first,
-    /// `Ok(None)` if `timeout` elapses first. After a `Flush`,
-    /// subsequent calls return `Err(Closed)` (same as [Self::recv]).
-    ///
-    /// The deadline is fixed at call time (`Instant::now() + timeout`),
-    /// not at first poll. Huge timeouts (e.g. `Duration::MAX` as
-    /// "never") saturate to a far-future deadline instead of
-    /// panicking on `Instant` overflow.
+    /// Inside a `FuturesUnordered` the timeout may not fire, see [sleep](fn@crate::poll::sleep).
     pub fn recv_with_timeout(
         &self,
         timeout: Duration,
@@ -49,8 +39,7 @@ impl<T> Receiver<T> {
         })
     }
 
-    /// Take the next item, or park `cx`'s waker while empty. A pop after a refusal wakes Input,
-    /// after the borrow.
+    /// Take an item or park. Input is woken only once the borrow is released.
     fn poll_take(&self, cx: &Context<'_>) -> Poll<Result<Input<T>, Error>> {
         let (item, refused) = {
             let mut inner = match self.0.borrow() {

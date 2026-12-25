@@ -1,5 +1,3 @@
-//! Wall-clock limits shared by deadline-arming futures.
-
 use core::time::Duration;
 use std::time::Instant;
 

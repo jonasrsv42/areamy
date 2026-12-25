@@ -10,7 +10,7 @@ use core::num::NonZeroUsize;
 
 pub(super) struct Inner<T> {
     pub(super) buffer: VecDeque<Input<T>>,
-    /// A Flush was received; the segment's queue is done.
+    /// The Flush was read, so nothing more will come.
     pub(super) closed: bool,
     /// A send was refused; the next pop wakes Input.
     pub(super) refused: bool,
@@ -22,11 +22,11 @@ pub(super) struct Inner<T> {
 pub(super) struct Shared<T> {
     inner: RefCell<Inner<T>>,
     pub(super) bound: Option<NonZeroUsize>,
-    /// The node's Input phase, woken once room frees after a refusal.
+    /// Woken when a full queue gets room.
     pub(super) input: LocalWaker,
-    /// The node's waker, the one the routine is polled with.
+    /// What the future is polled with.
     pub(super) home: wake::Waker,
-    /// Re-polls the routine at a [recv_with_timeout](super::Receiver::recv_with_timeout) deadline.
+    /// For timeouts.
     pub(super) timer: Timer,
 }
 

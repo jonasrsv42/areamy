@@ -1,5 +1,3 @@
-//! The consumer end.
-
 use super::Shared;
 use crate::error::Error;
 use crate::graph;
@@ -7,7 +5,7 @@ use crate::graph::{Inlet, Receivable};
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
-/// Consumer handle. `!Send`, `!Clone`: the edge's only consumer. Dropping it closes the edge.
+/// The consuming side of an edge. There is only one, and dropping it closes the edge.
 ///
 /// ```compile_fail,E0277
 /// fn require_send<T: Send>() {}
@@ -22,9 +20,8 @@ impl<MessageType> Receiver<MessageType> {
         Self { shared }
     }
 
-    /// Mark the edge closed and wake a producer refused since the last pop: its retry finds the
-    /// edge closed. Idempotent. A producer not refused since then learns of it only at its next
-    /// push.
+    /// Close the edge. A producer waiting for room is woken to find it closed, any other finds out
+    /// when it next pushes.
     pub fn close(&self) {
         self.shared.closed.set(true);
         if self.shared.refused.take() {

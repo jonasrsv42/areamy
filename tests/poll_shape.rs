@@ -10,112 +10,98 @@ use areamy::{Accept, DefaultThread, Error, Flush, Next, Poll, Pollable, Threaded
 use std::num::NonZeroUsize;
 
 /// One per input, or per output.
-struct Duo<A, B = A>(A, B);
+struct Duo<T>([T; 2]);
 
-struct First;
-struct Second;
-impl Multiplicity for First {}
-impl Multiplicity for Second {}
+/// The input, or the output, at `INDEX` of a [Duo].
+struct Nth<const INDEX: usize>;
+impl Multiplicity for Nth<0> {}
+impl Multiplicity for Nth<1> {}
 
-impl<A: Receivers, B: Receivers> Receivers for Duo<A, B> {
-    type Wakers = Duo<A::Wakers, B::Wakers>;
-    type Senders = Duo<A::Senders, B::Senders>;
+impl<T: Receivers> Receivers for Duo<T> {
+    type Wakers = Duo<T::Wakers>;
+    type Senders = Duo<T::Senders>;
 
     fn channel(wakers: Self::Wakers, home: Context, bound: Option<NonZeroUsize>) -> Self::Senders {
-        Duo(
-            A::channel(wakers.0, home.clone(), bound),
-            B::channel(wakers.1, home, bound),
-        )
+        Duo(wakers.0.map(|waker| T::channel(waker, home.clone(), bound)))
     }
 
     fn receivers(senders: &Self::Senders) -> Self {
-        Duo(A::receivers(&senders.0), B::receivers(&senders.1))
+        Duo(senders.0.each_ref().map(T::receivers))
     }
 
     fn flush(senders: &Self::Senders) -> Result<(), Error> {
-        A::flush(&senders.0)?;
-        B::flush(&senders.1)
+        senders.0.iter().try_for_each(T::flush)
     }
 
     fn renew(senders: &mut Self::Senders) -> Result<(), Error> {
-        A::renew(&mut senders.0)?;
-        B::renew(&mut senders.1)
+        senders.0.iter_mut().try_for_each(T::renew)
     }
 }
 
-impl<A: Senders, B: Senders> Senders for Duo<A, B> {
-    type Wakers = Duo<A::Wakers, B::Wakers>;
-    type Receivers = Duo<A::Receivers, B::Receivers>;
+impl<T: Senders> Senders for Duo<T> {
+    type Wakers = Duo<T::Wakers>;
+    type Receivers = Duo<T::Receivers>;
 
     fn channel(
         wakers: Self::Wakers,
         home: Context,
         bound: Option<NonZeroUsize>,
     ) -> Self::Receivers {
-        Duo(
-            A::channel(wakers.0, home.clone(), bound),
-            B::channel(wakers.1, home, bound),
-        )
+        Duo(wakers.0.map(|waker| T::channel(waker, home.clone(), bound)))
     }
 
     fn senders(receivers: &Self::Receivers) -> Self {
-        Duo(A::senders(&receivers.0), B::senders(&receivers.1))
+        Duo(receivers.0.each_ref().map(T::senders))
     }
 }
 
-impl<A, B> TrySend<A, First> for Duo<input::Sender<A>, B> {
-    fn try_send(&mut self, message: A) -> Result<Accept<A>, Error> {
-        self.0.try_send(message)
-    }
-}
-
-impl<A, B> TrySend<B, Second> for Duo<A, input::Sender<B>> {
-    fn try_send(&mut self, message: B) -> Result<Accept<B>, Error> {
-        self.1.try_send(message)
-    }
-}
-
-impl<A, B> Next<A, First> for Duo<output::Receiver<A>, B> {
-    fn next(&mut self) -> Result<Option<A>, Error> {
-        self.0.next()
-    }
-}
-
-impl<A, B> Next<B, Second> for Duo<A, output::Receiver<B>> {
-    fn next(&mut self) -> Result<Option<B>, Error> {
-        self.1.next()
-    }
-}
-
-/// The node's routine trait: `A` and `B` in, and the same out.
-trait DuoRoutine<A, B>:
-    TrySend<A, First> + TrySend<B, Second> + Next<A, First> + Next<B, Second> + Flush + Poll
-{
-}
-
-impl<A, B, F, Fut> DuoRoutine<A, B>
-    for FutureRoutine<Duo<Receiver<A>, Receiver<B>>, Duo<Sender<A>, Sender<B>>, F, Fut>
+impl<T, const INDEX: usize> TrySend<T, Nth<INDEX>> for Duo<input::Sender<T>>
 where
-    Self: TrySend<A, First> + TrySend<B, Second> + Flush + Poll,
+    Nth<INDEX>: Multiplicity,
+{
+    fn try_send(&mut self, message: T) -> Result<Accept<T>, Error> {
+        self.0[INDEX].try_send(message)
+    }
+}
+
+impl<T, const INDEX: usize> Next<T, Nth<INDEX>> for Duo<output::Receiver<T>>
+where
+    Nth<INDEX>: Multiplicity,
+{
+    fn next(&mut self) -> Result<Option<T>, Error> {
+        self.0[INDEX].next()
+    }
+}
+
+/// The node's routine trait.
+trait DuoRoutine<T>:
+    TrySend<T, Nth<0>> + TrySend<T, Nth<1>> + Next<T, Nth<0>> + Next<T, Nth<1>> + Flush + Poll
 {
 }
 
-type DuoWakers = Wakers<Duo<LocalWaker>, Duo<LocalWaker>>;
+impl<T, F, Fut> DuoRoutine<T> for FutureRoutine<Duo<Receiver<T>>, Duo<Sender<T>>, F, Fut> where
+    Self: Poll
+{
+}
 
-/// The node: one phase, that runs the routine through one segment.
+/// The node: a routine's factory, then the routine, which one poll runs through a segment.
 struct Segment<R>(R);
+
+impl<R> Threaded for Segment<R> {
+    type ThreadId = DefaultThread;
+}
 
 impl<'params, F> GraphBuilder<'params, DefaultThread> for Segment<F>
 where
-    F: RoutineFactory<'params, DuoWakers, Routine: DuoRoutine<u8, char>>,
+    F: RoutineFactory<'params, Wakers<Duo<LocalWaker>, Duo<LocalWaker>>, Routine: DuoRoutine<u8>>,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, DefaultThread>) -> Result<(), Error> {
         let slot = graph.slot();
         let work = slot.cx().clone();
-        let waker = || work.wake.local.clone();
+        let wakers = || Duo([work.wake.local.clone(), work.wake.local.clone()]);
         let routine = self.0.create(Wakers {
-            input: Duo(waker(), waker()),
-            output: Duo(waker(), waker()),
+            input: wakers(),
+            output: wakers(),
             work: work.clone(),
         });
         graph.add(slot, Segment(routine));
@@ -123,43 +109,25 @@ where
     }
 }
 
-impl<R> Threaded for Segment<R> {
-    type ThreadId = DefaultThread;
-}
-
-impl<R: DuoRoutine<u8, char>> Pollable for Segment<R> {
+impl<R: DuoRoutine<u8>> Pollable for Segment<R> {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        let routine = &mut self.0;
-        assert_eq!(routine.try_send(1)?, Accept::Accepted);
-        assert_eq!(routine.try_send('a')?, Accept::Accepted);
+        let Self(routine) = self;
+        let first = TrySend::<_, Nth<0>>::try_send(routine, 1)?;
+        let second = TrySend::<_, Nth<1>>::try_send(routine, 2)?;
+        assert_eq!([first, second], [Accept::Accepted, Accept::Accepted]);
         routine.flush()?;
         assert!(routine.poll(cx)?.is_ready());
-        assert_eq!(Next::<u8, _>::next(routine)?, Some(1));
-        assert_eq!(Next::<char, _>::next(routine)?, Some('a'));
+        assert_eq!(Next::<_, Nth<0>>::next(routine)?, Some(1));
+        assert_eq!(Next::<_, Nth<1>>::next(routine)?, Some(2));
         Ok(core::task::Poll::Ready(()))
     }
 }
 
-fn segment<'params, Marker>(
-    routine: impl IntoRoutineFactory<
-        'params,
-        DuoWakers,
-        Marker,
-        Factory: RoutineFactory<'params, DuoWakers, Routine: DuoRoutine<u8, char>>,
-    >,
-) -> impl GraphBuilder<'params, DefaultThread> {
-    Segment(routine.into_factory())
-}
-
-async fn relay(
-    Duo(bytes, chars): Duo<Receiver<u8>, Receiver<char>>,
-    Duo(bytes_out, chars_out): Duo<Sender<u8>, Sender<char>>,
-) -> Result<(), Error> {
-    while let Input::Data(byte) = bytes.recv().await? {
-        bytes_out.send(byte).await?;
-    }
-    while let Input::Data(char) = chars.recv().await? {
-        chars_out.send(char).await?;
+async fn relay(Duo(inputs): Duo<Receiver<u8>>, Duo(outputs): Duo<Sender<u8>>) -> Result<(), Error> {
+    for (input, output) in inputs.iter().zip(&outputs) {
+        while let Input::Data(value) = input.recv().await? {
+            output.send(value).await?;
+        }
     }
     Ok(())
 }
@@ -167,6 +135,6 @@ async fn relay(
 #[test]
 fn an_async_fn_runs_with_two_inputs_and_two_outputs() -> Result<(), Error> {
     let mut thread = poll::Thread::<DefaultThread>::new();
-    thread.add(segment(relay));
+    thread.add(Segment(relay.into_factory()));
     thread.run()
 }

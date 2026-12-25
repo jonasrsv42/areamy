@@ -19,9 +19,7 @@ pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'param
 /// nothing.
 ///
 /// Each user callback is dispatched inside [`isolate`] so one
-/// misbehaving callback cannot prevent its siblings from running and
-/// cannot escape into the spawn closure (which would otherwise
-/// double-panic when fired from the panic path).
+/// misbehaving callback cannot prevent its siblings from running.
 pub(super) fn inject<'params>(
     threads: &mut [Box<dyn BundledThread<'params> + 'params>],
     callbacks: Vec<OnFirstError<'params>>,
@@ -183,9 +181,8 @@ mod tests {
         assert!(got.contains("work failed"));
     }
 
-    /// A panicking on_first_error callback must not propagate (would
-    /// double-panic when the failure path is `Done::Panic`) and must
-    /// not prevent its siblings from running.
+    /// A panicking on_first_error callback must not prevent its
+    /// siblings from running.
     #[test]
     fn panicking_callback_does_not_block_siblings() {
         let thread_a = Panicker::<ThreadA>::new().stream();

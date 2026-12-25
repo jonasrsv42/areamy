@@ -23,8 +23,8 @@ pub enum Join {
     Ok,
     /// Work loop returned `Err`. Carries the error.
     Error(Error),
-    /// OS thread panicked. Carries the panic payload wrapped via
-    /// `fatal!("Thread panicked: {:?}", payload)`.
+    /// OS thread panicked. Carries a fatal error,
+    /// `Thread {name} panicked: {message}`.
     Panic(Error),
 }
 

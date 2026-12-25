@@ -1,4 +1,4 @@
-//! [Message] is the core struct that traverses the computation graph and gets its [Message::Data] [crate::typing::Composable::compose]ed by nodes.
+//! [Message]: what travels a graph's edges, data or a signal.
 
 use crate::signal::{Origin, Trackable};
 use core::fmt::Debug;

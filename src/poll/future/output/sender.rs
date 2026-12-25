@@ -9,8 +9,7 @@ use core::mem;
 use core::task::{Context, Poll};
 use core::time::Duration;
 
-/// Sends into the queue. Held by the future. No unbounded `push`: it would defeat the bound;
-/// [Self::try_send] refuses at it instead.
+/// Where the async fn writes its output.
 pub struct Sender<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Clone for Sender<T> {
@@ -27,11 +26,10 @@ impl<T> Sender<T> {
         poll_fn(move |cx| self.poll_send(&mut item, cx))
     }
 
-    /// Like [Self::send], bounded by `timeout`: resolves to `Ok(None)` once `item` is queued, or
-    /// to `Ok(Some(item))`, handing it back, if `timeout` elapses first.
+    /// As [Self::send], but if there is no room within `timeout` of this call it gives up and hands
+    /// `item` back. `None` means it was sent.
     ///
-    /// The deadline is fixed at call time and saturates, as
-    /// [recv_with_timeout](crate::poll::future::input::Receiver::recv_with_timeout)'s.
+    /// Inside a `FuturesUnordered` the timeout may not fire, see [sleep](fn@crate::poll::sleep).
     pub fn send_with_timeout(
         &self,
         item: T,
@@ -49,9 +47,8 @@ impl<T> Sender<T> {
         })
     }
 
-    /// Queue `item` now, or hand it back at the bound, for synchronous code. Nothing is woken for
-    /// a refusal: retry later, or await [Self::send]. Wakes Output, after the borrow, if its last
-    /// pop found the queue empty.
+    /// [Self::send] for code that can't await. If the queue is full you get `item` back, and nobody
+    /// wakes you when there is room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let armed = {
             let mut inner = self.0.borrow()?;

@@ -1,7 +1,5 @@
-//! Kind markers for poll nodes: how each end of a node is wired.
-//!
-//! Used as type parameters on a poll node, such as [`Line`](crate::poll::Line), to select storage
-//! and control which wiring methods are available.
+//! How the input or output of a poll node is connected, as a type. A node whose input isn't
+//! connected yet has another type than one whose input is, so running it too early doesn't compile.
 
 use super::null::Null;
 use crate::edge::fanout::Fanout;
@@ -12,35 +10,32 @@ use crate::poll::input;
 use crate::poll::{DynSink, Sink};
 use crate::thread::ThreadId;
 
-/// How a poll node's input is wired: [`Deferred`] until it is, then a wired kind such as
-/// [`Sync`] or [`Async`]. It names the storage the node keeps for the input, the input's
-/// reserved node included.
+/// How an input is connected, which decides what the node stores for it until it is built.
 pub trait InputKind: 'static {
     type Input<'params, MessageType: graph::Message, ThreadIdType: ThreadId>;
 }
 
-/// How a poll node's output is wired: [`Deferred`] until it is, then a kind such as [`Sync`]
-/// or [`Direct`]. It names the storage the node keeps for the output, and what the node
-/// drains into.
+/// How an output is connected, which decides what the node stores for it and what it pushes into
+/// once it runs.
 pub trait OutputKind: 'static {
     type Output<'params, MessageType: graph::Message>: Into<Self::Built<'params, MessageType>>;
-    /// What the output becomes when its node is built. It can hold a message, so it is made on the
-    /// poll thread, and the node is [Send] even for data that isn't.
+    /// The output once its node runs. It can hold on to a message, so we make it on the poll
+    /// thread. That way the node is [Send] even if its data isn't.
     type Built<'params, MessageType: graph::Message>;
 }
 
-/// Wired across threads: an input reads a [`waking`](crate::edge::waking) edge that producers
-/// push into; an output pushes into every edge added to its [`Fanout`].
+/// Connected through thread-safe edges, so the other side can live on any thread.
 pub struct Sync;
 
-/// An input fed by the parents it owns, over same-thread [`poll`](super::poll) edges (no Mutex).
+/// An input fed by parents that the node owns. They run on the same thread, so there is no lock
+/// between them.
 pub struct Async;
 
-/// Not wired yet. An input must be before its node is built. An output may stay so: the node's
-/// owner takes it, or, run by its thread, the node drops what it outputs.
+/// Not connected yet. An input has to be before its node can run. An output can stay like this.
+/// Either a child takes ownership of the node and connects it, or its messages are dropped.
 pub struct Deferred;
 
-/// An output into one caller-provided [`Sink`], stored in the node.
+/// An output into exactly one [`Sink`]. Nothing is copied, so the data does not need to be [Clone].
 pub struct Direct;
 
 impl InputKind for Sync {

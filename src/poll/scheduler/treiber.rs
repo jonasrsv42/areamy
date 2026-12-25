@@ -1,21 +1,23 @@
-//! Lock-free MPSC stack — a Treiber stack with take-all, over a node per graph id.
+//! A lock-free stack of woken nodes (a Treiber stack). Any thread pushes, and the poll thread takes
+//! everything with one swap.
 //!
 //! # Wake correctness
 //!
-//! A wake that finds its node queued pushes nothing, so the poll it joins must see its writes;
-//! a wake landing while the consumer parks must wake it.
+//! There are two ways to lose a wake. We push nothing because the node is already queued, but its
+//! poll misses what we wrote. Or we wake just as the consumer goes to sleep. So
 //!
-//! - The queued state changes by RMW only. The consumer's `release` acquires every claim that
-//!   coalesced before it, so the poll after it sees their writes; a claim after it finds the node
-//!   idle and pushes it again. A failed-CAS claim gives the `release` nothing to acquire; a
-//!   plain-store `release` acquires nothing.
+//! - The queued state is only changed by read-modify-writes. Then the consumer's `release` acquires
+//!   the writes of every claim before it, and the poll after it sees them. A claim after it finds
+//!   the node idle and pushes it again. If a claim was a CAS that failed there would be nothing for
+//!   `release` to acquire, and if `release` was a plain store it would acquire nothing.
 //! - The consumer reads a node's link, then releases it, then polls it.
 //! - The consumer parks only after a take found the stack empty.
 //!
-//! Breaking any loses wakes.
+//! If any of these breaks we lose wakes.
 //!
-//! A wake that coalesces into a node claimed but not yet published is served once that push
-//! publishes: on a priority scheduler, at the claiming producer's priority.
+//! There is one cost we accept. If a thread is preempted between claiming a node and publishing it,
+//! other wakes of that node wait for the thread to come back. On a priority scheduler that is at
+//! the priority of that thread.
 
 mod link;
 mod node;
@@ -36,19 +38,19 @@ pub(super) struct TreiberStack {
     head: AtomicLink,
     /// The arena, made at init.
     nodes: OnceLock<Nodes>,
-    /// Orders a push that finds no nodes against `init`. Only RMWs touch it, so they form one
-    /// release sequence.
+    /// Settles who was first when a push races [Self::init].
     ///
-    /// Such a push is dropped: the caller pushes every id after `init`. Sound only if that first
-    /// poll sees what the waker wrote. A look at `nodes` that finds none synchronizes with
-    /// nothing, so the push does an RMW here and looks again, and `init` swaps it after making
-    /// the nodes. The push's RMW came first: the swap acquires its writes, ahead of the caller's
-    /// pushes. The swap came first: the push acquires the nodes.
+    /// A push that finds no nodes is dropped, since every id is pushed after `init` anyway. But
+    /// that first poll must see what the waker wrote, and a look at `nodes` that finds nothing
+    /// synchronizes with nothing. So the push does an RMW here and looks again, and `init` swaps
+    /// after making the nodes. If the push was first the swap acquires its writes, before any id is
+    /// pushed. If the swap was first the push acquires the nodes and finds them.
+    ///
+    /// Only RMWs touch it, so they form one release sequence.
     early: AtomicUsize,
 }
 
 impl TreiberStack {
-    /// O(1): no allocation.
     pub(super) fn new() -> Self {
         Self {
             head: AtomicLink::new(Link::NONE),
@@ -57,7 +59,7 @@ impl TreiberStack {
         }
     }
 
-    /// Makes the nodes for ids `0..n`. Poll thread, once per graph. O(n): one allocation.
+    /// Makes the nodes for ids `0..n`. Poll thread only, once.
     pub(super) fn init(&self, n: usize) {
         self.nodes.get_or_init(|| Nodes::new(n));
         // AcqRel: earlier early pushes' writes reach the first batch; later ones find the nodes.
@@ -65,8 +67,7 @@ impl TreiberStack {
         self.early.swap(0, Ordering::AcqRel);
     }
 
-    /// Pushes `id` unless queued, from any thread. O(1): a claim; an owning one adds a load, a
-    /// store and a CAS.
+    /// Push `id` unless it is already queued. From any thread.
     #[inline]
     pub(super) fn push(&self, id: NodeId) {
         match self.nodes.get() {
@@ -78,7 +79,7 @@ impl TreiberStack {
     }
 
     /// A push before `init`: dropped, unless init lands during it.
-    // Exhaustive: each branch says when it happens.
+    // A match, so that the case where we do nothing is spelled out.
     #[allow(clippy::single_match)]
     fn push_early(&self, id: NodeId) {
         // AcqRel: ordered against init's swap; see `early`.
@@ -92,7 +93,7 @@ impl TreiberStack {
         }
     }
 
-    // Exhaustive: each branch says when it happens; `silent` empties the last.
+    // As above. With `silent` the last case is empty.
     #[allow(clippy::single_match)]
     #[inline]
     fn push_onto(&self, nodes: &Nodes, id: NodeId) {
@@ -112,8 +113,7 @@ impl TreiberStack {
         }
     }
 
-    /// Links the owned `node` on top. O(1): a load, a store and a CAS, and a store and a CAS per
-    /// retry.
+    /// Put `node` on top. The caller has claimed it.
     #[inline]
     fn publish(&self, node: &Node, id: NodeId) {
         let mut below = self.head.load(Ordering::Relaxed);
@@ -138,17 +138,15 @@ impl TreiberStack {
         }
     }
 
-    /// Takes the stack: the batch, from its newest id. Poll thread only. O(1): one swap.
+    /// Take everything pushed so far, newest first. Poll thread only.
     #[inline]
     pub(super) fn take(&self) -> Link {
         // Take-all: one swap per batch, no ABA. Acquire: pairs with every push's Release.
         self.head.swap(Link::NONE, Ordering::Acquire)
     }
 
-    /// The batch's next id, released; `walk` moves below it. Poll thread only. O(1): a load and a
-    /// swap.
-    ///
-    /// LIFO: the stack's own order, walked in place.
+    /// The next id of a batch, and moves `walk` on. We release the node here, so from now on it can
+    /// be queued again. Poll thread only.
     #[inline]
     pub(super) fn next(&self, walk: &mut Link) -> Option<NodeId> {
         let id = walk.index();

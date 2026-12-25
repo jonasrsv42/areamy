@@ -1,25 +1,21 @@
-//! Poll graphs: event-driven nodes driven by wakers through [Pollable].
+//! Event-driven graphs. A [crate::work] node blocks its thread while it waits, but here a node with
+//! nothing to do just returns and a waker brings it back. So one thread can run many nodes, each
+//! waiting on something different.
 //!
 //! # Wake order
 //!
-//! A poll thread polls its woken nodes in batches, newest wake first: a batch is every node woken
-//! since the previous batch began, and wakes before a node's poll coalesce into it. A wake after
-//! its node's poll, `local` or `sync` alike, joins the next batch. Expired timers are pushed as each
-//! batch begins: one whose node isn't already queued leads it.
+//! A thread polls its woken nodes in batches, newest wake first, and looks at its timers between
+//! batches. A node that is woken twice before its poll is only polled once. If it is woken during
+//! its own poll it waits for the next batch, so a node that keeps waking itself can't starve the
+//! others.
 //!
-//! A wake polls only its own node, at any graph size; a poll still means "may have work": a wake
-//! that lands while its node is being polled polls it once more.
+//! Hence a poll only tells a node that it may have work. There can be nothing to do.
 //!
 //! # Routines
 //!
-//! A node takes its routine in one of two ways:
-//!
-//! - An async fn from the node's input to its output, such as
-//!   `async fn(Receiver<In>, Sender<Out>) -> Result<(), Error>`. See [future].
-//! - A [RoutineFactory], for all else: an async fn with options,
-//!   `FutureRoutine::factory(run).bounded(n)`; a closure that moves a capture into its future,
-//!   [`once::factory(run)`](future::once::factory); or a closure from the node's [Wakers] to a
-//!   routine written by hand, which keeps a [contract](RoutineFactory#contract).
+//! What a node runs is usually an async fn from its input to its output, see [future]. When that
+//! isn't enough we can write the routine by hand and make it from the node's [Wakers], see
+//! [RoutineFactory].
 
 mod budget;
 mod builder;
@@ -66,22 +62,13 @@ pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
 pub use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 
-/// What a [Line] is generic over.
-///
-/// ```
-/// use areamy::poll;
-///
-/// fn name<'p, T: poll::line::Types<'p>>(
-///     _line: &poll::Line<'p, poll::Deferred, poll::Deferred, T>,
-/// ) -> &'static str {
-///     core::any::type_name::<T::Out>()
-/// }
-/// ```
+/// The types a [Line] is made of, gathered in one trait. A function over any line then needs a
+/// single bound, `T: line::Types<'p>`.
 pub mod line {
     pub use crate::node::line::poll::types::Types;
 }
 
-/// What a [Biunion] is generic over.
+/// As [line](mod@line), for a [Biunion].
 pub mod biunion {
     pub use crate::node::biunion::poll::types::Types;
 }

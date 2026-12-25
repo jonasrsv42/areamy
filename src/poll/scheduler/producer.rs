@@ -1,5 +1,3 @@
-//! [Producer] — cross-thread producer, and the cross-thread waker it backs. `Send + Sync + Clone`.
-
 use super::treiber::TreiberStack;
 use crate::poll::graph::NodeId;
 
@@ -16,19 +14,18 @@ pub(crate) struct Producer {
 }
 
 impl Producer {
-    /// Pushes `id`, from any thread. O(1): a [TreiberStack::push], then the parker's lock (two
-    /// RMWs) and a notify when it sleeps.
+    /// Push `id` and wake the consumer, every time.
     ///
-    /// Every push wakes: the push that found the stack empty may be preempted before its wake,
-    /// and the ids pushed onto it would wait on that producer's priority.
+    /// It isn't enough that the push which found the stack empty wakes. Its thread may be preempted
+    /// before it does, and every id pushed after it would wait for that thread to get its turn
+    /// again.
     #[inline]
     pub(crate) fn push(&self, id: NodeId) {
         self.stack.push(id);
         self.unpark.wake_by_ref();
     }
 
-    /// `id`'s cross-thread waker. O(1): an `Arc` for the waker, and this producer's two `Arc`
-    /// clones.
+    /// The waker of `id` for other threads.
     pub(crate) fn waker(&self, id: NodeId) -> task::Waker {
         task::Waker::from(Arc::new(Waker {
             id,
@@ -44,13 +41,11 @@ struct Waker {
 }
 
 impl Wake for Waker {
-    /// O(1): [Self::wake_by_ref].
     #[inline]
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
     }
 
-    /// O(1): a [Producer::push].
     #[inline]
     fn wake_by_ref(self: &Arc<Self>) {
         self.producer.push(self.id);

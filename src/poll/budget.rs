@@ -28,13 +28,11 @@ impl Budget {
         }
     };
 
-    /// Messages the Input takes from its edge per poll.
     pub fn input(mut self, budget: NonZeroUsize) -> Self {
         self.input = budget;
         self
     }
 
-    /// Messages the Output delivers per poll.
     pub fn output(mut self, budget: NonZeroUsize) -> Self {
         self.output = budget;
         self

@@ -1,11 +1,10 @@
-//! Cross-thread input into a poll node: a [`waking`](crate::edge::waking) edge whose consumer
-//! waker is the node's Input phase.
+//! Input from other threads. A push wakes the node.
 
 pub use crate::edge::waking::{Receiver, Sender};
 use crate::poll::graph::Reserved;
 use crate::thread::ThreadId;
 
-/// Sync input edge paired with the node it wakes, reserved at mint.
+/// The edge, and the node it wakes.
 pub struct Input<MessageType, ThreadIdType: ThreadId> {
     pub edge: Receiver<MessageType>,
     pub reserved: Reserved<ThreadIdType>,

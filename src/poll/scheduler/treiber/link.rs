@@ -1,5 +1,3 @@
-//! [Link]: an id or none, in one word.
-
 use crate::poll::graph::NodeId;
 
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +15,7 @@ impl Link {
         Self(id)
     }
 
-    /// The node to read.
+    /// Past every node for [Self::NONE].
     #[inline]
     pub(super) fn index(self) -> usize {
         self.0

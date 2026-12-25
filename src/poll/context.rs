@@ -1,17 +1,11 @@
-//! [Context] — what the runtime hands to everything it polls.
-
 use crate::poll::timer::Timer;
 use crate::wake;
 
-/// The node's wakers plus its [Timer], passed to [Pollable::poll](crate::poll::Pollable::poll)
-/// and [routine::Poll::poll](crate::node::routine::Poll::poll).
-/// Created on the async thread during graph construction — never crosses threads.
+/// How a node gets polled again. We `wake` it when something has happened, or ask the `timer` to
+/// poll it at a deadline.
 ///
-/// - `wake`: wakes the node, from any thread (`wake.sync`) or this one (`wake.local`); polls
-///   don't follow wake order (see [wake order](crate::poll#wake-order))
-/// - `timer`: re-polls the node at a deadline
-///
-/// A clone wakes the same node: `will_wake` holds between them.
+/// Every clone wakes the same node. The [Context] stays on the poll thread, so to be woken from
+/// another thread hand out `wake.sync`.
 #[derive(Clone)]
 pub struct Context {
     pub wake: wake::Waker,

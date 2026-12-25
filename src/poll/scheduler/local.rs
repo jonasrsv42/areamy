@@ -1,5 +1,4 @@
-//! [Local] — the scheduler's half for building the graph on the poll thread: it mints each
-//! node's context. `!Send`, `!Sync`.
+//! Makes each node's [Context] while the graph is built. Stays on the poll thread.
 
 use super::Producer;
 use super::treiber::TreiberStack;
@@ -17,14 +16,11 @@ pub(crate) struct Local {
 }
 
 impl Local {
-    /// A new node's context. O(1): an `Arc` for its sync waker, two `Arc` clones, and
-    /// [Self::context_with]'s.
     pub(crate) fn context(&self, id: NodeId) -> Context {
         self.context_with(id, self.producer.waker(id))
     }
 
-    /// A reserved node's context, holding `sync`, the waker handed out at reserve. O(1): an `Rc`
-    /// for its local waker, and an `Arc` and an `Rc` clone.
+    /// As [Self::context], with the waker already handed out when the node was reserved.
     pub(crate) fn context_with(&self, id: NodeId, sync: task::Waker) -> Context {
         Context {
             wake: wake::Waker {
@@ -46,7 +42,6 @@ struct Waker {
 }
 
 impl LocalWake for Waker {
-    /// O(1): a [TreiberStack::push].
     #[inline]
     fn wake(&self) {
         // No parker wake: the consumer runs on this thread.

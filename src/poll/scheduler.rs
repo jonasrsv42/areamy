@@ -1,10 +1,9 @@
-//! The poll thread's scheduler: a [TreiberStack] of woken node ids, the thread's timers, and the
-//! parker its consumer sleeps on.
+//! Decides which node the poll thread polls next. Wakers push the ids of their nodes from any
+//! thread. The poll thread takes them all at once, and sleeps when there are none.
 //!
-//! - [Scheduler]: made with the thread, before it runs; its [Producer] mints cross-thread wakers.
-//! - [Scheduler::local], on the poll thread: the [Uninit] consumer, and the [Local] half that
-//!   mints each node's context.
-//! - [Uninit::init], once the graph is built: the [Consumer].
+//! It starts in steps since wakers are needed early. The [Scheduler] exists before the thread,
+//! [Scheduler::local] splits it on the thread, and [Uninit::init] starts it once we know how many
+//! nodes there are.
 
 mod consumer;
 mod local;
@@ -25,14 +24,13 @@ use alloc::sync::Arc;
 
 /// `Send`, not `Sync`: it owns the parker, which one thread parks on.
 pub(crate) struct Scheduler {
-    /// Mints cross-thread wakers; local wakers push onto its stack.
+    /// Makes the wakers for other threads. Local wakers push onto its stack.
     producer: Producer,
     /// Moves to the poll thread in [Self::local]; producers keep only its waker.
     parker: Parker,
 }
 
 impl Scheduler {
-    /// O(1): an `Arc` each for the stack (no nodes until init) and the parker.
     pub(crate) fn new() -> Self {
         let parker = Parker::new();
         Self {
@@ -48,7 +46,7 @@ impl Scheduler {
         &self.producer
     }
 
-    /// The poll thread's halves, both `!Send`. O(1): an `Rc` for the timers, an `Arc` clone.
+    /// Splits into what the poll thread runs, and what makes the contexts of its nodes.
     pub(crate) fn local(self) -> (Uninit, Local) {
         let timers = Timers::new();
         let uninit = Uninit::new(self.producer.stack.clone(), timers.clone(), self.parker);

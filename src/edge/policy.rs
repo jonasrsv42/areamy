@@ -8,8 +8,9 @@ use crate::wake;
 
 /// Lets a signal through only if it comes right after data.
 ///
-/// Our graphs can have cycles, and this is what stops a signal from going around one forever. On
-/// the first lap without data in front of it, it is dropped.
+/// Our graphs can have cycles, and this is what stops a signal from going around one forever. A
+/// signal that comes back without new data in front of it has made an empty circuit and would just
+/// repeat itself, so we drop it. If every lap gives new data then it does keep going though.
 #[derive(Debug)]
 pub struct FollowData<SinkType> {
     inner: SinkType,

@@ -151,8 +151,8 @@ where
 
     fn marker_ready(&mut self, signal: SignalType) {
         *self.state = NodeState::MarkerReady(signal);
-        // Wake Work so that the routine may hand over what it has. Output can still get there first
-        // and send the Marker ahead of that.
+        // Wake Work so that the routine may get a little more done. Output can still get there
+        // first, and then what that poll makes comes after the Marker.
         self.work.waker.wake();
     }
 

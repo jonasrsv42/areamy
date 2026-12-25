@@ -58,8 +58,9 @@ where
     type Routine = RoutineType;
 }
 
-/// The output edges of each side. A side holds its own refused message, so one that waits for room
-/// doesn't stop the other from sending what the routine has already made for it.
+/// The output edges of each side. A side holds its own refused message. The other side can go on
+/// sending as long as the full edge is still being read, but once it is stuck the whole node blocks
+/// on it.
 pub type Fanouts<'params, T> = Sides<
     Fanout<Box<DynSink<'params, Message<<T as Types>::Left, <T as Types>::Signal>>>>,
     Fanout<Box<DynSink<'params, Message<<T as Types>::Right, <T as Types>::Signal>>>>,

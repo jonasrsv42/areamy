@@ -1,9 +1,9 @@
 //! An edge between two nodes on the same [poll thread](crate::poll::Thread), with one producer and
 //! one consumer.
 //!
-//! A push wakes the consumer. If the edge was full, the next pop wakes the producer. Dropping
-//! either side closes the edge. That also wakes the consumer, and the producer if it waits for
-//! room.
+//! A push wakes the consumer. If the edge has refused a message, the next pop wakes the producer.
+//! Dropping either side closes the edge. That also wakes the consumer, and the producer if it waits
+//! for room.
 
 mod receiver;
 mod sender;

@@ -1,15 +1,15 @@
 use core::num::NonZeroUsize;
 
-/// How many messages a node moves in one poll before it lets the others run. If there is more to do
-/// it wakes itself, so nothing is left behind.
+/// How many messages a node moves in one poll before it lets the others run, unless you set a
+/// [Budget]. If there is more to do it wakes itself, so nothing is left behind.
 ///
 /// The answer to life, the universe and fair scheduling: enough to amortise a poll's fixed
 /// cost, few enough that no node hogs the thread. Don't panic.
 pub const BUDGET: usize = 42;
 
 /// How many messages a node may take in and send out per poll, before it lets the others on its
-/// thread run. It can't be zero, since then the node would wake itself forever and get nothing
-/// done.
+/// thread run. With two inputs each of them may take that many. It can't be zero, since then the
+/// node would wake itself forever and get nothing done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     pub(crate) input: NonZeroUsize,

@@ -10,8 +10,8 @@ use crate::wake;
 use core::num::NonZeroUsize;
 use core::task::Waker;
 
-/// Wakes the consumer when a sender is dropped. In [Sender] it comes after the inner sender, so the
-/// edge has already closed when the consumer looks.
+/// Wakes the consumer when a sender is dropped. In [Sender] it comes after the inner sender, so if
+/// that was the last one the edge has already closed when the consumer looks.
 struct WakeOnDrop(Waker);
 
 impl Drop for WakeOnDrop {

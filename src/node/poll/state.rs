@@ -6,8 +6,9 @@ pub(crate) enum NodeState<SignalType> {
     Flushing(SignalType),
     /// The routine is done flushing. Output sends what is left and then the Flush.
     FlushReady(SignalType),
-    /// Input read a Marker and woke Work, so that the routine may hand over what it has. But Output
-    /// can get there first, and then the Marker goes out ahead of it. The routine never sees the
+    /// Input read a Marker and woke Work, so that the routine may get a little more done first.
+    /// Output sends what the routine has already made and then the Marker. It can get there before
+    /// Work does, and then what that poll makes comes after the Marker. The routine never sees the
     /// Marker.
     MarkerReady(SignalType),
     /// A Flush or Marker that an edge downstream has refused so far. Input and Work wait until it

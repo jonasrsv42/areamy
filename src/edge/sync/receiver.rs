@@ -121,7 +121,8 @@ impl<MessageType> Receiver<MessageType> {
         Ok(inner)
     }
 
-    /// Take the oldest message, waiting for one if we have to. `Closed` once no more can arrive.
+    /// Take the oldest message, waiting for one if we have to. `Closed` once it is empty and no
+    /// more can arrive.
     pub fn read_front(&self) -> Result<MessageType, Error> {
         let mut inner = self.wait_nonempty()?;
         let Some(msg) = inner.buffer.pop_front() else {
@@ -131,7 +132,8 @@ impl<MessageType> Receiver<MessageType> {
         Ok(msg)
     }
 
-    /// Take everything there is, waiting if there is nothing. `Closed` once no more can arrive.
+    /// Take everything there is, waiting if there is nothing. `Closed` once it is empty and no more
+    /// can arrive.
     pub fn read_all(&self) -> Result<Vec<MessageType>, Error> {
         let mut inner = self.wait_nonempty()?;
         let messages = inner.buffer.drain(..).collect();
@@ -139,7 +141,7 @@ impl<MessageType> Receiver<MessageType> {
         Ok(messages)
     }
 
-    /// Take the oldest message, if there is one. `Closed` once no more can arrive.
+    /// Take the oldest message, if there is one. `Closed` once it is empty and no more can arrive.
     ///
     /// If nobody has connected yet we just get `None`, while the reads that wait fail with
     /// `Closed`.
@@ -216,7 +218,8 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// Wait until there is something to read, without taking it. `Closed` once no more can arrive.
+    /// Wait until there is something to read, without taking it. `Closed` once it is empty and no
+    /// more can arrive.
     pub fn wait_front(&self) -> Result<(), Error> {
         self.wait_nonempty().map(|_| ())
     }

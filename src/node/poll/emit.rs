@@ -53,8 +53,8 @@ where
     {
         let result = self.step::<M>();
         if result.is_err() {
-            // An error ends Output, and without this nobody would tell the other phases. They would
-            // wait forever.
+            // If the edge downstream has closed then only Output ends. So we tell the other phases,
+            // otherwise they could wait forever.
             self.close();
         }
         result

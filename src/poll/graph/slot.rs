@@ -1,5 +1,6 @@
-//! The place of a node in its graph. It is [Reserved] before the thread runs, and becomes a [Slot]
-//! when the graph is built and there is a [Context] to go with it.
+//! The place of a node in its graph. A [Slot] comes with the [Context] of the node. If we need the
+//! waker before the thread runs we get a [Reserved] first, and claim its slot when the graph is
+//! built.
 
 use super::NodeId;
 use crate::poll::Context;

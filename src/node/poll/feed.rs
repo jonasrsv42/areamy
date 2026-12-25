@@ -1,6 +1,5 @@
-use super::NodeState;
+use super::{NodeState, closed_is_fatal};
 use crate::error::Error;
-use crate::fatal;
 use crate::graph;
 use crate::graph::{Inlet, Multiplicity, Receivable};
 use crate::message::Message;
@@ -124,25 +123,22 @@ where
         *held = Some(data);
     }
 
-    /// Offer data to input `M` of the routine, and get it back if the routine is full. A routine
-    /// doesn't decide when the graph ends, so `Closed` from it is a fatal error.
+    /// Offer data to input `M` of the routine, and get it back if the routine is full.
     fn offer<M>(&mut self, data: DataType) -> Result<Option<DataType>, Error>
     where
         M: Multiplicity,
         RoutineType: TrySend<DataType, M>,
     {
-        match TrySend::<DataType, M>::try_send(&mut self.work.target, data) {
-            Ok(Accept::Accepted) => Ok(None),
-            Ok(Accept::Full(data)) => Ok(Some(data)),
-            Err(e) if e.is_closed() => Err(fatal!(
-                "routine returned Closed from try_send — routines must handle close, not propagate it"
-            )),
-            Err(e) => Err(e),
-        }
+        let accept = TrySend::<DataType, M>::try_send(&mut self.work.target, data)
+            .map_err(closed_is_fatal)?;
+        Ok(match accept {
+            Accept::Accepted => None,
+            Accept::Full(data) => Some(data),
+        })
     }
 
     fn flushing(&mut self, signal: SignalType) -> Result<(), Error> {
-        self.work.target.flush()?;
+        self.work.target.flush().map_err(closed_is_fatal)?;
         *self.state = NodeState::Flushing(signal);
         // The flush is done once the routine returns `Ready`, so wake Work to poll it.
         self.work.waker.wake();

@@ -20,9 +20,7 @@
 ///   everything is produced, and if that takes longer make sure `work` is woken again.
 /// - Not flushed? Then `Ready` is a fatal error, so return `Pending`.
 /// - Never return [Closed](crate::error::ErrorKind::Closed), since the node decides when it ends.
-///   From [TrySend](crate::TrySend) or [Poll](crate::Poll) it is a fatal error, from
-///   [Next](crate::Next) the node ends as if all was well and what it has not sent is lost, and
-///   from [Flush](crate::Flush) the thread hangs.
+///   It is a fatal error.
 ///
 /// Too many rules? Use an `async fn`, it keeps all of them for you.
 pub trait RoutineFactory<'params, WakersType>: Send + 'params {

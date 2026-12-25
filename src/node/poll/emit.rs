@@ -1,4 +1,4 @@
-use super::NodeState;
+use super::{NodeState, closed_is_fatal};
 use crate::edge::deadlock::{parked, resumed};
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
@@ -116,7 +116,8 @@ where
             return Ok(Drained::Parked);
         }
         for _ in 0..self.budget.get() {
-            let Some(out) = Next::<DataType, M>::next(self.routine)? else {
+            let next = Next::<DataType, M>::next(self.routine).map_err(closed_is_fatal)?;
+            let Some(out) = next else {
                 return Ok(Drained::Done);
             };
             if self.start(Message::Data(out))?.is_suspended() {

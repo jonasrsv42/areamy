@@ -1,4 +1,4 @@
-use super::NodeState;
+use super::{NodeState, closed_is_fatal};
 use crate::error::Error;
 use crate::fatal;
 use crate::node::routine;
@@ -56,15 +56,7 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
         }
     }
 
-    /// Poll the routine. It doesn't decide when the graph ends, so `Closed` from it is a fatal
-    /// error.
     fn poll_routine(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        match routine::Poll::poll(self.routine, cx) {
-            Ok(poll) => Ok(poll),
-            Err(e) if e.is_closed() => Err(fatal!(
-                "routine returned Closed error — routines must handle close, not propagate it"
-            )),
-            Err(e) => Err(e),
-        }
+        routine::Poll::poll(self.routine, cx).map_err(closed_is_fatal)
     }
 }

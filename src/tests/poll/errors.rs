@@ -1,4 +1,4 @@
-//! Errors a routine's poll returns: passed through, except `Closed`, which is a bug.
+//! Errors a routine returns: passed through, except `Closed`, which is a bug.
 
 use crate::error::{Error, ErrorKind};
 use crate::poll;
@@ -12,47 +12,73 @@ use std::sync::mpsc;
 
 use super::mock::{Double, IoThread};
 
-/// Accepts everything and asks to be polled, then fails its poll with the error `fail` makes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Call {
+    TrySend,
+    Next,
+    Flush,
+    Poll,
+}
+
+/// Fails the call `at` with the error `fail` makes. Data asks for a poll and a `next`, so that each
+/// call is reached.
 struct Failing {
     work: LocalWaker,
+    output: LocalWaker,
+    at: Call,
     fail: fn() -> Error,
+}
+
+impl Failing {
+    fn reach(&self, call: Call) -> Result<(), Error> {
+        if call == self.at {
+            return Err((self.fail)());
+        }
+        Ok(())
+    }
 }
 
 impl crate::TrySend<usize> for Failing {
     fn try_send(&mut self, _: usize) -> Result<Accept<usize>, Error> {
+        self.reach(Call::TrySend)?;
         self.work.wake();
+        self.output.wake();
         Ok(Accept::Accepted)
     }
 }
 
 impl crate::Next<usize> for Failing {
     fn next(&mut self) -> Result<Option<usize>, Error> {
+        self.reach(Call::Next)?;
         Ok(None)
     }
 }
 
 impl crate::Flush for Failing {
     fn flush(&mut self) -> Result<(), Error> {
-        Ok(())
+        self.reach(Call::Flush)
     }
 }
 
 impl crate::Poll for Failing {
     fn poll(&mut self, _: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        Err((self.fail)())
+        self.reach(Call::Poll)?;
+        Ok(core::task::Poll::Pending)
     }
 }
 
 impl poll::LineRoutine<usize, usize> for Failing {}
 
 /// The kinds of the errors the threads end with, after feeding a [Failing] one message.
-fn ends_with(fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
+fn ends_with(at: Call, fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
     let mut writer_node = work::Line::of(Double::new());
     let mut writer = writer_node.writer()?;
     let mut async_thread = poll::Thread::<IoThread>::new();
     let node = async_thread
         .line(move |wakers: Wakers| Failing {
             work: wakers.work.wake.local,
+            output: wakers.output,
+            at,
             fail,
         })
         .input();
@@ -70,6 +96,9 @@ fn ends_with(fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
     std::thread::scope(|s| {
         let handle = bundle.start(s);
         writer.push(Message::Data(1))?;
+        if at == Call::Flush {
+            writer.push(Message::Flush("flush".into()))?;
+        }
         // Close only once the routine failed: closing first would end the node unpolled.
         let _ = on_failure.recv_timeout(DEADLINE);
         drop(writer);
@@ -81,7 +110,7 @@ fn ends_with(fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
 #[test]
 fn a_routines_error_ends_its_thread_unchanged() -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
-    let kinds = ends_with(|| fatal!("routine broke"))?;
+    let kinds = ends_with(Call::Poll, || fatal!("routine broke"))?;
     assert!(
         matches!(&kinds[..], [ErrorKind::Fatal(message)] if message == "routine broke"),
         "{kinds:?}"
@@ -92,7 +121,12 @@ fn a_routines_error_ends_its_thread_unchanged() -> Result<(), Error> {
 #[test]
 fn a_routine_returning_closed_is_a_fatal_error() -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
-    let kinds = ends_with(|| closed!())?;
-    assert!(matches!(&kinds[..], [ErrorKind::Fatal(_)]), "{kinds:?}");
+    for at in [Call::TrySend, Call::Next, Call::Flush, Call::Poll] {
+        let kinds = ends_with(at, || closed!())?;
+        assert!(
+            matches!(&kinds[..], [ErrorKind::Fatal(_)]),
+            "{at:?}: {kinds:?}"
+        );
+    }
     Ok(())
 }

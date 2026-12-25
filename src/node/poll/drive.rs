@@ -57,6 +57,6 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
     }
 
     fn poll_routine(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        routine::Poll::poll(self.routine, cx).map_err(closed_is_fatal)
+        routine::Poll::poll(self.routine, cx).map_err(closed_is_fatal::<RoutineType>)
     }
 }

@@ -130,7 +130,7 @@ where
         RoutineType: TrySend<DataType, M>,
     {
         let accept = TrySend::<DataType, M>::try_send(&mut self.work.target, data)
-            .map_err(closed_is_fatal)?;
+            .map_err(closed_is_fatal::<RoutineType>)?;
         Ok(match accept {
             Accept::Accepted => None,
             Accept::Full(data) => Some(data),
@@ -138,7 +138,10 @@ where
     }
 
     fn flushing(&mut self, signal: SignalType) -> Result<(), Error> {
-        self.work.target.flush().map_err(closed_is_fatal)?;
+        self.work
+            .target
+            .flush()
+            .map_err(closed_is_fatal::<RoutineType>)?;
         *self.state = NodeState::Flushing(signal);
         // The flush is done once the routine returns `Ready`, so wake Work to poll it.
         self.work.waker.wake();

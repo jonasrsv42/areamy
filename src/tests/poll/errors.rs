@@ -100,7 +100,7 @@ fn ends_with(at: Call, fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
             writer.push(Message::Flush("flush".into()))?;
         }
         // Close only once the routine failed: closing first would end the node unpolled.
-        let _ = on_failure.recv_timeout(DEADLINE);
+        let _ = on_failure.recv_timeout(DEADLINE / 2);
         drop(writer);
         let errors = handle.join().errors();
         Ok(errors.into_iter().map(|error| error.kind).collect())
@@ -118,15 +118,33 @@ fn a_routines_error_ends_its_thread_unchanged() -> Result<(), Error> {
     Ok(())
 }
 
-#[test]
-fn a_routine_returning_closed_is_a_fatal_error() -> Result<(), Error> {
+/// One test per call, so that a hang names it too.
+fn closed_is_fatal(at: Call) -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
-    for at in [Call::TrySend, Call::Next, Call::Flush, Call::Poll] {
-        let kinds = ends_with(at, || closed!())?;
-        assert!(
-            matches!(&kinds[..], [ErrorKind::Fatal(_)]),
-            "{at:?}: {kinds:?}"
-        );
-    }
+    let kinds = ends_with(at, || closed!())?;
+    assert!(
+        matches!(&kinds[..], [ErrorKind::Fatal(message)] if message.contains("Failing")),
+        "{at:?}: {kinds:?}"
+    );
     Ok(())
+}
+
+#[test]
+fn closed_from_try_send_is_fatal() -> Result<(), Error> {
+    closed_is_fatal(Call::TrySend)
+}
+
+#[test]
+fn closed_from_next_is_fatal() -> Result<(), Error> {
+    closed_is_fatal(Call::Next)
+}
+
+#[test]
+fn closed_from_flush_is_fatal() -> Result<(), Error> {
+    closed_is_fatal(Call::Flush)
+}
+
+#[test]
+fn closed_from_poll_is_fatal() -> Result<(), Error> {
+    closed_is_fatal(Call::Poll)
 }

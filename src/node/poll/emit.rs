@@ -116,7 +116,8 @@ where
             return Ok(Drained::Parked);
         }
         for _ in 0..self.budget.get() {
-            let next = Next::<DataType, M>::next(self.routine).map_err(closed_is_fatal)?;
+            let next =
+                Next::<DataType, M>::next(self.routine).map_err(closed_is_fatal::<RoutineType>)?;
             let Some(out) = next else {
                 return Ok(Drained::Done);
             };

@@ -22,11 +22,11 @@ use treiber::TreiberStack;
 
 use alloc::sync::Arc;
 
-/// `Send`, not `Sync`: it owns the parker, which one thread parks on.
+/// It can move to another thread but is not `Sync`, since only one thread can sleep on its parker.
 pub(crate) struct Scheduler {
     /// Makes the wakers for other threads. Local wakers push onto its stack.
     producer: Producer,
-    /// Moves to the poll thread in [Self::local]; producers keep only its waker.
+    /// Moves to the poll thread in [Self::local]. The producers only keep its waker.
     parker: Parker,
 }
 
@@ -60,8 +60,8 @@ impl Scheduler {
 
 #[cfg(test)]
 impl Scheduler {
-    /// A scheduler whose graph is ids `0..len`, past their first polls; its local half; a producer
-    /// waking it; and whether its consumer is parked, readable from another thread.
+    /// A consumer that has already handed out nodes `0..len` once. Also returns what makes their
+    /// contexts, a producer that wakes it, and a way to see from another thread if it sleeps.
     pub(crate) fn started(
         len: usize,
     ) -> (

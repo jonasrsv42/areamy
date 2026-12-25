@@ -12,13 +12,14 @@ pub(super) struct Inner<T> {
     pub(super) buffer: VecDeque<Input<T>>,
     /// The Flush was read, so nothing more will come.
     pub(super) closed: bool,
-    /// A send was refused; the next pop wakes Input.
+    /// The node was refused, so the next pop has to wake it.
     pub(super) refused: bool,
-    /// Parked `recv`s.
+    /// The futures that wait in `recv`.
     pub(super) waiters: Waiters,
 }
 
-/// The state both ends share. Only `inner` is a `RefCell`, never borrowed across a wake.
+/// What the two sides share. Only `inner` is a `RefCell`, and we always release its borrow before
+/// we wake anyone, since the waker may use the queue.
 pub(super) struct Shared<T> {
     inner: RefCell<Inner<T>>,
     pub(super) bound: Option<NonZeroUsize>,
@@ -51,7 +52,7 @@ impl<T> Shared<T> {
         }
     }
 
-    /// As [Self::new] left it, keeping the buffer's capacity.
+    /// Make it as good as new, but keep the memory of the buffer.
     pub(super) fn reset(&mut self) {
         let Inner {
             buffer,

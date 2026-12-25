@@ -1,12 +1,13 @@
-//! An arena of one [Node] per graph id, allocated once at init, so pushes and takes never
-//! allocate.
+//! One [Node] for every id in the graph. We make them all at init, so that waking a node never
+//! allocates.
 
 use super::link::{AtomicLink, Link};
 
 use alloc::boxed::Box;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-/// A node's place in the stack: idle, or queued from a push's claim to the consumer's release.
+/// Whether a node is in the stack. It is `Queued` from when a push claims it until the consumer
+/// releases it.
 #[repr(usize)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum State {
@@ -26,7 +27,8 @@ impl State {
     }
 }
 
-/// A [State] in a word: a byte RMW is a masked CAS loop on ESP32-S3.
+/// A [State] in a whole word. On ESP32-S3 a read-modify-write of a byte is a CAS loop on the word
+/// around it.
 struct AtomicState(AtomicUsize);
 
 impl AtomicState {
@@ -52,7 +54,8 @@ impl AtomicState {
 
 pub(super) struct Node {
     state: AtomicState,
-    /// The id below while queued. Written by the owning push only, read at the release.
+    /// The id below this one while it is queued. Only the push that claimed the node writes it, and
+    /// the consumer reads it just before it releases the node.
     below: AtomicLink,
 }
 

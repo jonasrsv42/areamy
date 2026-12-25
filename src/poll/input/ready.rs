@@ -18,11 +18,11 @@ pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
     note = "wire each input, e.g. `.input()` to take pushes or `up.via(node)` to own a parent; name one of several with `at`: `node.at(Multiplicity)`"
 )]
 pub(crate) trait Wired: InputKind {
-    /// What the Input phase reads.
+    /// What the node reads from once it runs.
     type Target<'params, MessageType: graph::Message + 'params>: Receivable<Message = MessageType>
         + 'params;
 
-    /// Claims the input's slot in `graph`, and adds what feeds it there.
+    /// Takes the place that was reserved for the node in `graph`, and builds what feeds it.
     fn ready<'params, MessageType, ThreadIdType>(
         input: Self::Input<'params, MessageType, ThreadIdType>,
         graph: &mut Graph<'params, ThreadIdType>,
@@ -51,7 +51,7 @@ impl Wired for Sync {
     }
 }
 
-/// Building a node builds its parents too, each with an edge that wakes the node.
+/// Building a node builds the nodes it owns too, each with an edge that wakes it.
 impl Wired for Async {
     type Target<'params, MessageType: graph::Message + 'params> = Vec<edge::Receiver<MessageType>>;
 

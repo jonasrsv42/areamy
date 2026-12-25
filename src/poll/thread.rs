@@ -46,8 +46,14 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// or panicked. By then its nodes are dropped, so their edges are closed.
     ///
     /// It runs on the thread that ends, which can't be joined until it returns, so don't block in
-    /// it. If the OS refuses to spawn the thread it runs inside of the call that tried. With `panic
-    /// = "abort"` a panic ends the process and nobody is called.
+    /// it. If the OS refuses to spawn the thread it runs inside of the call that tried, so don't
+    /// hold a lock there that the callback also takes.
+    ///
+    /// A panic in a callback is caught and the others still run. But with `panic = "abort"` any
+    /// panic ends the process and nobody is called.
+    ///
+    /// The callback lives as long as the thread. If it owns a [`Writer`](crate::work::Writer) into
+    /// this same thread then that input stays open, and the thread never ends.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Done) + Send + 'params,
@@ -58,7 +64,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
 
     /// Get a node before the thread starts, for its waker. Producers on other threads can then hold
     /// it right away. The node must be [claimed](crate::poll::Graph::claim) and added when the
-    /// graph is built, or the thread fails to start.
+    /// graph is built, otherwise the thread ends with an error as soon as it has started.
     pub fn reserve(&mut self) -> Reserved<ThreadIdType> {
         self.reservations.reserve()
     }
@@ -78,11 +84,12 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         self.into_task()()
     }
 
-    /// The poll loop as a task for any thread. Its exit guard exists from here on, so `on_done`
-    /// fires even if the task is dropped unrun because its spawn was refused.
+    /// The poll loop as a task for any thread. The guard is made out here and not in the closure,
+    /// so that `on_done` also fires when the OS refuses us a thread and the task is dropped without
+    /// running.
     pub(crate) fn into_task(self) -> impl FnOnce() -> Result<(), Error> + Send + 'params {
-        /// One capture, so drop order is the fields': a task dropped unrun drops its builders
-        /// (they own the edges, closing them) before the guard fires `on_done`, as on every other
+        /// One struct for the sake of drop order. If the task never runs, the builders drop first
+        /// and close the edges they own, and then the guard fires `on_done`, as on every other
         /// exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
@@ -186,8 +193,8 @@ fn poll_loop<ThreadIdType: ThreadId>(
     while alive > 0 {
         let node_id = consumer.next();
 
-        // Unreachable: the consumer yields only ids the stack has nodes for, sized from these
-        // nodes. A guard against drift.
+        // Can't happen. The consumer only gives us ids that its stack has room for, and that was
+        // sized from these nodes. We check in case the two ever drift apart.
         let Some(slot) = runtime.nodes.get_mut(node_id) else {
             return Err(fatal!("woken for node {node_id}, not in this graph"));
         };

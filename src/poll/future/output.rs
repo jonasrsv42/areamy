@@ -16,8 +16,8 @@ use alloc::rc::Rc;
 use core::num::NonZeroUsize;
 use shared::Shared;
 
-/// A new queue. `output` is woken when there is something to take and `home` is what the future is
-/// polled with.
+/// A new queue. `output` is woken when there is something to take and `home` is the context the
+/// future is polled with.
 pub fn channel<T>(
     output: LocalWaker,
     home: Context,

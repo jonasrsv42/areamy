@@ -3,7 +3,7 @@ use core::mem;
 use core::pin::pin;
 use core::task::Poll;
 
-/// The arm that finished first, held until the other resolves.
+/// The value that came first, kept until the other one is there too.
 enum Partial<LeftValue, RightValue> {
     Neither,
     Left(LeftValue),

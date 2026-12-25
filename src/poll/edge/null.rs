@@ -28,7 +28,7 @@ impl<MessageType: graph::Message> TryPushable for Null<MessageType> {
     }
 }
 
-/// Never refuses, so it never owes a wake: the waker is dropped.
+/// Nothing is ever refused, so there is never a reason to wake anyone.
 impl<MessageType> Schedule for Null<MessageType> {
     fn schedule(&mut self, _waker: wake::Waker) {}
 }

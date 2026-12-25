@@ -32,7 +32,7 @@ pub(crate) struct Placed<'params, ThreadIdType: ThreadId> {
     pub(crate) cx: Context,
 }
 
-/// The poll loop's nodes, each at its id; a finished one is `None`.
+/// The nodes while the thread runs, each at its id. One that is done is `None`.
 pub(crate) struct Runtime<'params, ThreadIdType: ThreadId> {
     pub(crate) nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
@@ -43,7 +43,7 @@ pub struct Graph<'params, ThreadIdType: ThreadId> {
     local: Local,
     /// Becomes the consumer once we know how many nodes there are.
     uninit: Uninit,
-    /// A place per id handed out, reserved ones included; `None` until added.
+    /// One place per id, also for the reserved ones. `None` until its node is added.
     nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
 
@@ -56,7 +56,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
         Slot::new(id, self.local.context(id))
     }
 
-    /// As [Self::slot], for a node reserved earlier. The waker already handed out wakes this one.
+    /// The place of a node that was reserved earlier. The waker it was reserved with wakes it.
     pub fn claim(&self, reserved: Reserved<ThreadIdType>) -> Slot<ThreadIdType> {
         let cx = self.local.context_with(reserved.id, reserved.waker);
         Slot::new(reserved.id, cx)
@@ -72,9 +72,9 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
             pollable: Box::new(pollable),
             cx: slot.cx,
         };
-        // Our own slots are always in range, and still empty since adding uses the slot up. Only a
-        // slot from another thread of the same type can miss, and there should be no such thread.
-        // Print and drop it.
+        // The slots of this graph are always in range, and still empty since adding uses the slot
+        // up. Only a slot from another thread of the same type can miss, and there should be no
+        // such thread. Print and drop it.
         let Some(place) = self.nodes.get_mut(slot.id) else {
             #[cfg(not(feature = "silent"))]
             added_past_the_graph(slot.id, self.nodes.len());
@@ -93,7 +93,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
     }
 }
 
-/// Cold and out of line, so the add itself needs no stack frame.
+/// Out of line, so that the add itself needs no stack frame.
 #[cfg(not(feature = "silent"))]
 #[cold]
 #[inline(never)]

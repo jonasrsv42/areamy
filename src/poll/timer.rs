@@ -36,7 +36,7 @@ impl Timers {
     /// Calls `wake` for the node of each expired timer, earliest first.
     pub(crate) fn expire(&self, mut wake: impl FnMut(NodeId)) {
         let mut heap = self.heap.borrow_mut();
-        // `peek` drops dead entries: only a live one is worth a clock read.
+        // `peek` throws away dead entries, so we only read the clock when there is a live one.
         if heap.peek().is_some() {
             let now = Instant::now();
             while let Some(id) = heap.pop(now) {
@@ -46,7 +46,7 @@ impl Timers {
     }
 }
 
-/// An alarm clock for one node. Ask it to be polled again at some instant.
+/// Gets one node polled again at a later time.
 #[derive(Clone)]
 pub struct Timer {
     id: NodeId,
@@ -66,7 +66,7 @@ impl Timer {
         self.register(deadline);
     }
 
-    /// As [Self::schedule_at], but dropping the guard calls it off.
+    /// Poll the node again at `deadline`, unless the guard is dropped before that.
     #[must_use = "dropping the guard cancels the timer"]
     pub fn arm(&self, deadline: Instant) -> TimerGuard {
         TimerGuard::new(self.clone(), self.register(deadline))
@@ -81,21 +81,21 @@ impl Timer {
         self.timers.heap.borrow_mut().cancel(key);
     }
 
-    /// Do both poll the same node? The id can't tell alone, since a poll thread that runs inside
-    /// another numbers its nodes from 0 too.
+    /// True if both poll the same node. The id alone can't tell, since a poll thread that runs
+    /// inside another numbers its nodes from 0 too.
     #[cfg(any(test, debug_assertions))]
     pub(crate) fn same_target(&self, other: &Timer) -> bool {
         self.id == other.id && Rc::ptr_eq(&self.timers.heap, &other.timers.heap)
     }
 }
 
-/// Timer mocks for tests — this crate's, and downstream crates' via the `testing` feature
-/// (enable from `[dev-dependencies]` only).
+/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
+/// from `[dev-dependencies]`.
 #[cfg(any(test, feature = "testing"))]
 pub mod mock {
     use super::{Timer, Timers};
 
-    /// A timer on a heap nobody drains: deadlines register, nothing fires.
+    /// It takes deadlines but never fires.
     pub fn noop_timer() -> Timer {
         Timer::new(0, &Timers::new())
     }

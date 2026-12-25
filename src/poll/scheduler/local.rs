@@ -1,4 +1,5 @@
-//! Makes each node's [Context] while the graph is built. Stays on the poll thread.
+//! Makes the [Context] of every node while the graph is built. It stays on the poll thread, since
+//! the local wakers can't leave it.
 
 use super::Producer;
 use super::treiber::TreiberStack;
@@ -20,7 +21,7 @@ impl Local {
         self.context_with(id, self.producer.waker(id))
     }
 
-    /// As [Self::context], with the waker already handed out when the node was reserved.
+    /// The context of a node that was reserved earlier. `sync` is the waker we handed out then.
     pub(crate) fn context_with(&self, id: NodeId, sync: task::Waker) -> Context {
         Context {
             wake: wake::Waker {
@@ -35,7 +36,7 @@ impl Local {
     }
 }
 
-/// A node's same-thread waker.
+/// Wakes a node from the thread that polls it.
 struct Waker {
     id: NodeId,
     stack: Arc<TreiberStack>,
@@ -44,7 +45,7 @@ struct Waker {
 impl LocalWake for Waker {
     #[inline]
     fn wake(&self) {
-        // No parker wake: the consumer runs on this thread.
+        // The consumer runs on this thread, so it isn't asleep and we need not wake its parker.
         self.stack.push(self.id);
     }
 }

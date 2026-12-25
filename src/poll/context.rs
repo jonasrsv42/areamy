@@ -12,15 +12,15 @@ pub struct Context {
     pub timer: Timer,
 }
 
-/// [Context] mocks for tests — this crate's, and downstream crates' via the `testing` feature
-/// (enable from `[dev-dependencies]` only).
+/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
+/// from `[dev-dependencies]`.
 #[cfg(any(test, feature = "testing"))]
 pub mod mock {
     use super::Context;
     use crate::poll::timer::mock::noop_timer;
     use crate::wake::mock::noop_waker;
 
-    /// [Context] whose wakes do nothing and whose timer never fires.
+    /// Its wakes do nothing and its timer never fires.
     pub fn noop_context() -> Context {
         Context {
             wake: noop_waker(),

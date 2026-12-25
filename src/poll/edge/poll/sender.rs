@@ -6,7 +6,7 @@ use crate::wake;
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
-/// The producing side of an edge. There is only one, and dropping it closes the edge.
+/// Where we push into the edge. There is only one, and dropping it closes the edge.
 ///
 /// Don't share it through an `Rc<RefCell<_>>`. A bounded edge remembers one refusal and one waker,
 /// so two producers would lose each other's wakes.
@@ -44,8 +44,9 @@ impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
 }
 
 impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
-    /// Never blocks. A full edge hands the message back: [`TryPush::Full`] at the first refusal
-    /// since the last pop, [`TryPush::Stuck`] after. `Closed` beats full.
+    /// Push without waiting. If the edge is full you get the message back. The first refusal since
+    /// the last pop is [`TryPush::Full`] and the ones after it are [`TryPush::Stuck`]. A closed
+    /// edge is `Closed`, also when it is full.
     fn try_push(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         if self.shared.closed.get() {
             return Err(closed!());
@@ -64,7 +65,7 @@ impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
             }
             buffer.push_back(message);
         }
-        // Woken outside the borrow: the waker may touch the edge.
+        // Only wake after releasing the buffer, since the waker may use the edge.
         self.shared.consumer.wake();
         Ok(TryPush::Pushed)
     }
@@ -77,7 +78,8 @@ impl<MessageType> Closeable for Sender<MessageType> {
     }
 }
 
-/// Only `.local`: the edge never leaves its thread. Re-scheduling replaces the waker.
+/// We only keep the local waker, since the edge never leaves its thread. Scheduling again replaces
+/// it.
 impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         self.shared.producer.set(Some(waker.local));

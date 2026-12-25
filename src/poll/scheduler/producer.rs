@@ -5,11 +5,11 @@ use alloc::sync::Arc;
 use alloc::task::Wake;
 use core::task;
 
-/// Pushes an id and wakes the consumer.
+/// Wakes nodes from any thread. The poll thread may be asleep, so we wake that too.
 #[derive(Clone)]
 pub(crate) struct Producer {
     pub(super) stack: Arc<TreiberStack>,
-    /// Wakes the consumer's parker.
+    /// Ends the sleep of the poll thread.
     pub(super) unpark: task::Waker,
 }
 
@@ -34,7 +34,7 @@ impl Producer {
     }
 }
 
-/// A node's cross-thread waker.
+/// Wakes a node from any thread.
 struct Waker {
     id: NodeId,
     producer: Producer,

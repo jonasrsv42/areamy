@@ -1,6 +1,6 @@
 //! Who to wake when a queue changes, because there is something to read or room to send again.
 //!
-//! Most futures are polled with the waker of the node, which we call home. We recognise it, so
+//! Most futures are polled with the waker of the node, which we call `home`. We recognise it, so
 //! parking is just a flag, and we can wake through its cheaper same-thread waker.
 //!
 //! But some combinators, like `FuturesUnordered`, give every branch a waker of its own to know
@@ -11,24 +11,25 @@ use crate::wake;
 use core::mem;
 use core::task::Waker;
 
-/// Who waits on a queue. Lives under the queue's borrow: [Waiters::take] there, then
-/// [Awaking::wake] after releasing it.
+/// Who waits on a queue. We [take](Waiters::take) them while the queue is borrowed, and
+/// [wake](Awaking::wake) them after releasing it.
 #[derive(Default)]
 pub(crate) struct Waiters {
-    /// The home future waits. A flag, not a waker: the home waker is fixed (the queue's).
+    /// Someone waits with the waker of the node. The queue already has that waker, so a flag is
+    /// enough.
     home: bool,
-    /// Per-branch wakers, each once.
+    /// Wakers of branches inside combinators, without duplicates.
     others: Vec<Waker>,
 }
 
 impl Waiters {
-    /// Remember `waker`, once. `home` is what the routine is polled with.
+    /// Remember `waker`, once. `home` is the waker of the node.
     pub(crate) fn park(&mut self, waker: &Waker, home: &wake::Waker) {
         if waker.will_wake(&home.sync) {
-            // A pointer compare: true for every clone of the node's waker.
+            // This only compares pointers, so it is true for every clone of the node's waker.
             self.home = true;
         } else if !self.others.iter().any(|other| other.will_wake(waker)) {
-            // Deduped: a re-poll of a parked branch must not record it twice.
+            // A branch can be polled again while it waits, and must not be recorded twice.
             self.others.push(waker.clone());
         }
     }
@@ -43,7 +44,8 @@ impl Waiters {
     }
 }
 
-/// Wakes taken from a queue, owed once its borrow is released: a wake may re-enter the queue.
+/// The wakers we took from a queue. Wake them after releasing its borrow, since a wake may use the
+/// queue again.
 #[must_use = "taken waiters are lost unless woken"]
 pub(crate) struct Awaking {
     home: bool,
@@ -51,7 +53,7 @@ pub(crate) struct Awaking {
 }
 
 impl Awaking {
-    /// `home` is the queue's, as passed to [Waiters::park].
+    /// `home` is the same waker as in [Waiters::park].
     pub(crate) fn wake(self, home: &wake::Waker) {
         if self.home {
             home.local.wake();

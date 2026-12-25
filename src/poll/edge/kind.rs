@@ -27,12 +27,13 @@ pub trait OutputKind: 'static {
 /// Connected through thread-safe edges, so the other side can live on any thread.
 pub struct Sync;
 
-/// An input fed by parents that the node owns. They run on the same thread, so there is no lock
-/// between them.
+/// An input fed by upstream nodes that the node owns. They run on the same thread, so there is no
+/// lock between them.
 pub struct Async;
 
 /// Not connected yet. An input has to be before its node can run. An output can stay like this.
-/// Either a child takes ownership of the node and connects it, or its messages are dropped.
+/// Either a node downstream takes ownership of the node and connects it, or its messages are
+/// dropped.
 pub struct Deferred;
 
 /// An output into exactly one [`Sink`]. Nothing is copied, so the data does not need to be [Clone].

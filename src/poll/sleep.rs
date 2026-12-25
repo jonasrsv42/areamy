@@ -19,7 +19,8 @@ use std::time::Instant;
 ///
 /// It wakes the node, and not the future that sleeps. That is fine for a plain `.await`, for
 /// [race](fn@crate::poll::race) and for [try_join](fn@crate::poll::try_join). But a combinator that
-/// only polls the branches it saw woken, like `FuturesUnordered`, may never get back to the sleep.
+/// only polls the branches it saw woken, like `FuturesUnordered`, may never get back to the sleep
+/// unless something else wakes that branch.
 pub fn sleep(duration: Duration) -> SleepFut {
     SleepFut {
         deadline: deadline_after(duration),
@@ -27,7 +28,8 @@ pub fn sleep(duration: Duration) -> SleepFut {
     }
 }
 
-/// [sleep] until an instant. Good for a steady beat, since the time spent working doesn't add up.
+/// [sleep] until an instant. This way we can keep a steady beat, since the time spent working in
+/// between doesn't add up.
 ///
 /// ```
 /// # use areamy::{error::Error, poll::sleep_until};
@@ -48,7 +50,7 @@ pub fn sleep_until(deadline: Instant) -> SleepFut {
 /// [race](fn@crate::poll::race) doesn't wake the node later.
 pub struct SleepFut {
     deadline: Instant,
-    /// Armed at the first pending poll.
+    /// Set by the first poll that has to wait.
     timer: Option<TimerGuard>,
 }
 
@@ -60,8 +62,8 @@ impl Future for SleepFut {
         let this = self.get_mut();
 
         if Instant::now() >= this.deadline {
-            // Guard drop cancels; a no-op for a fired key, real work
-            // only when the clock beats the timer.
+            // Dropping the guard cancels the timer. Usually it has fired already and this does
+            // nothing, but another wake can get us here before it does.
             this.timer = None;
             return Poll::Ready(Ok(()));
         }

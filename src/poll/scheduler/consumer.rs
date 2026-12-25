@@ -41,9 +41,9 @@ impl Uninit {
 }
 
 pub(crate) struct Consumer {
-    /// Woken ids, pushed from any thread.
+    /// The ids of the woken nodes. Any thread can push here.
     stack: Arc<TreiberStack>,
-    /// The batch being walked.
+    /// What is left of the batch we are going through.
     batch: Link,
     /// Expired ones are pushed between batches.
     timers: Timers,
@@ -57,14 +57,14 @@ pub(crate) struct Consumer {
 }
 
 impl Consumer {
-    /// The next id to poll. Parks while there is none.
+    /// The next id to poll. Sleeps while there is none.
     #[allow(clippy::should_implement_trait)]
     pub(crate) fn next(&mut self) -> NodeId {
         loop {
             if let Some(id) = self.try_next() {
                 return id;
             }
-            // The earliest timer bounds the park.
+            // Sleep until the next timer at most.
             match self.timers.earliest() {
                 Some(deadline) => self.parker.park_until(deadline),
                 None => self.parker.park(),
@@ -72,12 +72,12 @@ impl Consumer {
         }
     }
 
-    /// The next id to poll, or `None` where [Self::next] parks.
+    /// The next id to poll, or `None` when [Self::next] would sleep.
     fn try_next(&mut self) -> Option<NodeId> {
         if let Some(id) = self.stack.next(&mut self.batch) {
             return Some(id);
         }
-        // Pushed last before the take, so they lead the next batch.
+        // We push the expired ones right before we take, so they come first in the next batch.
         self.timers.expire(|id| self.stack.push(id));
         self.batch = self.stack.take();
         self.stack.next(&mut self.batch)
@@ -86,7 +86,7 @@ impl Consumer {
 
 #[cfg(test)]
 impl Consumer {
-    /// What [Self::next] hands out before it parks; fails if it never would.
+    /// All that [Self::next] gives before it would sleep. Panics if it keeps finding more.
     pub(crate) fn woken(&mut self) -> Vec<NodeId> {
         const ENDLESS: usize = 1 << 16;
         let ids: Vec<_> = core::iter::from_fn(|| self.try_next())

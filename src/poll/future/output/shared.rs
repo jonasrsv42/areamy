@@ -9,13 +9,16 @@ use core::num::NonZeroUsize;
 
 pub(super) struct Inner<T> {
     pub(super) buffer: VecDeque<T>,
-    /// The node ran out of items, or has not looked yet, so the next send has to wake it.
+    /// The node ran out of items, or has not looked yet, so the next send has to wake it. Otherwise
+    /// a send can skip the wake. If the node stopped for another reason, like its budget or a full
+    /// edge, it is woken anyway.
     pub(super) armed: bool,
-    /// Parked `send`s.
+    /// The futures that wait in `send`.
     pub(super) waiters: Waiters,
 }
 
-/// The state both ends share. Only `inner` is a `RefCell`, never borrowed across a wake.
+/// What the two sides share. Only `inner` is a `RefCell`, and we always release its borrow before
+/// we wake anyone, since the waker may use the queue.
 pub(super) struct Shared<T> {
     inner: RefCell<Inner<T>>,
     pub(super) bound: Option<NonZeroUsize>,

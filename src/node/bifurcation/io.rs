@@ -61,6 +61,9 @@ where
 {
     /// Run the node until the left side has something to read, waiting for input if we have to.
     /// What the right side gets meanwhile stays there for [BifurcationIo::right_read].
+    ///
+    /// The readers have to buffer, since one like [pull::Reader](crate::pull::Reader) never has
+    /// anything waiting for us.
     pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
         work_until_read(&mut self.left, &mut self.workable)
     }

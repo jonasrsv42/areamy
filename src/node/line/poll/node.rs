@@ -43,8 +43,8 @@ where
     T: Types<'params>,
 {
     factory: T::Factory,
-    input: InKind::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
-    output: OutKind::Output<'params, Message<T::Out, T::Signal>>,
+    input_end: InKind::Input<'params, Message<T::In, T::Signal>, T::ThreadId>,
+    output_end: OutKind::Output<'params, Message<T::Out, T::Signal>>,
     options: Options,
     _phantom: PhantomData<fn() -> T>,
 }
@@ -123,8 +123,8 @@ impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     ) -> Self {
         Self {
             factory,
-            input: reservations.reserve(),
-            output: Null::new(),
+            input_end: reservations.reserve(),
+            output_end: Null::new(),
             options,
             _phantom: PhantomData,
         }
@@ -137,14 +137,14 @@ impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, Ou
     where
         T::In: Send,
     {
-        let waker = self.input.waker().clone();
+        let waker = self.input_end.waker().clone();
         Line {
             factory: self.factory,
-            input: input::sync::Input {
+            input_end: input::sync::Input {
                 edge: input::sync::Receiver::new(waker, self.options.bound),
-                reserved: self.input,
+                reserved: self.input_end,
             },
-            output: self.output,
+            output_end: self.output_end,
             options: self.options,
             _phantom: PhantomData,
         }
@@ -183,8 +183,8 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     {
         Line {
             factory: self.factory,
-            input: self.input,
-            output: Fanout::new(),
+            input_end: self.input_end,
+            output_end: Fanout::new(),
             options: self.options,
             _phantom: PhantomData,
         }
@@ -198,8 +198,8 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     ) -> Line<'params, InKind, Direct, T> {
         Line {
             factory: self.factory,
-            input: self.input,
-            output: Box::new(sink),
+            input_end: self.input_end,
+            output_end: Box::new(sink),
             options: self.options,
             _phantom: PhantomData,
         }
@@ -219,12 +219,12 @@ where
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         Ok(Line {
             factory: self.factory,
-            input: input::r#async::Input {
+            input_end: input::r#async::Input {
                 parents: vec![Box::new(upstream)],
-                reserved: self.input,
+                reserved: self.input_end,
                 bound: self.options.bound,
             },
-            output: self.output,
+            output_end: self.output_end,
             options: self.options,
             _phantom: PhantomData,
         })
@@ -242,7 +242,7 @@ where
     type Out = Self;
 
     fn own(mut self, upstream: UpstreamType) -> Result<Self, Error> {
-        self.input.parents.push(Box::new(upstream));
+        self.input_end.parents.push(Box::new(upstream));
         Ok(self)
     }
 }
@@ -255,7 +255,7 @@ where
     input::sync::Receiver<<Self as Edge<In>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
-        Get::get(&self.input.edge)
+        Get::get(&self.input_end.edge)
     }
 }
 
@@ -266,7 +266,7 @@ where
     T::Out: Clone + Send,
 {
     fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
-        self.output.add(connection);
+        self.output_end.add(connection);
         Ok(())
     }
 }
@@ -331,8 +331,8 @@ where
     Self: Send,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let input = InKind::ready(self.input, graph)?;
-        let output: OutKind::Built<'params, _> = self.output.into();
+        let input = InKind::ready(self.input_end, graph)?;
+        let output: OutKind::Built<'params, _> = self.output_end.into();
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())
     }
@@ -350,7 +350,7 @@ where
         edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let input = InKind::ready(self.input, graph)?;
+        let input = InKind::ready(self.input_end, graph)?;
         let output = Single::from(edge);
         assemble::<T, _, _>(self.factory, input, output, self.options.budget, graph);
         Ok(())

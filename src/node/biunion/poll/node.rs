@@ -32,11 +32,11 @@ where
     T: Types<'params>,
 {
     pub(crate) factory: T::Factory,
-    pub(crate) input: Inputs<
+    pub(crate) inputs: Inputs<
         LeftKind::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
         RightKind::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
     >,
-    pub(crate) output: OutKind::Output<'params, Message<T::Out, T::Signal>>,
+    pub(crate) output_end: OutKind::Output<'params, Message<T::Out, T::Signal>>,
     pub(crate) options: Options,
     pub(crate) _phantom: PhantomData<fn() -> T>,
 }
@@ -135,11 +135,11 @@ impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, 
     ) -> Self {
         Self {
             factory,
-            input: Inputs {
+            inputs: Inputs {
                 left: reservations.reserve(),
                 right: reservations.reserve(),
             },
-            output: Null::new(),
+            output_end: Null::new(),
             options,
             _phantom: PhantomData,
         }
@@ -161,8 +161,8 @@ where
     {
         Biunion {
             factory: self.factory,
-            input: self.input,
-            output: Fanout::new(),
+            inputs: self.inputs,
+            output_end: Fanout::new(),
             options: self.options,
             _phantom: PhantomData,
         }
@@ -179,7 +179,7 @@ where
     input::sync::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
-        Get::get(&self.input.left.edge)
+        Get::get(&self.inputs.left.edge)
     }
 }
 
@@ -193,7 +193,7 @@ where
     input::sync::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
-        Get::get(&self.input.right.edge)
+        Get::get(&self.inputs.right.edge)
     }
 }
 
@@ -206,7 +206,7 @@ where
     T::Out: Clone + Send,
 {
     fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
-        self.output.add(connection);
+        self.output_end.add(connection);
         Ok(())
     }
 }

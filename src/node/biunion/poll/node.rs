@@ -18,7 +18,7 @@ use crate::error::Error;
 use crate::graph::{self, Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion::{self, Inputs};
-use crate::node::poll::factory::{IntoRoutineFactory, Wakers};
+use crate::node::poll::{IntoRoutineFactory, Wakers};
 use crate::poll::DynSink;
 use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
@@ -110,13 +110,8 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Biunion] with no end wired, running `routine`: an async fn, or a
-    /// [RoutineFactory](crate::poll::RoutineFactory).
-    ///
-    /// Resolve inputs and output via wiring methods:
-    /// - `.at(Left).input()` / `.at(Right).input()` → Sync input
-    /// - `up.via(node.at(Left))` / `up.via(node.at(Right))` → Async input
-    /// - `.output()` → Sync output
+    /// Create a [Biunion] with no end [wired](crate::node::biunion::poll::node), running
+    /// [`routine`](crate::poll#routines).
     pub fn biunion<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -153,7 +148,6 @@ impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, 
     ) -> Self {
         Self {
             factory,
-            // Reserved at mint: a node never added leaves its slots empty at build.
             input: Inputs {
                 left: reservations.reserve(),
                 right: reservations.reserve(),

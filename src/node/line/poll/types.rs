@@ -4,7 +4,7 @@
 //! The rest ride along unchanged through every transition, so they are one parameter.
 
 use crate::node::line::poll::routine::LineRoutine;
-use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::{RoutineFactory, Wakers};
 use crate::signal::Origin;
 use crate::thread::ThreadId;
 use core::marker::PhantomData;

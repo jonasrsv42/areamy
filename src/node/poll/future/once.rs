@@ -1,11 +1,10 @@
-//! A [FutureRoutine](crate::poll::FutureRoutine) whose one future runs exactly one segment, so the
-//! closure is [FnOnce] and may move its captures into the future (a connection, a lease). Made by
-//! [factory]. The closure runs at the routine's first poll; a node that closes before drops it.
+//! A [FutureRoutine](crate::poll::FutureRoutine) of one segment, made by [factory]. An [FnMut]
+//! closure is called for every segment, so it can't move a capture into its future; this one is
+//! [FnOnce] and can (a connection, a lease). It runs at the routine's first poll; a node that
+//! closes before drops it.
 //!
-//! The segment ends like any segment: the future reads [Input::Flush](crate::poll::future::Input::Flush)
-//! and returns. The routine is then spent: the Flush is forwarded and it idles until close.
-//! Any later data or Flush is a wiring bug, raised as [Exhausted] so callers can match it with
-//! [Error::is](crate::Error::is).
+//! After its segment the routine idles until close. Any later data or Flush is a wiring bug, raised
+//! as [Exhausted] so callers can match it with [Error::is](crate::Error::is).
 
 use crate::node::poll::future::{Factory, Futures, Receivers, Senders};
 use alloc::fmt;
@@ -41,8 +40,7 @@ where
     }
 }
 
-/// Create a [RoutineFactory](crate::poll::RoutineFactory) from an `async fn` or a closure returning
-/// a future, unbounded until [Factory::bounded].
+/// The [Factory] of a closure returning a future, for one segment.
 ///
 /// ```
 /// use areamy::poll::future::{Input, Receiver, Sender, once};
@@ -74,7 +72,7 @@ mod tests {
     use crate::fatal;
     use crate::node::line::poll::routine::LineRoutine;
     use crate::node::line::poll::routine::tests::noop_line_wakers;
-    use crate::node::poll::factory::RoutineFactory;
+    use crate::node::poll::RoutineFactory;
     use crate::node::routine::{Accept, Flush, Next, Poll, TrySend};
     use crate::poll::context::mock::noop_context;
     use crate::poll::future::{Input, Receiver, Sender};

@@ -1,8 +1,8 @@
-//! [LineBuilder] sets a poll line's options before it exists, from `thread.builder().line()`.
+//! [LineBuilder], a poll line's options.
 
 use super::node::Line;
 use super::types::{LineConstraint, Types};
-use crate::node::poll::factory::{IntoRoutineFactory, Wakers};
+use crate::node::poll::{IntoRoutineFactory, Wakers};
 use crate::poll::edge::Deferred;
 use crate::poll::{Budget, Builder, Thread};
 use crate::thread::ThreadId;

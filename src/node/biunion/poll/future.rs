@@ -2,9 +2,8 @@
 //! [race](fn@crate::poll::race) to await either input, or [try_join](fn@crate::poll::try_join) to
 //! serve both.
 //!
-//! A Flush on either side flushes both inputs, and the segment ends once both were read up to
-//! theirs. With `race`, after one side's Flush, drain the other side up to its Flush before
-//! returning; don't `recv` again on a side that read its Flush (it is closed).
+//! A Flush on either side flushes both inputs. With `race`, after one side's Flush, only drain the
+//! other side up to its Flush before returning: the side that read its Flush is closed.
 
 use crate::error::Error;
 use crate::node::biunion::{self, Inputs};

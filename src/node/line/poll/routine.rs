@@ -1,91 +1,11 @@
-//! [`LineRoutine`] is the poll/async counterpart of
-//! [LineRoutine](crate::node::line::routine::LineRoutine) (sync).
-//!
-//! Prefer [FutureRoutine] over raw impls —
-//! it enforces all contracts below by construction.
-//!
-//! The two-input [BiunionRoutine](crate::poll::BiunionRoutine) follows the same contract, per
-//! side.
-//!
-//! Unlike the sync [LineRoutine](crate::node::line::routine::LineRoutine), does NOT require
-//! [std::marker::Send]. Async routines are created on the async thread via
-//! [RoutineFactory](crate::poll::RoutineFactory) and never cross
-//! threads. This allows routines to hold non-Send types like `Rc<RefCell<_>>`
-//! for zero-cost shared state with their futures.
-//!
-//! The factory receives a [LocalWaker](crate::wake::LocalWaker)
-//! for the Output phase. Routines MUST use this to wake Output when they
-//! produce data (as the [output queue](crate::poll::future::output) does).
-//!
-//! ## [routine::TrySend] contract
-//!
-//! [routine::TrySend::try_send] never blocks. A full routine returns
-//! [routine::Accept::Full] with the message and MUST wake the Input phase
-//! ([Wakers::input](crate::poll::Wakers)) once room frees (e.g. in
-//! [routine::Next] or [routine::Poll]). Wake once per refusal, after room frees;
-//! waking while still full just burns a poll. The node retries the held message
-//! before taking anything else. A routine that never refuses never wakes Input.
-//!
-//! Refuse with nothing accepted only if something other than input will free
-//! room, otherwise the wake never comes. [routine::Flush] cannot refuse: it may
-//! arrive while full and must be absorbed, overshooting the bound if need be.
-//!
-//! If the routine needs async processing to handle data received
-//! via [routine::TrySend], it MUST arrange for [routine::Poll] to be woken
-//! (e.g. via a waker stored during a previous [routine::Poll] call).
-//! Failing to do so will deadlock — [routine::Poll] is not automatically
-//! invoked after [routine::TrySend].
-//!
-//! Routines that produce output synchronously in [routine::TrySend]
-//! do not need to wake [routine::Poll].
-//!
-//! [FutureRoutine] handles this via its
-//! [input queue](crate::poll::future::input): a send wakes a parked `recv`.
-//!
-//! ## [routine::Next] contract
-//!
-//! The node's Output phase calls [routine::Next] to drain output. Output
-//! is NOT polled automatically — the routine MUST wake the Output phase
-//! when it produces data, through its [LocalWaker](crate::wake::LocalWaker), as the
-//! [output queue](crate::poll::future::output) does. `next` returns data, not readiness (that
-//! would be a second protocol), and the node doesn't wake Work per pull (spurious polls): a
-//! routine bounding its output wakes whatever waits on the room `next` freed.
-//!
-//! ## [routine::Poll] contract
-//!
-//! [routine::Poll::poll] receives the node's [Context](crate::poll::Context):
-//! its wakers and its timer.
-//!
-//! - [core::task::Poll::Pending] — async work in progress.
-//! - [core::task::Poll::Ready] — routine finished processing after
-//!   [routine::Flush].
-//!
-//! After [routine::Flush], [routine::Poll] is invoked once. If the routine
-//! returns Ready, the flush is complete. If it returns Pending, the
-//! runtime will NOT wake the routine again — the routine must arrange
-//! for itself to be woken (e.g. by handing its waker to an I/O source,
-//! timer, or interrupt that will fire). The node will be waiting for
-//! a Ready signal to eventually arrive. Failure to wake itself leads
-//! to deadlock.
-//!
-//! Returning Ready outside of a flush is a fatal error.
-//!
-//! Returning [crate::error::ErrorKind::Closed] is a fatal error.
-//!
-//! ## TL;DR
-//!
-//! - Output data? Wake Output via the factory's [LocalWaker](crate::wake::LocalWaker). Output is NOT polled automatically.
-//! - Full? Return [routine::Accept::Full] and wake Input once there is room.
-//! - Need async work after [routine::TrySend]? Wake Work (e.g. via the [input queue](crate::poll::future::input)).
-//! - After [routine::Flush], return [core::task::Poll::Ready] from [routine::Poll] (immediately or eventually). Deadlock otherwise.
-//! - Never return [core::task::Poll::Ready] outside flush. Fatal error.
-//! - Never return [crate::error::ErrorKind::Closed] from [routine::Poll]. Fatal error — the routine does not manage its own lifecycle.
-//!
-//! Think this is too many rules? Just use [FutureRoutine] — it handles all of it for you.
+//! [LineRoutine], the poll counterpart of the sync
+//! [LineRoutine](crate::node::line::routine::LineRoutine).
 
 use crate::node::routine;
 use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
+/// The routine of a poll [Line](crate::poll::Line). Implementing it promises the
+/// [contract](crate::poll::RoutineFactory#contract).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll line routine from `{InType}` to `{OutType}`",
     note = "needs the supertraits of `poll::LineRoutine` and an explicit `impl poll::LineRoutine<{InType}, {OutType}> for {Self}`"

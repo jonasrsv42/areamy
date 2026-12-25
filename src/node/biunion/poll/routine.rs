@@ -1,24 +1,14 @@
-//! [`BiunionRoutine`] for poll biunion nodes — two typed inputs, one output.
-//!
-//! Same contract as [line's LineRoutine](crate::poll::LineRoutine)
-//! but with two [routine::TrySend] impls dispatched via [Left](biunion::Left)
-//! and [Right](biunion::Right) markers.
-//!
-//! See [line's routine docs](crate::node::line::poll::routine) for the full
-//! contract (try_send, flush, poll, output waking).
-//!
-//! ## Per side
-//!
-//! Each side is its own Input phase holding its own refused message. After
-//! [routine::Accept::Full] on a side, wake that side's Input
-//! ([`wakers.input.left`](crate::poll::Wakers) / `right`) once it has
-//! room. A routine with one budget for both sides wakes every side it refused.
-//! Sides drain independently: one side holding never stops the other.
+//! [BiunionRoutine], the poll counterpart of the sync
+//! [BiunionRoutine](crate::node::biunion::routine::BiunionRoutine).
 
 use crate::node::biunion::Inputs;
 use crate::node::{biunion, routine};
 use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
+/// The routine of a poll [Biunion](crate::poll::Biunion). Implementing it promises the
+/// [contract](crate::poll::RoutineFactory#contract), per side: each holds its own refused message
+/// and drains independently, so one side holding never stops the other. A routine with one budget
+/// for both sides wakes every side it refused.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll biunion routine from (`{LeftType}`, `{RightType}`) to `{OutType}`",
     note = "needs the supertraits of `poll::BiunionRoutine` and an explicit `impl poll::BiunionRoutine<{LeftType}, {RightType}, {OutType}> for {Self}`"

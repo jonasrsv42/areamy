@@ -1,10 +1,9 @@
-//! [BiunionBuilder] sets a poll biunion's options before it exists, from
-//! `thread.builder().biunion()`.
+//! [BiunionBuilder], a poll biunion's options.
 
 use super::node::Biunion;
 use super::types::{BiunionConstraint, Types};
 use crate::node::biunion::{Inputs, Side};
-use crate::node::poll::factory::{IntoRoutineFactory, Wakers};
+use crate::node::poll::{IntoRoutineFactory, Wakers};
 use crate::poll::edge::Deferred;
 use crate::poll::{Budget, Builder, Thread};
 use crate::thread::ThreadId;
@@ -38,13 +37,9 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages per input edge at `multiplicity`, signals included: its sync
-    /// bridge, or each parent's edge. Its producers wait while it is full: until Input drains it,
-    /// or, once the routine refuses, until the routine makes room. Each side is bounded
-    /// independently. `None` is unbounded, the default.
-    ///
-    /// Close is fast: under backpressure, what is still in flight past the routine is dropped.
-    /// Flush before closing to deliver everything.
+    /// Hold at most `bound` messages per input edge at `multiplicity`, as
+    /// [LineBuilder::bounded](crate::poll::LineBuilder::bounded). Each side is bounded
+    /// independently.
     pub fn bounded<S: Side>(
         mut self,
         multiplicity: S,

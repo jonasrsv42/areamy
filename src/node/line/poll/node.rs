@@ -19,10 +19,6 @@
 //!
 //! The input's node is reserved at mint, so nodes mint in any order and a node never added
 //! leaves its slot empty at build.
-//!
-//! Stores a [RoutineFactory] instead of the routine. The factory is [Send]
-//! (crosses threads during spawn). The routine is created on the async
-//! thread and does NOT need to be [Send].
 
 use super::builder::Options;
 use super::types::{LineConstraint, Types};
@@ -33,7 +29,7 @@ use crate::error::Error;
 use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::phases;
-use crate::node::poll::factory::{IntoRoutineFactory, RoutineFactory, Wakers};
+use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready, Wired};
@@ -104,14 +100,8 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Line] with neither end wired, running `routine`: an async fn, or a
-    /// [RoutineFactory].
-    ///
-    /// Resolve input and output via wiring methods:
-    /// - `.input()` → resolve input to Sync
-    /// - `.output()` → resolve output to Sync
-    /// - `up.via(node)` → Async input (adds parent `up`)
-    /// - consumed by `node.via(down)` → Deferred output (Upstream)
+    /// Create a [Line] with neither end [wired](crate::node::line::poll::node), running
+    /// [`routine`](crate::poll#routines).
     pub fn line<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -147,7 +137,6 @@ impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     ) -> Self {
         Self {
             factory,
-            // Reserved at mint: a node never added leaves its slot empty at build.
             input: reservations.reserve(),
             output: Null::new(),
             options,

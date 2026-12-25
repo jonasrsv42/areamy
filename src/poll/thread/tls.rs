@@ -15,7 +15,7 @@
 //! This is the stable-Rust stand-in for passing the timer through the
 //! `Context` (unstable `context_ext`). Once that rides stable, the
 //! attach site is the `Context`-building `FutureRoutine::poll`
-//! (node/poll/future.rs, which has `cx.timer` in scope); `SleepFut` then reads the timer from
+//! (node/poll/future/routine.rs, which has `cx.timer` in scope); `SleepFut` then reads the timer from
 //! `cx.ext()` and this module gets deleted. Caveat for that migration:
 //! a cx-carried extension is stripped by any layer that rebuilds a
 //! `Context` via plain `from_waker` — a pattern TLS survives today.

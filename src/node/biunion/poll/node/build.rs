@@ -9,7 +9,7 @@ use crate::message::Message;
 use crate::node::biunion::Inputs;
 use crate::node::biunion::poll::phases;
 use crate::node::biunion::poll::types::Types;
-use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::{RoutineFactory, Wakers};
 use crate::poll::edge::{self, Deferred, OutputKind};
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::poll::input::{Ready, Wired};

@@ -1,8 +1,7 @@
 //! Async fns as poll routines: a [FutureRoutine] runs one from a node's input to its output.
 //!
-//! The async fn takes the [Receiver] of the node's input and the [Sender] of its output. Where the
-//! node has several inputs, their receivers are one parameter, the node's bundle of them, and so are
-//! the senders of several outputs:
+//! The async fn takes the [Receiver] of the node's input and the [Sender] of its output. Several
+//! inputs are one parameter, the node's bundle of their receivers, and so are several outputs:
 //!
 //! ```
 //! use areamy::Error;
@@ -37,12 +36,10 @@
 //! ```
 //!
 //! A closure is passed the same way with its parameters' types written,
-//! `|input: Receiver<_>, output: Sender<_>| async move { .. }`. The async fn runs once per segment,
-//! so a closure can't move a capture into its future: [once::factory] runs one segment, from an
-//! [FnOnce]. For concurrent sub-tasks, use
-//! [try_join](fn@super::try_join) or [race](fn@super::race).
-//!
-//! A node of a new shape runs async fns once its bundles implement [Receivers] and [Senders].
+//! `|input: Receiver<_>, output: Sender<_>| async move { .. }`; one that moves a capture into its
+//! future goes through [once::factory]. For concurrent sub-tasks, use
+//! [try_join](fn@super::try_join) or [race](fn@super::race). To run async fns on a node of your own,
+//! see [new shapes](Receivers#new-shapes).
 
 mod deadline;
 pub mod input;

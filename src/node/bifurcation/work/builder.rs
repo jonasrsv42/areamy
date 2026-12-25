@@ -4,7 +4,7 @@ use crate::node::bifurcation::work::{Bifurcation, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// Options for a [Bifurcation]. They are set up front, as the node is created together with its
+/// Options for a [Bifurcation]. They are set up front, since the node is created together with its
 /// input edge and a bound can't be added to an edge later.
 pub struct BifurcationBuilder<'params, T: Types> {
     bound: Option<NonZeroUsize>,
@@ -21,8 +21,8 @@ impl<'params, T: Types> BifurcationBuilder<'params, T> {
         }
     }
 
-    /// Hold at most `bound` messages in the input, signals included; producers wait while it
-    /// is full. `None` is unbounded, the default.
+    /// Keep at most `bound` messages waiting in the input, signals included. Whoever pushes has to
+    /// wait while it is full. Unbounded unless you set it.
     pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
         self.bound = bound.into();
         self

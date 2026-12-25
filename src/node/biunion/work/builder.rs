@@ -5,8 +5,8 @@ use crate::node::biunion::work::{Biunion, Input, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// Options for a [Biunion]. They are set up front, as the node is created together with its input
-/// edges and a bound can't be added to an edge later.
+/// Options for a [Biunion]. They are set up front, since the node is created together with its
+/// input edges and a bound can't be added to an edge later.
 pub struct BiunionBuilder<'params, T: Types> {
     left: Option<NonZeroUsize>,
     right: Option<NonZeroUsize>,
@@ -24,9 +24,9 @@ impl<'params, T: Types> BiunionBuilder<'params, T> {
         }
     }
 
-    /// Hold at most `bound` messages in the input at `multiplicity`, signals included; its
-    /// producers wait while it is full. Each side is bounded independently. `None` is unbounded,
-    /// the default.
+    /// Keep at most `bound` messages waiting in the input at `multiplicity`, signals included.
+    /// Whoever pushes has to wait while it is full. Each side has a bound of its own. Unbounded
+    /// unless you set it.
     pub fn bounded<S: Side>(
         mut self,
         multiplicity: S,

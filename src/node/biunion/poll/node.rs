@@ -51,7 +51,7 @@ where
 {
 }
 
-/// Only with a [Deferred] output, as only then can another node own us.
+/// Only with a [Deferred] output, since only then can another node own this one.
 impl<'params, LeftKind, RightKind, T> Threaded
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
@@ -98,6 +98,10 @@ where
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// Create a [Biunion], not connected to anything yet. `routine` is usually an `async fn`, see
     /// [routines](crate::poll#routines).
+    ///
+    /// Every node made from a thread has to end up in it. Either [add](Thread::add) it, or connect
+    /// it with `via` to a node that is added. If you leave one out the whole thread fails when it
+    /// starts.
     pub fn biunion<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -153,8 +157,8 @@ where
     T: Types<'params>,
 {
     /// Open the output, so that any number of consumers can be added with `pushes`. Each of them
-    /// gets a copy, hence `Clone`. If your data can't be cloned, hand the node to its one consumer
-    /// with `via`.
+    /// gets a copy, so the data has to be [Clone]. If yours can't be, hand the node to its one
+    /// consumer with `via`.
     pub fn output(self) -> Biunion<'params, LeftKind, RightKind, Sync, T>
     where
         T::Out: Clone + Send,

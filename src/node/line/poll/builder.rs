@@ -9,13 +9,12 @@ use core::num::NonZeroUsize;
 /// Kept in the node, because the edges they apply to are only created later.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Options {
-    /// Messages each input edge holds; `None` is unbounded.
     pub(crate) bound: Option<NonZeroUsize>,
     pub(crate) budget: Budget,
 }
 
 /// Options for a poll line, as in `thread.builder().line().bounded(bound).build(routine)`. They
-/// come before the line itself, because connecting an input creates its edge right away.
+/// come before the line itself, because [Line::input] creates its edge right away.
 #[must_use = "build the line with `.build(routine)`"]
 pub struct LineBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
@@ -32,8 +31,8 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> LineBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages, signals included, in each edge into the node. Producers wait
-    /// while theirs is full. `None`, the default, is unbounded.
+    /// Keep at most `bound` messages waiting in each edge into the node, signals included. Whoever
+    /// pushes into a full one has to wait. Unbounded unless you set it.
     ///
     /// Closing does not wait for the routine to finish, so messages can get lost. Flush first if
     /// you need all of them.

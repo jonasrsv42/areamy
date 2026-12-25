@@ -31,8 +31,8 @@ pub use input::{Input, InputSide};
 pub use output::Output;
 pub use work::Work;
 
-/// The types one biunion node is built from. Bounds live here once, so phases take a single
-/// `T: Types`.
+/// All the types of a biunion in one place, so that a phase can say `T: Types` and get the bounds
+/// with it.
 pub trait Types {
     type Left;
     type Right;
@@ -46,7 +46,7 @@ pub trait Types {
     type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
-/// Never created, it only carries the types so that [PhaseConstraint::phases] can infer them.
+/// [Types] made of plain generics, so that [PhaseConstraint::phases] can infer them.
 pub struct PhaseConstraint<
     LeftType,
     RightType,
@@ -117,7 +117,7 @@ where
 /// What the phases share. They run one at a time on the same thread, so a [RefCell] will do.
 pub(crate) struct SharedState<T: Types> {
     input: Inputs<Phase<T::LeftInlet>, Phase<T::RightInlet>>,
-    /// Which sides still feed the node; the node ends with its last.
+    /// Which sides are still open. The node ends when the last one closes.
     open: Inputs<bool, bool>,
     work: Phase<T::Routine>,
     output: Phase<T::Output>,
@@ -164,8 +164,8 @@ where
     OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     /// Also gives `output_wake` to every output edge before anything is pushed, so that one that
-    /// refused a message can wake us when it has room. We can't do it earlier, as the waker does
-    /// not exist before the graph is built.
+    /// refused a message can wake Output when it has room. We can't do it earlier, since the waker
+    /// does not exist before the graph is built.
     pub fn phases(
         input: Inputs<Phase<LeftInletType>, Phase<RightInletType>>,
         work: Phase<RoutineType>,

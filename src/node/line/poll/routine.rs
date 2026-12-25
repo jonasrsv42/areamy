@@ -1,5 +1,5 @@
-//! [LineRoutine], the poll counterpart of the sync
-//! [LineRoutine](crate::node::line::routine::LineRoutine).
+//! A [LineRoutine] for poll nodes, which can refuse a message instead of blocking. Work nodes have
+//! [one of their own](crate::node::line::routine::LineRoutine).
 
 use crate::node::routine;
 use crate::poll::future::{FutureRoutine, Receiver, Sender};

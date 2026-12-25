@@ -4,7 +4,7 @@
 //!
 //! A Flush on either side reaches both receivers, and both have to read it before the function
 //! returns. So with `race`, once one side has read its Flush keep reading only the other until it
-//! has too. The flushed one would just return `Closed`.
+//! has too. Reading the flushed one again returns `Closed`, and passing that on is a fatal error.
 
 use crate::error::Error;
 use crate::node::biunion::{self, Inputs};

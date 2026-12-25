@@ -9,24 +9,25 @@ use core::num::NonZeroUsize;
 ///
 /// # New shapes
 ///
-/// Building a node with other inputs? Implement this for your own struct by forwarding to each
+/// To build a node with other inputs, implement this for your own struct by forwarding to each
 /// field, and [Senders](super::Senders) in the same way if it has several outputs.
 ///
-/// The node keeps the other side of the queues. Give that [TrySend](crate::TrySend) for each input
-/// and [Next](crate::Next) for each output, then [FutureRoutine](super::FutureRoutine) has them too
-/// and can implement the routine trait of your node.
+/// The node writes into [Self::Senders], so give that [TrySend](crate::TrySend) for each input. It
+/// reads from [Senders::Receivers](super::Senders::Receivers), so give that [Next](crate::Next) for
+/// each output. Then [FutureRoutine](super::FutureRoutine) has them too and can implement the
+/// routine trait of your node.
 pub trait Receivers: Sized {
-    /// The wakers the node hands over in [Wakers::input](crate::poll::Wakers::input), one per
-    /// receiver.
+    /// One waker for each receiver, as the node has them in
+    /// [Wakers::input](crate::poll::Wakers::input).
     type Wakers;
-    /// The sending side, kept by the node.
+    /// Where the node writes the input.
     type Senders;
-    /// Create the queues. The node keeps the senders, and [Self::receivers] makes the other side.
-    /// `home` is the context the routine is polled with.
+    /// Create the queues. The node keeps the senders, and [Self::receivers] gives the future
+    /// something to read from. `home` is the context the routine is polled with.
     fn channel(wakers: Self::Wakers, home: Context, bound: Option<NonZeroUsize>) -> Self::Senders;
     /// Receivers for the next future.
     fn receivers(senders: &Self::Senders) -> Self;
-    /// Sends every receiver its [Input::Flush](input::Input::Flush).
+    /// Put a [Flush](input::Input::Flush) in every queue.
     fn flush(senders: &Self::Senders) -> Result<(), Error>;
     /// Get the queues ready for the next future. An error if the last one returned before it had
     /// read everything, the Flush included.

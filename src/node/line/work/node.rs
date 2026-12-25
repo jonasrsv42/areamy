@@ -1,4 +1,3 @@
-//! [Line], the work node that runs a [LineRoutine].
 use crate::closed;
 use crate::edge::fanout::Fanout;
 use crate::edge::sync::Receiver;
@@ -61,14 +60,14 @@ pub struct Line<'params, T: Types> {
     /// Upstreams we schedule.
     pub workers: Vec<Box<dyn Workable<ThreadId = T::ThreadId> + 'params>>,
 
-    /// Edges that we push output into. A refused message waits here, and nothing new leaves the
-    /// routine until it is delivered.
+    /// Edges that the output goes into. If one is full its message waits here, and nothing new
+    /// leaves the routine until it is delivered.
     pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
     /// Input to our current node that upstreams push into.
     pub input: Receiver<Message<T::In, T::Signal>>,
 
-    /// A Flush or Marker held until the routine is drained; outputs go out one per round.
+    /// A Flush or Marker that waits until the routine has nothing more to send.
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
 }
 
@@ -90,8 +89,8 @@ impl<T> Workable for Line<'_, T>
 where
     T: Types<Routine: LineRoutine<T::In, T::Out>>,
 {
-    /// One small step. We push at most one message and return, so that whoever schedules us can
-    /// take it before we make more.
+    /// One small step. Push at most one message and return, so that whoever schedules this node can
+    /// take it before it makes more.
     fn work(&mut self) -> Result<(), Error> {
         let Line {
             worker,
@@ -101,23 +100,23 @@ where
             pending,
         } = self;
 
-        // Finish last round's push, or push one new message. Return even when the resume
-        // completes: carrying on could block in `wait_front` after pushing.
+        // Finish the last push if we are in the middle of one. Then return even if it went through,
+        // since going on could block in `wait_front` after pushing.
         let Some(ready) = outputs.ready() else {
-            // Complete or still suspended, this round is done; the fan-out remembers which.
+            // The fan-out remembers if it is still waiting for room, so we can ignore the answer.
             let _ = outputs.resume(type_name::<T::Routine>())?;
             return Ok(());
         };
 
         match next_message::<T>(worker, workers, input, pending)? {
             Incoming::Message(message) => {
-                // A refused message stays in the fan-out; the next round resumes it.
+                // If it was refused it stays in the fan-out, and the next round goes on with it.
                 let _ = ready.push(message)?;
                 Ok(())
             }
             Incoming::Closed => {
-                // Close the outputs too, so children see it. Other errors, the routine's
-                // `Closed` included, leave them to close on drop.
+                // Close the outputs too, so that downstream sees it. On any other error, also a
+                // `Closed` from the routine, they close when the node is dropped.
                 let _ = outputs.close();
                 Err(closed!())
             }
@@ -151,7 +150,7 @@ where
 /// The next message to push. What the routine already has goes first, then a waiting signal, then
 /// new input. That order is what keeps a Flush behind the data it flushed out.
 ///
-/// Upstreams only run once our input is empty. So one that got stuck because our input was full
+/// Upstreams only run once the input is empty. So one that got stuck because the input was full
 /// always has room when it runs again.
 fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
     worker: &mut T::Routine,
@@ -174,7 +173,8 @@ fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
             }
             Ok(Some(Message::Marker(origin))) => *pending = Some(Message::Marker(origin)),
             Ok(None) => {
-                // No parents left: block on the edge. Closed once it can never fill.
+                // No upstreams left to run, so block on the edge. It is closed once nothing more
+                // can arrive.
                 if workers.is_empty() {
                     match input.wait_front() {
                         Err(error) if error.is_closed() => {
@@ -184,7 +184,7 @@ fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
                     }
                 }
                 // The edge closes itself when every producer is gone, so we don't have to check
-                // whether our last parent is.
+                // whether our last upstream is.
                 work_each(workers)?;
             }
             Err(error) if error.is_closed() => return Ok(Incoming::Closed),

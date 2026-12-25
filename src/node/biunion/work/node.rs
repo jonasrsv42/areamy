@@ -20,9 +20,6 @@ use core::num::NonZeroUsize;
 
 /// All the types of a [Biunion] in one place, so that an impl can say `T: Types` and get the bounds
 /// with it.
-///
-/// `Routine` has no bound on purpose. That way the error for a wrong routine shows up at
-/// [Biunion::of], where you made the mistake.
 pub trait Types {
     type Left: Send;
     type Right: Send;
@@ -32,8 +29,7 @@ pub trait Types {
     type Routine;
 }
 
-/// Never created, it only carries the types of a [Biunion]. They are plain generics so that the
-/// compiler can infer them, which it can't do through [Types].
+/// [Types] made of plain generics, so that the compiler can infer them.
 pub struct BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
@@ -67,8 +63,8 @@ where
 /// The upstreams that feed one side.
 pub type Parents<'params, ThreadIdType> = Vec<Box<dyn Workable<ThreadId = ThreadIdType> + 'params>>;
 
-/// The two input edges. Both of them wake the same `parker`, so that we can sleep until either has
-/// something.
+/// The two input edges. Both of them wake the same `parker`, so that the node can sleep until
+/// either has something.
 pub struct Input<T: Types> {
     pub left: waking::Receiver<Message<T::Left, T::Signal>>,
     pub right: waking::Receiver<Message<T::Right, T::Signal>>,
@@ -76,12 +72,11 @@ pub struct Input<T: Types> {
 }
 
 impl<T: Types> Input<T> {
-    /// Block until either side has data; `Closed` when neither can.
+    /// Block until either side has something to read. `Closed` once neither can get any more.
     fn wait_any(&self) -> Result<(), Error> {
         multiedge::wait_any(&self.parker, &[&self.left, &self.right])
     }
 
-    /// Both sides wake one [Parker]; each has its own bound (`None` is unbounded).
     pub(super) fn new(left: Option<NonZeroUsize>, right: Option<NonZeroUsize>) -> Self {
         let parker = Parker::new();
         Self {
@@ -92,7 +87,7 @@ impl<T: Types> Input<T> {
     }
 }
 
-/// A work node with two inputs and one output, good for merging two streams. When one input closes
+/// A work node with two inputs and one output, where two streams become one. When one input closes
 /// it carries on with the other.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Biunion<'params, T: Types> {
@@ -100,13 +95,13 @@ pub struct Biunion<'params, T: Types> {
 
     pub workers: Inputs<Parents<'params, T::ThreadId>, Parents<'params, T::ThreadId>>,
 
-    /// Edges that we push output into. A refused message waits here, and nothing new leaves the
-    /// routine until it is delivered.
+    /// Edges that the output goes into. If one is full its message waits here, and nothing new
+    /// leaves the routine until it is delivered.
     pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
     pub input: Input<T>,
 
-    /// A Flush or Marker held until the routine is drained; outputs go out one per round.
+    /// A Flush or Marker that waits until the routine has nothing more to send.
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
 }
 
@@ -132,8 +127,8 @@ impl<T> Workable for Biunion<'_, T>
 where
     T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>,
 {
-    /// One small step. We push at most one message and return, so that whoever schedules us can
-    /// take it before we make more.
+    /// One small step. Push at most one message and return, so that whoever schedules this node can
+    /// take it before it makes more.
     fn work(&mut self) -> Result<(), Error> {
         let Biunion {
             routine,
@@ -143,23 +138,24 @@ where
             pending,
         } = self;
 
-        // Finish last round's push, or push one new message. Return even when the resume
-        // completes: carrying on could block in `wait_any` after pushing.
+        // Finish the last push if we are in the middle of one. Then return even if it went through,
+        // since going on could block in `wait_any` after pushing.
         let Some(ready) = outputs.ready() else {
-            // Complete or still suspended, this round is done; the fan-out remembers which.
+            // The fan-out remembers if it is still waiting for room, so we can ignore the answer.
             let _ = outputs.resume(type_name::<T::Routine>())?;
             return Ok(());
         };
 
         match next_message::<T>(routine, workers, input, pending)? {
             Incoming::Message(message) => {
-                // A refused message stays in the fan-out; the next round resumes it.
+                // If it was refused it stays in the fan-out, and the next round goes on with it.
                 let _ = ready.push(message)?;
                 Ok(())
             }
             Incoming::Closed => {
-                // Both inputs closed: close the outputs too, so children see it. Other errors, the
-                // routine's `Closed` included, leave them to close on drop.
+                // Both inputs closed. Close the outputs too, so that downstream sees it. On any
+                // other error, also a `Closed` from the routine, they close when the node is
+                // dropped.
                 let _ = outputs.close();
                 Err(closed!())
             }
@@ -213,7 +209,7 @@ fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
             return Ok(Incoming::Message(signal));
         }
 
-        // A closed side just stops feeding: the node ends with its last input.
+        // A closed side has nothing more to give, but the node only ends when both are closed.
         let left_closed = match input.left.poll() {
             Ok(Some(message)) => {
                 accept(routine, pending, message, biunion::Left)?;
@@ -237,7 +233,8 @@ fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
         if left_closed && right_closed {
             return Ok(Incoming::Closed);
         }
-        // No parents left: block until either edge has data. Closed once neither can.
+        // No upstreams left to run, so block until either edge has something. Closed once neither
+        // can get any more.
         if workers.left.is_empty() && workers.right.is_empty() {
             match input.wait_any() {
                 Err(error) if error.is_closed() => {

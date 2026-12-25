@@ -6,11 +6,11 @@ use crate::wake::LocalWaker;
 ///
 /// With several inputs there is one waker for each, as in `wakers.input.left`.
 pub struct Wakers<InputType = LocalWaker, OutputType = LocalWaker> {
-    /// Wakes the input phase, which drains the input edge.
+    /// Wake it when you have room for more input.
     pub input: InputType,
     /// The same context the routine is polled with. Use it to wake the routine from outside a poll,
     /// or to have its timer wake it at a deadline.
     pub work: Context,
-    /// Wakes the output phase, which drains the routine's output.
+    /// Wake it when you have output to give.
     pub output: OutputType,
 }

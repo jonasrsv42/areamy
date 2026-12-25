@@ -1,5 +1,5 @@
-//! A [FutureRoutine](crate::poll::FutureRoutine) that runs a single future. Good for when the
-//! future needs to own something there is only one of, like a connection:
+//! A [FutureRoutine](crate::poll::FutureRoutine) that runs a single future. Use it when the future
+//! needs to own something there is only one of, like a connection:
 //!
 //! ```
 //! # use areamy::poll::future::{Receiver, Sender, once};
@@ -11,13 +11,17 @@
 //! });
 //! ```
 //!
-//! It ends at the first Flush. Data or another Flush after that is an [Exhausted] error, as nobody
-//! would read it.
+//! It ends at the first Flush. Data or another Flush after that is an [Exhausted] error, since
+//! nobody would read it.
+//!
+//! The closure is called when the routine is first polled. If the node closes before that it never
+//! runs, and what it captured is dropped.
 
 use crate::node::poll::future::{Factory, Futures, Receivers, Senders};
 use alloc::fmt;
 
-/// Input arrived after a [once](self) routine had finished.
+/// Input arrived after a [once](self) routine had finished. You can tell it from other errors with
+/// `error.is::<Exhausted>()`.
 #[derive(Debug)]
 pub struct Exhausted;
 
@@ -32,7 +36,7 @@ impl fmt::Display for Exhausted {
 
 impl core::error::Error for Exhausted {}
 
-/// An [FnOnce] that makes a routine's one future.
+/// Makes one future and no next one, since an [FnOnce] can only be called once.
 pub struct Once<F>(F);
 
 impl<InputType, OutputType, F, Fut> Futures<InputType, OutputType, Fut> for Once<F>

@@ -1,5 +1,5 @@
-//! The kinds of a [`Biunion`](super::node::Biunion) change as it gets connected, but all its other
-//! types stay the same. So we keep the kinds as generics of their own and put the rest into one
+//! How a [`Biunion`](super::node::Biunion) is connected changes its type, but all its other types
+//! stay the same. So how it is connected stays generic on the node, and the rest goes into one
 //! `T: Types`.
 
 use crate::biunion::Inputs;
@@ -23,8 +23,7 @@ pub trait Types<'params>: 'params {
         >;
 }
 
-/// Never created, it only carries the types of a biunion. They are plain generics so that the
-/// compiler can infer them, which it can't do through [Types].
+/// [Types] made of plain generics, so that the compiler can infer them.
 pub struct BiunionConstraint<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>(
     PhantomData<fn() -> (LeftType, RightType, OutType, Signal, ThreadIdType, Factory)>,
 );

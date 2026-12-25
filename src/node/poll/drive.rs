@@ -10,7 +10,6 @@ use core::mem;
 /// flushing. The routine wakes Output itself when it produces something.
 pub(crate) struct Drive<'a, RoutineType, SignalType> {
     pub(crate) routine: &'a mut RoutineType,
-    /// Output's waker.
     pub(crate) output: &'a LocalWaker,
     pub(crate) state: &'a mut NodeState<SignalType>,
 }
@@ -26,8 +25,7 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
                         return Err(fatal!("expected Flushing state"));
                     };
                     *self.state = NodeState::FlushReady(signal);
-                    // Flush complete. Output must drain remaining output
-                    // and forward the Flush signal downstream.
+                    // The flush is done, so Output can send what is left and then the Flush.
                     self.output.wake();
                 }
                 Ok(core::task::Poll::Pending)
@@ -38,8 +36,7 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
                         "routine returned Ready without pending flush or close"
                     ));
                 }
-                // No wake — routine is responsible for waking Output
-                // when it produces data.
+                // No wake here, since the routine wakes Output itself when it produces something.
                 Ok(core::task::Poll::Pending)
             }
             NodeState::MarkerReady(_) => {
@@ -48,19 +45,19 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
                         "routine returned Ready without pending flush or close"
                     ));
                 }
-                // Routine got one poll cycle. Output must drain any
-                // produced output and forward the marker downstream.
+                // The routine had its chance to hand over what it has, so Output can send that and
+                // then the Marker.
                 self.output.wake();
                 Ok(core::task::Poll::Pending)
             }
-            // Nothing for the routine to do while a signal is on its way out. If it wakes us
-            // meanwhile that wake is lost here, so Output wakes us again when the signal is gone.
+            // Nothing for the routine to do while a signal is on its way out. If it wakes Work
+            // meanwhile that wake is lost here, so Output wakes Work again when the signal is gone.
             NodeState::FlushReady(_) | NodeState::Forwarding => Ok(core::task::Poll::Pending),
         }
     }
 
-    /// Poll the routine. `Closed` from a routine is fatal: routines handle close, never propagate
-    /// it.
+    /// Poll the routine. It doesn't decide when the graph ends, so `Closed` from it is a fatal
+    /// error.
     fn poll_routine(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
         match routine::Poll::poll(self.routine, cx) {
             Ok(poll) => Ok(poll),

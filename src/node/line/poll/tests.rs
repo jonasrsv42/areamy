@@ -96,9 +96,7 @@ fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     owned::<Line<'params, Async, Deferred, T>>();
 }
 
-// ============================================================
-// GraphBuilder — input first, then output
-// ============================================================
+// GraphBuilder, input first, then output
 
 #[test]
 fn input_sync_output_sync() {
@@ -114,9 +112,7 @@ fn input_sync_deferred_sink() {
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
-// ============================================================
-// GraphBuilder — output first, then input
-// ============================================================
+// GraphBuilder, output first, then input
 
 #[test]
 fn output_sync_input_sync() {
@@ -134,9 +130,7 @@ fn output_sync_then_parent() {
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
-// ============================================================
-// GraphBuilder — async input via parent
-// ============================================================
+// GraphBuilder, async input via parent
 
 #[test]
 fn parent_output_sync() {
@@ -163,9 +157,7 @@ fn multiple_parents_output_sync() {
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
-// ============================================================
-// Upstream — consumed as parent
-// ============================================================
+// Upstream, consumed as parent
 
 #[test]
 fn sync_deferred_as_parent() {
@@ -207,9 +199,7 @@ fn async_deferred_as_parent() {
     assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 3);
 }
 
-// ============================================================
-// GraphBuilder — direct sink output
-// ============================================================
+// GraphBuilder, direct sink output
 
 #[test]
 fn input_sync_direct_sink() {
@@ -244,9 +234,7 @@ fn direct_sink_before_parent() {
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
-// ============================================================
 // Options reach the built phases
-// ============================================================
 
 type WorkSink = work::DynSink<'static, Message<usize>>;
 
@@ -402,9 +390,7 @@ fn options_survive_output_first_and_a_sink() {
     assert_eq!(downstream.len().unwrap(), 1);
 }
 
-// ============================================================
 // The input slot is reserved at mint
-// ============================================================
 
 #[test]
 fn a_minted_node_never_built_leaves_its_slot_empty() {

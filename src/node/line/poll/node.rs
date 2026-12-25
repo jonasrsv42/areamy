@@ -57,8 +57,9 @@ where
 {
 }
 
-/// Only with a [Deferred] output, as only then can another node own us. For the other outputs the
-/// compiler would complain about the thread, instead of about the output that is already taken.
+/// Only with a [Deferred] output, since only then can another node own this one. For the other
+/// outputs the compiler would complain about the thread, instead of about the output that is
+/// already taken.
 impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
 where
     InKind: InputKind,
@@ -88,6 +89,10 @@ where
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// Create a [Line], not connected to anything yet. `routine` is usually an `async fn`, see
     /// [routines](crate::poll#routines).
+    ///
+    /// Every node made from a thread has to end up in it. Either [add](Thread::add) it, or connect
+    /// it with `via` to a node that is added. If you leave one out the whole thread fails when it
+    /// starts.
     pub fn line<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -153,8 +158,8 @@ impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, Ou
 
 impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferred, T> {
     /// Open the output, so that any number of consumers can be added with `pushes`. Each of them
-    /// gets a copy, hence `Clone`. If your data can't be cloned, hand the node to its one consumer
-    /// with `via`.
+    /// gets a copy, so the data has to be [Clone]. If yours can't be, hand the node to its one
+    /// consumer with `via`.
     ///
     /// Without `Clone` this does not compile:
     ///
@@ -206,7 +211,7 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     }
 }
 
-/// `up.via(line)`: the line now owns `up` and gets its input from it.
+/// This is `up.via(line)`. The line now owns `up` and gets its input from it.
 impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Line<'params, Deferred, OutKind, T>
 where
@@ -231,7 +236,7 @@ where
     }
 }
 
-/// `up.via(line)` once more, as a line can own several parents.
+/// This is `up.via(line)` once more, since a line can own several upstreams.
 impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Line<'params, Async, OutKind, T>
 where
@@ -319,7 +324,8 @@ fn assemble<'params, T, TargetType, OutputType>(
     graph.add(output_slot, output_phase);
 }
 
-/// `Self: Send` looks redundant, but the compiler can't see it while the kinds are generic.
+/// `Self: Send` looks redundant, but the compiler can't see it while `InKind` and `OutKind` are
+/// generic.
 impl<'params, InKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Line<'params, InKind, OutKind, T>
 where
@@ -338,7 +344,8 @@ where
     }
 }
 
-/// Another node owns us. It gives us the edge to push into, and we join its graph.
+/// For when another node owns this one. The owner gives it an edge to push into, and both end up in
+/// the same graph.
 impl<'params, InKind, T> Upstream<'params> for Line<'params, InKind, Deferred, T>
 where
     InKind: Wired,

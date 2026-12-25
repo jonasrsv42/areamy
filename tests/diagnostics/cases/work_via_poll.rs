@@ -1,5 +1,6 @@
 // A work node `via` a poll node: a work node can't own one.
 #![allow(unused)]
+// hint: from an open output into an open input
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::poll::{self, future::line::FutureRoutine};
 use areamy::work::Line;

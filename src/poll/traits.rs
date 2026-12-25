@@ -20,9 +20,8 @@ use crate::thread::{ThreadId, Threaded};
 /// [GraphBuilder::build](crate::poll::graph::GraphBuilder::build).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned by a poll node",
-    note = "owning moves the node: move one of several ends with `at`; `at_mut` / `at_ref` only borrow",
-    note = "a work node can't be owned by a poll node: bridge with a Sync input (`.input()` + `pushes`)",
-    note = "a poll node with `.output()` can't also be owned (`via`): feed consumers with `pushes` or `tee`"
+    note = "only a whole poll node can be owned here, moved rather than borrowed, and before its output is opened, e.g. by `.output()`",
+    note = "to connect without owning, use `pushes` from an open output into an open input, e.g. after `.input()`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> + Send + 'params {
     fn build(

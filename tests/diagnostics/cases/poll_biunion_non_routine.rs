@@ -11,6 +11,6 @@ fn main() -> Result<(), areamy::error::Error> {
     let head = thread.line(FutureRoutine::factory(forward)).input();
     let _input = head.writer()?;
     let merge = thread.biunion(|_| -> Nope { Nope });
-    let _out = head.via(merge.at::<biunion::Right>())?;
+    let _out = head.via(merge.at(biunion::Right))?;
     Ok(())
 }

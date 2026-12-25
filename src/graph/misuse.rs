@@ -13,14 +13,14 @@
 /// let _input = head.writer()?;
 /// let mut router = head.via(Bifurcation::of(split()))?;
 /// let noise = Line::of(pass());
-/// router.at_mut::<bifurcation::Right>().pushes(&noise)?;
-/// let mut _side = router.at_mut::<bifurcation::Right>().tee()?;
-/// let speech = router.at::<bifurcation::Left>().via(Line::of(pass()))?;
+/// router.at_mut(bifurcation::Right).pushes(&noise)?;
+/// let mut _side = router.at_mut(bifurcation::Right).tee()?;
+/// let speech = router.at(bifurcation::Left).via(Line::of(pass()))?;
 ///
 /// let merge = Biunion::of(join());
-/// let _text = merge.at_ref::<biunion::Right>().writer::<String>()?;
-/// let mut merge = speech.via(merge.at::<biunion::Left>())?;
-/// merge.at_mut::<biunion::Left>().schedules(noise)?;
+/// let _text = merge.at_ref(biunion::Right).writer::<String>()?;
+/// let mut merge = speech.via(merge.at(biunion::Left))?;
+/// merge.at_mut(biunion::Left).schedules(noise)?;
 /// let _out = merge.reader()?;
 /// # Ok(())
 /// # }
@@ -53,8 +53,8 @@ pub struct OwnedTwice;
 /// # let head = Line::of(pass());
 /// # let _input = head.writer()?;
 /// let mut router = head.via(Bifurcation::of(split()))?;
-/// let _speech = router.at::<bifurcation::Left>().via(Line::of(pass()))?.reader()?;
-/// let _noise = router.at_mut::<bifurcation::Right>().tee::<usize>()?;
+/// let _speech = router.at(bifurcation::Left).via(Line::of(pass()))?.reader()?;
+/// let _noise = router.at_mut(bifurcation::Right).tee::<usize>()?;
 /// # Ok(())
 /// # }
 /// ```
@@ -101,7 +101,7 @@ pub struct DownstreamSideMissing;
 /// # let head = Line::of(pass());
 /// # let _input = head.writer()?;
 /// let router = head.via(Bifurcation::of(split()))?;
-/// router.at::<bifurcation::Right>().pushes(&Line::of(pass()))?;
+/// router.at(bifurcation::Right).pushes(&Line::of(pass()))?;
 /// # Ok(())
 /// # }
 /// ```
@@ -117,7 +117,7 @@ pub struct PushFromMovedSide;
 /// # let head = Line::of(pass());
 /// # let _input = head.writer()?;
 /// let router = head.via(Bifurcation::of(split()))?;
-/// router.at_ref::<bifurcation::Right>().pushes(&Line::of(pass()))?;
+/// router.at_ref(bifurcation::Right).pushes(&Line::of(pass()))?;
 /// # Ok(())
 /// # }
 /// ```
@@ -133,7 +133,7 @@ pub struct PushFromSharedSide;
 /// # let head = Line::of(pass());
 /// # let _input = head.writer()?;
 /// let router = head.via(Bifurcation::of(split()))?;
-/// let _side = router.at_ref::<bifurcation::Right>().tee::<usize>()?;
+/// let _side = router.at_ref(bifurcation::Right).tee::<usize>()?;
 /// # Ok(())
 /// # }
 /// ```

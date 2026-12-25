@@ -10,7 +10,7 @@ pub struct SelectMut<'node, NodeType, MultiplicityType> {
 }
 
 impl<'node, NodeType, MultiplicityType> SelectMut<'node, NodeType, MultiplicityType> {
-    pub(super) fn new(node: &'node mut NodeType) -> Self {
+    pub(super) fn new(node: &'node mut NodeType, _multiplicity: MultiplicityType) -> Self {
         Self {
             node,
             multiplicity: PhantomData,

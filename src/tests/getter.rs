@@ -120,15 +120,13 @@ fn poll_parent_into_work_children() {
     parent.pushes(&bifurcation).unwrap();
 
     let biunion: MixedBiunion = Biunion::of(Mixed(VecDeque::new()));
-    parent.pushes(&biunion.at_ref::<biunion::Left>()).unwrap();
-    parent.pushes(&biunion.at_ref::<biunion::Left>()).unwrap();
+    parent.pushes(&biunion.at_ref(biunion::Left)).unwrap();
+    parent.pushes(&biunion.at_ref(biunion::Left)).unwrap();
     let mut f64_parent = PollParent::<f64> {
         _tag: &tag,
         outputs: Vec::new(),
     };
-    f64_parent
-        .pushes(&biunion.at_ref::<biunion::Right>())
-        .unwrap();
+    f64_parent.pushes(&biunion.at_ref(biunion::Right)).unwrap();
 
     assert_eq!(parent.outputs.len(), 7);
     assert_eq!(f64_parent.outputs.len(), 1);

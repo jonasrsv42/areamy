@@ -154,9 +154,9 @@ mod tests {
         let _deadline = deadline(DEADLINE);
         let mut bifur = work::Bifurcation::of(MockBifurcation::new());
         let mut writer = bifur.writer().unwrap();
-        let left = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
+        let left = bifur.at_mut(bifurcation::Left).tee().unwrap();
         let line = work::Line::of(MockLine::new());
-        let mut line = bifur.at::<bifurcation::Right>().via(line).unwrap();
+        let mut line = bifur.at(bifurcation::Right).via(line).unwrap();
         // The line has input of its own, so its first round gives the left nothing.
         line.writer().unwrap().push(Message::Data(1)).unwrap();
         writer.push(Message::Data(1)).unwrap();
@@ -173,8 +173,8 @@ mod tests {
 
         let writer = bifur.writer().unwrap();
 
-        let left_reader = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
-        let right_reader = bifur.at_mut::<bifurcation::Right>().tee().unwrap();
+        let left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
+        let right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
 
         let mut reader = BifurcationIo::new(writer, left_reader, right_reader, bifur);
 

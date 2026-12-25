@@ -36,16 +36,20 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages per input edge of side `S`, signals included: its sync
+    /// Hold at most `bound` messages per input edge at `multiplicity`, signals included: its sync
     /// bridge, or each parent's edge. Its producers wait while it is full: until Input drains it,
     /// or, once the routine refuses, until the routine makes room. Each side is bounded
     /// independently. `None` is unbounded, the default.
     ///
     /// Close is fast: under backpressure, what is still in flight past the routine is dropped.
     /// Flush before closing to deliver everything.
-    pub fn bounded<S: Side>(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
+    pub fn bounded<S: Side>(
+        mut self,
+        multiplicity: S,
+        bound: impl Into<Option<NonZeroUsize>>,
+    ) -> Self {
         let Inputs { left, right } = &mut self.options.bound;
-        *S::pick(left, right) = bound.into();
+        *multiplicity.pick(left, right) = bound.into();
         self
     }
 
@@ -90,8 +94,8 @@ mod tests {
         let options = thread
             .builder()
             .biunion()
-            .bounded::<Left>(NonZeroUsize::MIN)
-            .bounded::<Right>(two)
+            .bounded(Left, NonZeroUsize::MIN)
+            .bounded(Right, two)
             .budget(budget)
             .options;
         assert_eq!(options.bound.left, Some(NonZeroUsize::MIN));

@@ -61,8 +61,8 @@ where
 
 fn work_biunion(left_first: bool) -> Result<Vec<Msg>, Error> {
     let node = work::Biunion::of(HoldBiunion::new());
-    let mut left = node.at_ref::<biunion::Left>().writer()?;
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let mut left = node.at_ref(biunion::Left).writer()?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let reader = node.reader()?;
 
     send(left_first, &mut left, &mut right)?;
@@ -86,7 +86,7 @@ fn work_biunion_right_closes_first() -> Result<(), Error> {
 #[test]
 fn work_biunion_unconnected_left() -> Result<(), Error> {
     let node = work::Biunion::of(HoldBiunion::new());
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let reader = node.reader()?;
 
     right.push(Message::Data(5))?;
@@ -101,8 +101,8 @@ fn work_biunion_unconnected_left() -> Result<(), Error> {
 fn work_biunion_via_parent(left_first: bool) -> Result<Vec<Msg>, Error> {
     let parent = work::Line::of(Hold::new());
     let mut left = parent.writer()?;
-    let node = parent.via(work::Biunion::of(HoldBiunion::new()).at::<biunion::Left>())?;
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let node = parent.via(work::Biunion::of(HoldBiunion::new()).at(biunion::Left))?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let reader = node.reader()?;
     send(left_first, &mut left, &mut right)?;
     drain(reader)
@@ -128,12 +128,12 @@ fn poll_biunion_unconnected_left() -> Result<(), Error> {
     let mut async_thread = poll::Thread::<IoThread>::new();
     let mut node = async_thread
         .biunion(hold_biunion)
-        .at::<biunion::Left>()
+        .at(biunion::Left)
         .input()
-        .at::<biunion::Right>()
+        .at(biunion::Right)
         .input()
         .output();
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let output = Receiver::new();
     node.pushes(&output)?;
     async_thread.add(node);
@@ -154,13 +154,13 @@ where
     let mut async_thread = poll::Thread::<IoThread>::new();
     let mut node = async_thread
         .biunion(routine)
-        .at::<biunion::Left>()
+        .at(biunion::Left)
         .input()
-        .at::<biunion::Right>()
+        .at(biunion::Right)
         .input()
         .output();
-    let mut left = node.at_ref::<biunion::Left>().writer()?;
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let mut left = node.at_ref(biunion::Left).writer()?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let output = Receiver::new();
     node.pushes(&output)?;
     async_thread.add(node);
@@ -202,15 +202,11 @@ fn poll_biunion_async_parent_flush_then_close() -> Result<(), Error> {
     let parent = async_thread.line(hold).input();
     let mut left = parent.writer()?;
     let mut node = parent
-        .via(
-            async_thread
-                .biunion(slow_hold_biunion)
-                .at::<biunion::Left>(),
-        )?
-        .at::<biunion::Right>()
+        .via(async_thread.biunion(slow_hold_biunion).at(biunion::Left))?
+        .at(biunion::Right)
         .input()
         .output();
-    let mut right = node.at_ref::<biunion::Right>().writer()?;
+    let mut right = node.at_ref(biunion::Right).writer()?;
     let output = Receiver::new();
     node.pushes(&output)?;
     async_thread.add(node);

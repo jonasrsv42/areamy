@@ -9,8 +9,8 @@ fn main() -> Result<(), areamy::error::Error> {
     let _input = head.writer()?;
     let router = head.via(Bifurcation::of(split()))?;
     let _out = router
-        .at::<bifurcation::Right>()
-        .via(Biunion::of(join()).at::<biunion::Right>())?
+        .at(bifurcation::Right)
+        .via(Biunion::of(join()).at(biunion::Right))?
         .reader()?;
     Ok(())
 }

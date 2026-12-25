@@ -8,7 +8,7 @@ fn main() -> Result<(), areamy::error::Error> {
     let head = Line::of(pass());
     let _input = head.writer()?;
     let _out = head
-        .via(Biunion::of(join()).at::<biunion::Right>())?
+        .via(Biunion::of(join()).at(biunion::Right))?
         .reader()?;
     Ok(())
 }

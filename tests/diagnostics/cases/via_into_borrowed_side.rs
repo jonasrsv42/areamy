@@ -9,6 +9,6 @@ fn main() -> Result<(), areamy::error::Error> {
     let head = Line::of(pass());
     let _input = head.writer()?;
     let merge = Biunion::of(join());
-    let _out = head.via(merge.at_ref::<biunion::Left>())?;
+    let _out = head.via(merge.at_ref(biunion::Left))?;
     Ok(())
 }

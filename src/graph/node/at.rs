@@ -8,40 +8,47 @@ pub use select::Select;
 pub use select_mut::SelectMut;
 pub use select_ref::SelectRef;
 
-/// [`At`] names one [Multiplicity] of a node, so connections reach a specific side.
+/// [`At`] names one [Multiplicity] of a node, so a connection reaches that one.
 ///
 /// - [At::at] moves the node, for a call that consumes it: an owning edge ([crate::Via::via],
-///   [crate::Reads::reader]), or a method the node gives that side.
+///   [crate::Reads::reader]), or a method the node gives there.
 /// - [At::at_mut] borrows it to add to: the upstream of [crate::Pushes::pushes], the downstream
 ///   of [crate::Schedules::schedules], [crate::Tees::tee].
 /// - [At::at_ref] borrows it to get from: the downstream of [crate::Pushes::pushes],
 ///   [crate::Writes::writer].
 ///
-/// Single-sided nodes never need any of them. A verb on the wrong one, like
-/// `node.at::<Left>().pushes(..)`, reads "the method `pushes` exists ... but its trait bounds
-/// were not satisfied": swap to the borrowing selector the verb takes. `via` on a node with
-/// several sides, or on an `at_ref` side, reads the same: move one with `at`.
+/// Single-sided nodes never need any of them. A verb on the wrong one doesn't compile, e.g.
+/// `node.at(Left).pushes(..)`, which needs `at_mut`.
 ///
 /// ```ignore
-/// router.at_mut::<Right>().pushes(&noise)?;
-/// up.pushes(&merge.at_ref::<Left>())?;
-/// let speech = router.at::<Left>().via(encoder)?;
-/// let merge = text.via(merge.at::<Right>())?;
+/// router.at_mut(Right).pushes(&noise)?;
+/// up.pushes(&merge.at_ref(Left))?;
+/// let speech = router.at(Left).via(encoder)?;
+/// let merge = text.via(merge.at(Right))?;
 /// ```
 pub trait At: Sized {
-    /// Moves the node, naming one side.
-    fn at<MultiplicityType: Multiplicity>(self) -> Select<Self, MultiplicityType> {
-        Select::new(self)
+    /// Moves the node, naming one [Multiplicity].
+    fn at<MultiplicityType: Multiplicity>(
+        self,
+        multiplicity: MultiplicityType,
+    ) -> Select<Self, MultiplicityType> {
+        Select::new(self, multiplicity)
     }
 
-    /// Borrows the node to add to one side.
-    fn at_mut<MultiplicityType: Multiplicity>(&mut self) -> SelectMut<'_, Self, MultiplicityType> {
-        SelectMut::new(self)
+    /// Borrows the node to add to one [Multiplicity].
+    fn at_mut<MultiplicityType: Multiplicity>(
+        &mut self,
+        multiplicity: MultiplicityType,
+    ) -> SelectMut<'_, Self, MultiplicityType> {
+        SelectMut::new(self, multiplicity)
     }
 
-    /// Borrows the node to get from one side.
-    fn at_ref<MultiplicityType: Multiplicity>(&self) -> SelectRef<'_, Self, MultiplicityType> {
-        SelectRef::new(self)
+    /// Borrows the node to get from one [Multiplicity].
+    fn at_ref<MultiplicityType: Multiplicity>(
+        &self,
+        multiplicity: MultiplicityType,
+    ) -> SelectRef<'_, Self, MultiplicityType> {
+        SelectRef::new(self, multiplicity)
     }
 }
 
@@ -70,7 +77,7 @@ mod tests {
         fn wire(line: &mut TestLine, merge: &mut TestBiunion) {
             let _writer = line.writer::<usize>().unwrap();
             let _tee = line.tee::<usize>().unwrap();
-            let _left = merge.at_ref::<Left>().writer::<usize>().unwrap();
+            let _left = merge.at_ref(Left).writer::<usize>().unwrap();
             let up: TestLine = Line::of(MockLine::new());
             line.schedules(up).unwrap();
         }

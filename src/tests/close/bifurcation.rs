@@ -9,8 +9,8 @@ use crate::{At, Closeable, DefaultThread, Message, Pushable, Tees, Workable, Wri
 fn work_bifurcation_flush_then_close() -> Result<(), Error> {
     let mut node = work::Bifurcation::of(HoldBifurcation::new());
     let mut writer = node.writer()?;
-    let left = node.at_mut::<bifurcation::Left>().tee()?;
-    let right = node.at_mut::<bifurcation::Right>().tee()?;
+    let left = node.at_mut(bifurcation::Left).tee()?;
+    let right = node.at_mut(bifurcation::Right).tee()?;
 
     writer.push(Message::Data(1))?;
     writer.push(Message::Flush("f".into()))?;

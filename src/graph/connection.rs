@@ -1,5 +1,5 @@
 //! What runs between nodes at run time, and what it can do, such as [Pushable]. Nothing here names
-//! a side.
+//! a [Multiplicity].
 
 mod box_as;
 mod closeable;

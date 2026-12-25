@@ -110,8 +110,8 @@ mod tests {
         let _deadline = deadline(DEADLINE);
         let biun = work::Biunion::of(MockBiunion::new());
 
-        let left_writer = biun.at_ref::<biunion::Left>().writer().unwrap();
-        let right_writer = biun.at_ref::<biunion::Right>().writer().unwrap();
+        let left_writer = biun.at_ref(biunion::Left).writer().unwrap();
+        let right_writer = biun.at_ref(biunion::Right).writer().unwrap();
 
         let output = biun.reader().unwrap();
 

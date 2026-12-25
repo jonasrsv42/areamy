@@ -65,11 +65,11 @@ fn a_biunion_bounds_each_side_on_its_own() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Left>(NonZeroUsize::MIN)
+        .bounded(Left, NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .at::<Left>()
+        .at(Left)
         .input()
-        .at::<Right>()
+        .at(Right)
         .input()
         .output();
     let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
@@ -85,11 +85,11 @@ fn a_biunion_bounds_the_right_side_resolved_first() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Right>(NonZeroUsize::MIN)
+        .bounded(Right, NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .at::<Right>()
+        .at(Right)
         .input()
-        .at::<Left>()
+        .at(Left)
         .input()
         .output();
     let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
@@ -106,12 +106,12 @@ fn a_biunion_bounds_mixed_inputs_in_either_order() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Right>(NonZeroUsize::MIN)
+        .bounded(Right, NonZeroUsize::MIN)
         .build(MockBiunion::new);
     let node = parent
-        .via(node.at::<Left>())
+        .via(node.at(Left))
         .unwrap()
-        .at::<Right>()
+        .at(Right)
         .input()
         .output();
     {
@@ -127,11 +127,11 @@ fn a_biunion_bounds_mixed_inputs_in_either_order() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Left>(NonZeroUsize::MIN)
+        .bounded(Left, NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .at::<Right>()
+        .at(Right)
         .input();
-    let node = parent.via(node.at::<Left>()).unwrap().output();
+    let node = parent.via(node.at(Left)).unwrap().output();
     {
         let mut right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
         assert_eq!(accepted(&mut right, 2), [true, true]);
@@ -149,11 +149,11 @@ fn a_biunion_bounds_a_right_parent_beside_a_left_bridge() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Right>(NonZeroUsize::MIN)
+        .bounded(Right, NonZeroUsize::MIN)
         .build(MockBiunion::new)
-        .at::<Left>()
+        .at(Left)
         .input();
-    let node = parent.via(node.at::<Right>()).unwrap().output();
+    let node = parent.via(node.at(Right)).unwrap().output();
     {
         let mut left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
         assert_eq!(accepted(&mut left, 2), [true, true]);
@@ -226,10 +226,10 @@ fn a_biunion_bounds_each_sides_parent_edges() {
     let node = thread
         .builder()
         .biunion()
-        .bounded::<Left>(NonZeroUsize::MIN)
+        .bounded(Left, NonZeroUsize::MIN)
         .build(MockBiunion::new);
-    let node = left.via(node.at::<Left>()).unwrap();
-    let node = right.via(node.at::<Right>()).unwrap().output();
+    let node = left.via(node.at(Left)).unwrap();
+    let node = right.via(node.at(Right)).unwrap().output();
     thread.add(node);
     run(thread);
     assert_eq!(*left_seen.lock().unwrap(), [true, false]);

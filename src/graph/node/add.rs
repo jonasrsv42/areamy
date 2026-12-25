@@ -12,7 +12,7 @@ mod default;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot take this connection",
     label = "does not accept `{ConnectionType}`",
-    note = "a node with several sides needs one named: `.at::<Side>()` (owning) or `.at_mut::<Side>()` (pushing from / scheduling)"
+    note = "a node with several inputs or outputs needs one named: `.at(Multiplicity)` (owning) or `.at_mut(Multiplicity)` (pushing from / scheduling)"
 )]
 pub trait Add<ConnectionType: ?Sized, MultiplicityType: Multiplicity = Unary> {
     fn add(&mut self, connection: Box<ConnectionType>) -> Result<(), Error>;

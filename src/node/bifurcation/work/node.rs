@@ -75,11 +75,11 @@ pub(super) type Pending<T> = Sides<
 
 /// A work node with one input and two outputs.
 ///
-/// Own it from one side: `router.at::<Left>().via(child)?`. For signals that follow data,
+/// Own it from one side: `router.at(Left).via(child)?`. For signals that follow data,
 /// borrow instead:
 ///
 /// ```ignore
-/// router.at_mut::<Left>().pushes(&child)?;
+/// router.at_mut(Left).pushes(&child)?;
 /// child.schedules(router)?;
 /// ```
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
@@ -139,13 +139,13 @@ where
                 routine,
                 &mut outputs.left,
                 &mut pending.left,
-                bifurcation::Left {},
+                bifurcation::Left,
             )?;
             let right = side_round(
                 routine,
                 &mut outputs.right,
                 &mut pending.right,
-                bifurcation::Right {},
+                bifurcation::Right,
             )?;
             if left || right {
                 return Ok(());
@@ -383,8 +383,8 @@ pub mod tests {
         let (left, right) = (receiver(left), receiver(right));
         let left_edge: Edge = Box::new(left.sender());
         let right_edge: Edge = Box::new(right.sender());
-        Add::add(&mut bifurcation.at_mut::<bifurcation::Left>(), left_edge).unwrap();
-        Add::add(&mut bifurcation.at_mut::<bifurcation::Right>(), right_edge).unwrap();
+        Add::add(&mut bifurcation.at_mut(bifurcation::Left), left_edge).unwrap();
+        Add::add(&mut bifurcation.at_mut(bifurcation::Right), right_edge).unwrap();
         let writer = bifurcation.writer().unwrap();
         (bifurcation, writer, left, right)
     }
@@ -555,8 +555,8 @@ pub mod tests {
 
         let mut writer = bifur.writer().unwrap();
 
-        let mut left_reader = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
-        let mut right_reader = bifur.at_mut::<bifurcation::Right>().tee().unwrap();
+        let mut left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
+        let mut right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
 
         let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(bifur);
 

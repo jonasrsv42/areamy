@@ -1,6 +1,8 @@
 use crate::graph::Multiplicity;
 
-pub struct Left {}
-pub struct Right {}
+#[derive(Clone, Copy)]
+pub struct Left;
+#[derive(Clone, Copy)]
+pub struct Right;
 impl Multiplicity for Left {}
 impl Multiplicity for Right {}

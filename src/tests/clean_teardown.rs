@@ -216,12 +216,8 @@ fn fan_out_bifurcation_into_two_consumer_threads() {
 
     let mut writer = tee.writer().unwrap();
 
-    tee.at_mut::<bifurcation::Left>()
-        .pushes(&consumer_a)
-        .unwrap();
-    tee.at_mut::<bifurcation::Right>()
-        .pushes(&consumer_b)
-        .unwrap();
+    tee.at_mut(bifurcation::Left).pushes(&consumer_a).unwrap();
+    tee.at_mut(bifurcation::Right).pushes(&consumer_b).unwrap();
 
     let output_a: Receiver<Message<usize>> = Receiver::new();
     let output_b: Receiver<Message<usize>> = Receiver::new();

@@ -14,7 +14,7 @@ pub struct Writer<'params, MessageType> {
 
 impl<'params, MessageType> Writer<'params, MessageType> {
     /// Write into `node` with a signal type other than [Trackable](crate::Trackable); otherwise
-    /// use [Writes::writer]. Name a side with [crate::At::at_ref].
+    /// use [Writes::writer]. Name one of several inputs with [crate::At::at_ref].
     pub fn of(node: &impl Get<DynSink<'params, MessageType>, Unary>) -> Result<Self, Error> {
         let inner = node.get()?;
         Ok(Self { inner })
@@ -23,9 +23,9 @@ impl<'params, MessageType> Writer<'params, MessageType> {
 
 /// [`Writes`] opens a [Writer] into a node's input: `let mut input = node.writer()?`.
 ///
-/// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().writer()?`. The data type is an
-/// optional annotation: `node.writer::<Frame>()?`. The signal is [Trackable](crate::Trackable);
-/// for another, use [Writer::of].
+/// Name one of several inputs with [crate::At::at_ref]: `node.at_ref(Left).writer()?`. The data
+/// type is an optional annotation: `node.writer::<Frame>()?`. The signal is
+/// [Trackable](crate::Trackable); for another, use [Writer::of].
 pub trait Writes: Sized {
     /// Opens a [Writer] into this node's input.
     fn writer<'params, DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>

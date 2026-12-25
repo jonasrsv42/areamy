@@ -4,7 +4,7 @@ use crate::error::Error;
 /// nodes implement it in [crate::work], poll nodes beside their definitions.
 ///
 /// It is the extension point for custom work nodes. Take the upstream through
-/// [crate::work::Upstream] (a whole node, or a side moved with [crate::At::at]), feed it this
+/// [crate::work::Upstream] (a whole node, or one moved with [crate::At::at]), feed it this
 /// node's input, and own it:
 ///
 /// ```ignore
@@ -29,7 +29,7 @@ use crate::error::Error;
 #[diagnostic::on_unimplemented(
     message = "`{UpstreamType}` cannot be an owning upstream of `{Self}`",
     label = "no owning edge here",
-    note = "a node with several sides needs one named by `at`, which moves it: `up.at::<Side>().via(down.at::<Side>())`; `at_mut` / `at_ref` only borrow"
+    note = "a node with several inputs or outputs needs one named by `at`, which moves it: `up.at(Multiplicity).via(down.at(Multiplicity))`; `at_mut` / `at_ref` only borrow"
 )]
 pub trait Downstream<UpstreamType> {
     /// What `via` returns: this node, or a poll node with that input wired.

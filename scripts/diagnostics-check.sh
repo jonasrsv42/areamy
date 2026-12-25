@@ -8,7 +8,7 @@
 #
 # Counts and codes are compared. Of the wording, only what a case asks for: a line
 # `// hint: words` in a case means its first error must contain those words. Pin the crate's
-# own words there, such as a note's `at::<Side>()`, not rustc's, which change between versions.
+# own words there, such as a note's `at(Multiplicity)`, not rustc's, which change between versions.
 #
 # The counts belong to the compiler as much as to the crate, and a new rustc can change them.
 # A failure after a toolchain change means: read the full output this leaves under

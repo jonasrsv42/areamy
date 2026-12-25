@@ -4,11 +4,11 @@ use crate::graph::{Add, Edge, Multiplicity, Out, Outlet, Unary};
 /// exactly that. [Outputs::Sink] is a dyn [crate::graph::Outlet] composite, such as
 /// [crate::work::Sink] or [crate::poll::Sink]; [Add] stores it.
 ///
-/// One impl per output [Multiplicity]: a node with two outputs names a sink per side.
+/// One impl per output [Multiplicity]: a node with two outputs names a sink at each.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be pushed from here",
     label = "no such open output",
-    note = "pushing needs one open output: name one of several by `node.at_mut::<Side>()` (`at` moves the node), or open it, e.g. by `.output()`"
+    note = "pushing needs one open output: name one of several by `node.at_mut(Multiplicity)` (`at` moves the node), or open it, e.g. by `.output()`"
 )]
 pub trait Outputs<MultiplicityType: Multiplicity = Unary>:
     Edge<Out<MultiplicityType>> + Add<Self::Sink, MultiplicityType>

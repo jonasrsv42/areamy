@@ -4,7 +4,7 @@ use crate::graph::{Get, Message, Outputs, Unary};
 /// [`Pushes`] is the data-only edge: `up.pushes(&down)?`. `up` keeps running where it is and
 /// pushes into `down`'s input.
 ///
-/// Both ends are single-sided; name a side with [crate::At::at_mut] (upstream) or
+/// Each end is a single one; name one of several with [crate::At::at_mut] (upstream) or
 /// [crate::At::at_ref] (downstream). The data type is an optional annotation:
 /// `up.pushes::<Frame>(&down)?`.
 ///
@@ -13,12 +13,12 @@ use crate::graph::{Get, Message, Outputs, Unary};
 ///
 /// ```ignore
 /// up.pushes(&down)?;
-/// router.at_mut::<Right>().pushes(&noise)?;
-/// up.pushes::<Frame>(&merge.at_ref::<Left>())?;
+/// router.at_mut(Right).pushes(&noise)?;
+/// up.pushes::<Frame>(&merge.at_ref(Left))?;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` has no single output to push from",
-    note = "a node with several outputs needs a borrowed side: `node.at_mut::<Left>().pushes(..)`",
+    note = "a node with several outputs needs one borrowed: `node.at_mut(Multiplicity).pushes(..)`",
     note = "`at` moves the node; `pushes` only borrows it: use `at_mut`",
     note = "a poll node has an output after `.output()`"
 )]

@@ -16,7 +16,7 @@ pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread> {
 /// [Reader::read] works the node until it has output.
 ///
 /// Reading is owning, so a side is moved with [crate::At::at]:
-/// `bifurcation.at::<Right>().reader()?`. The data type is an optional annotation:
+/// `bifurcation.at(Right).reader()?`. The data type is an optional annotation:
 /// `node.reader::<Frame>()?`. The thread is [DefaultThread]; for another, use [Reader::of]. To
 /// read a node something else owns, use [crate::Tees::tee].
 pub trait Reads: Edge<Out> + Sized {
@@ -242,9 +242,9 @@ mod tests {
         let head = Line::of(MockLine::new());
         let mut writer = head.writer().unwrap();
         let mut router = head.via(Bifurcation::of(MockBifurcation::new())).unwrap();
-        let mut left = router.at_mut::<bifurcation::Left>().tee::<usize>().unwrap();
+        let mut left = router.at_mut(bifurcation::Left).tee::<usize>().unwrap();
         let mut right: Reader<'_, Message<usize>, OtherThread> =
-            Reader::of(router.at::<bifurcation::Right>()).unwrap();
+            Reader::of(router.at(bifurcation::Right)).unwrap();
 
         writer.push(Message::Data(1)).unwrap();
 

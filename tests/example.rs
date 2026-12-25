@@ -150,6 +150,7 @@ async fn double(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Err
 /// taken.
 struct Double {
     value: Option<usize>,
+    refused: bool,
     flushing: bool,
     wakers: poll::Wakers,
 }
@@ -158,6 +159,7 @@ impl Double {
     fn new(wakers: poll::Wakers) -> Self {
         Self {
             value: None,
+            refused: false,
             flushing: false,
             wakers,
         }
@@ -167,6 +169,7 @@ impl Double {
 impl TrySend<usize> for Double {
     fn try_send(&mut self, value: usize) -> Result<Accept<usize>, Error> {
         if self.value.is_some() {
+            self.refused = true;
             return Ok(Accept::Full(value));
         }
         self.value = Some(value * 2);
@@ -177,7 +180,7 @@ impl TrySend<usize> for Double {
 
 impl areamy::Next<usize> for Double {
     fn next(&mut self) -> Result<Option<usize>, Error> {
-        if self.value.is_some() {
+        if std::mem::take(&mut self.refused) {
             self.wakers.input.wake();
         }
         Ok(self.value.take())

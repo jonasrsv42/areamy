@@ -19,8 +19,8 @@
 ///   not readiness, which would be a second protocol, and the node doesn't wake `work` per output
 ///   taken: a routine that bounds its output wakes whatever waits on the room it freed.
 /// - [Poll](crate::Poll) returns `Pending`, and `Ready` once per Flush, when the segment is done. A
-///   Flush polls it once and a message doesn't: for any other poll, wake `work`, or hand its waker
-///   to what will, e.g. a timer. `Ready` with no Flush to finish is a fatal error, and so is
+///   Flush or a Marker polls it once and data doesn't: for any other poll, wake `work`, or hand its
+///   waker to what will, e.g. a timer. `Ready` with no Flush to finish is a fatal error, and so is
 ///   [Closed](crate::error::ErrorKind::Closed).
 ///
 /// A whole one: `Double` in `tests/example.rs`.

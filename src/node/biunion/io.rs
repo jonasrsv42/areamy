@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::message::Message;
-use crate::node::io::collect_until;
+use crate::node::io::collect_marked;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::work::Sink;
@@ -81,13 +81,7 @@ where
     ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {
     pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<OutType>, Error> {
-        collect_until(
-            || self.output.read(),
-            |message| match message {
-                Message::Marker(back) => *back == trackable && trackable.active() == 2,
-                _ => false,
-            },
-        )
+        collect_marked(|| self.output.read(), &trackable, 2..=2)
     }
 
     pub fn right_mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {

@@ -2,7 +2,7 @@
 //! linear graphs.
 use crate::error::Error;
 use crate::message::Message;
-use crate::node::io::collect_until;
+use crate::node::io::collect_marked;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::work::Sink;
@@ -84,13 +84,16 @@ where
         let trackable = Trackable::new(origin);
 
         self.writer.push(Message::Flush(trackable.clone()))?;
-        collect_until(
-            || self.reader.read(),
-            |message| match message {
-                Message::Flush(back) => *back == trackable && trackable.active() == 2,
-                _ => false,
-            },
-        )
+        let mut datas = Vec::new();
+        loop {
+            match self.reader.read()? {
+                Message::Data(data) => datas.push(data),
+                Message::Flush(back) if back == trackable && trackable.active() == 2 => {
+                    return Ok(datas);
+                }
+                _ => (),
+            }
+        }
     }
 
     /// Mark and read operation. It will issue a signal which
@@ -105,13 +108,7 @@ where
     pub fn mark(&mut self, origin: OriginType) -> Result<Vec<OutType>, Error> {
         let trackable = Trackable::new(origin);
         self.writer.push(Message::Marker(trackable.clone()))?;
-        collect_until(
-            || self.reader.read(),
-            |message| match message {
-                Message::Marker(back) => *back == trackable && trackable.active() == 2,
-                _ => false,
-            },
-        )
+        collect_marked(|| self.reader.read(), &trackable, 2..=2)
     }
 }
 

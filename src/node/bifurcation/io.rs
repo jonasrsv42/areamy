@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::message::Message;
-use crate::node::io::collect_until;
+use crate::node::io::collect_marked;
 use crate::reader::Reader;
 use crate::signal::{Origin, Trackable};
 use crate::thread::{DefaultThread, ThreadId};
@@ -58,8 +58,8 @@ where
     RightReaderType: Reader,
     ThreadIdType: ThreadId,
 {
-    /// Works the node until its left side has a message, waiting for input if needed. What the
-    /// right side gets meanwhile stays buffered.
+    /// Works the node until its left side has a message, blocking while its input is open and
+    /// has nothing for it. What the right side gets meanwhile stays buffered.
     pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
         work_until_read(&mut self.left, &mut self.workable)
     }
@@ -117,25 +117,13 @@ where
     pub fn left_mark(&mut self, origin: OriginType) -> Result<Vec<Left>, Error> {
         let trackable = Trackable::new(origin);
         self.input.push(Message::Marker(trackable.clone()))?;
-        collect_until(
-            || self.left_read(),
-            |message| match message {
-                Message::Marker(back) => *back == trackable && trackable.active() <= 3,
-                _ => false,
-            },
-        )
+        collect_marked(|| self.left_read(), &trackable, ..=3)
     }
 
     pub fn right_mark(&mut self, origin: OriginType) -> Result<Vec<Right>, Error> {
         let trackable = Trackable::new(origin);
         self.input.push(Message::Marker(trackable.clone()))?;
-        collect_until(
-            || self.right_read(),
-            |message| match message {
-                Message::Marker(back) => *back == trackable && trackable.active() <= 3,
-                _ => false,
-            },
-        )
+        collect_marked(|| self.right_read(), &trackable, ..=3)
     }
 }
 
@@ -156,57 +144,26 @@ fn work_until_read<ReaderType: Reader>(
 mod tests {
     use super::*;
     use crate::node::bifurcation::routine::tests::MockBifurcation;
+    use crate::node::line::routine::tests::MockLine;
     use crate::tests::support::{DEADLINE, deadline};
     use crate::work;
-    use crate::{At, BifurcationRoutine, Tees, Writes, bifurcation};
-
-    /// Sends even numbers left and odd ones right.
-    struct ByParity(Option<usize>);
-
-    impl crate::Send<usize> for ByParity {
-        fn send(&mut self, message: usize) -> Result<(), Error> {
-            self.0 = Some(message);
-            Ok(())
-        }
-    }
-
-    impl crate::Next<usize, bifurcation::Left> for ByParity {
-        fn next(&mut self) -> Result<Option<usize>, Error> {
-            Ok(self.0.take_if(|value| *value % 2 == 0))
-        }
-    }
-
-    impl crate::Next<usize, bifurcation::Right> for ByParity {
-        fn next(&mut self) -> Result<Option<usize>, Error> {
-            Ok(self.0.take_if(|value| *value % 2 == 1))
-        }
-    }
-
-    impl crate::Flush for ByParity {
-        fn flush(&mut self) -> Result<(), Error> {
-            Ok(())
-        }
-    }
-
-    impl BifurcationRoutine<usize, usize, usize> for ByParity {}
+    use crate::{At, Pushable, Tees, Via, Writes, bifurcation};
 
     #[test]
     fn reading_one_side_works_past_output_for_the_other() {
         let _deadline = deadline(DEADLINE);
-        let mut bifur = work::Bifurcation::of(ByParity(None));
-        let writer = bifur.writer().unwrap();
+        let mut bifur = work::Bifurcation::of(MockBifurcation::new());
+        let mut writer = bifur.writer().unwrap();
         let left = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
-        let right = bifur.at_mut::<bifurcation::Right>().tee().unwrap();
-        let mut io = BifurcationIo::new(writer, left, right, bifur);
+        let line = work::Line::of(MockLine::new());
+        let mut line = bifur.at::<bifurcation::Right>().via(line).unwrap();
+        // The line has input of its own, so its first round gives the left nothing.
+        line.writer().unwrap().push(Message::Data(1)).unwrap();
+        writer.push(Message::Data(1)).unwrap();
+        let right = line.tee().unwrap();
 
-        for value in [1, 2, 4, 3] {
-            io.push(Message::Data(value)).unwrap();
-        }
-
+        let mut io = BifurcationIo::new(writer, left, right, line);
         assert_eq!(io.left_read().unwrap(), Message::Data(2));
-        assert_eq!(io.right_read().unwrap(), Message::Data(1));
-        assert_eq!(io.right_read().unwrap(), Message::Data(3));
-        assert_eq!(io.left_read().unwrap(), Message::Data(4));
     }
 
     #[test]

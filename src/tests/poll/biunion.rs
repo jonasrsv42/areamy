@@ -7,17 +7,13 @@
 use crate::biunion;
 use crate::biunion::Inputs;
 use crate::error::Error;
-use crate::poll;
-use crate::poll::future;
-use crate::poll::future::{Input, input, output};
+use crate::poll::future::{self, Input, Sender};
+use crate::poll::{self, try_join};
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
 use crate::{At, Closeable, Message, Pushable, Pushes, Trackable, Via, Writes};
-use alloc::rc::Rc;
 use core::cell::Cell;
-use core::future::Future;
-use core::pin::Pin;
 
 crate::thread_id!(IoThread);
 
@@ -27,49 +23,41 @@ struct Config {
     multiplier: usize,
 }
 
-/// Audio data flows through left, config updates arrive on right.
-/// The routine applies the current config multiplier to audio frames.
+/// Scales the left input's audio by the multiplier last read from the right one's config.
+async fn apply_config(
+    Inputs { left, right }: Inputs<future::Receiver<usize>, future::Receiver<Config>>,
+    output: Sender<usize>,
+) -> Result<(), Error> {
+    let multiplier = Cell::new(1);
+    let audio = async {
+        while let Input::Data(frame) = left.recv().await? {
+            output.send(frame * multiplier.get()).await?;
+        }
+        Ok(())
+    };
+    let config = async {
+        while let Input::Data(config) = right.recv().await? {
+            multiplier.set(config.multiplier);
+        }
+        Ok(())
+    };
+    try_join(audio, config).await.map(drop)
+}
+
+async fn double(input: future::Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
+    while let Input::Data(value) = input.recv().await? {
+        output.send(value * 2).await?;
+    }
+    Ok(())
+}
+
 #[test]
 fn biunion_audio_with_config() {
     let _deadline = deadline(DEADLINE);
     let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let routine = future::FutureRoutine::factory(
-        |Inputs {
-             left: audio,
-             right: config,
-         }: Inputs<input::Receiver<usize>, input::Receiver<Config>>,
-         output: output::Sender<usize>| {
-            Box::pin(async move {
-                let multiplier = Rc::new(Cell::new(1usize));
-
-                let audio_mul = multiplier.clone();
-                let audio_out = output.clone();
-                let audio_task: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        while let Input::Data(frame) = audio.recv().await? {
-                            audio_out.send(frame * audio_mul.get()).await?;
-                        }
-                        Ok(())
-                    });
-
-                let config_mul = multiplier;
-                let config_task: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        while let Ok(Input::Data(cfg)) = config.recv().await {
-                            config_mul.set(cfg.multiplier);
-                        }
-                        Ok(())
-                    });
-
-                crate::poll::try_join(audio_task, config_task).await?;
-                Ok(())
-            })
-        },
-    );
-
     let mut node = async_thread
-        .biunion(routine)
+        .biunion(apply_config)
         .at(biunion::Left)
         .input()
         .at(biunion::Right)
@@ -122,60 +110,13 @@ fn biunion_with_async_parent() {
     let _deadline = deadline(DEADLINE);
     let mut async_thread = poll::Thread::<IoThread>::new();
 
-    // Parent line node: doubles input
-    let parent = async_thread
-        .line(future::FutureRoutine::factory(
-            |input: input::Receiver<usize>, output: output::Sender<usize>| {
-                Box::pin(async move {
-                    while let Input::Data(v) = input.recv().await? {
-                        output.send(v * 2).await?;
-                    }
-                    Ok(())
-                })
-            },
-        ))
-        .input();
+    let parent = async_thread.line(double).input();
 
     // Writer pushes into parent
     let mut audio_writer = parent.writer().unwrap();
 
-    // Biunion: left from async parent, right from sync config
-    let biunion_routine = future::FutureRoutine::factory(
-        |Inputs {
-             left: audio,
-             right: config,
-         }: Inputs<input::Receiver<usize>, input::Receiver<Config>>,
-         output: output::Sender<usize>| {
-            Box::pin(async move {
-                let multiplier = Rc::new(Cell::new(1usize));
-
-                let audio_mul = multiplier.clone();
-                let audio_out = output.clone();
-                let audio_task: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        while let Input::Data(frame) = audio.recv().await? {
-                            audio_out.send(frame * audio_mul.get()).await?;
-                        }
-                        Ok(())
-                    });
-
-                let config_mul = multiplier;
-                let config_task: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        while let Ok(Input::Data(cfg)) = config.recv().await {
-                            config_mul.set(cfg.multiplier);
-                        }
-                        Ok(())
-                    });
-
-                crate::poll::try_join(audio_task, config_task).await?;
-                Ok(())
-            })
-        },
-    );
-
     let mut node = parent
-        .via(async_thread.biunion(biunion_routine).at(biunion::Left))
+        .via(async_thread.biunion(apply_config).at(biunion::Left))
         .unwrap()
         .at(biunion::Right)
         .input()
@@ -214,36 +155,22 @@ fn biunion_with_async_parent() {
     });
 }
 
-type BoxFuture = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
-
 /// Forwards left data plus 100, until left ends; right is drained alongside.
-fn left_plus_hundred(
-    Inputs { left, right }: Inputs<input::Receiver<usize>>,
-    output: output::Sender<usize>,
-) -> BoxFuture {
-    Box::pin(async move {
-        let forward: BoxFuture = Box::pin(async move {
-            while let Input::Data(v) = left.recv().await? {
-                output.send(v + 100).await?;
-            }
-            Ok(())
-        });
-        let drain: BoxFuture = Box::pin(async move {
-            while let Ok(Input::Data(_)) = right.recv().await {}
-            Ok(())
-        });
-        crate::poll::try_join(forward, drain).await?;
-        Ok(())
-    })
-}
-
-fn double(input: input::Receiver<usize>, output: output::Sender<usize>) -> BoxFuture {
-    Box::pin(async move {
-        while let Input::Data(v) = input.recv().await? {
-            output.send(v * 2).await?;
+async fn left_plus_hundred(
+    Inputs { left, right }: Inputs<future::Receiver<usize>>,
+    output: Sender<usize>,
+) -> Result<(), Error> {
+    let forward = async {
+        while let Input::Data(value) = left.recv().await? {
+            output.send(value + 100).await?;
         }
         Ok(())
-    })
+    };
+    let drain = async {
+        while let Input::Data(_) = right.recv().await? {}
+        Ok(())
+    };
+    try_join(forward, drain).await.map(drop)
 }
 
 /// A biunion minted before its parent, its output resolved before its inputs.

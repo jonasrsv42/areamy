@@ -63,13 +63,14 @@ mod tests {
     //! The `race` pattern the module doc names, end to end.
 
     use super::*;
-    use crate::edge::sync::Receiver;
     use crate::poll;
-    use crate::poll::future::{FutureRoutine, Input, output};
+    use crate::poll::future::{Input, Receiver, Sender};
     use crate::poll::{Either, race};
     use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::ThreadBundle;
-    use crate::{At, Closeable, Message, Pushable, Pushes, Trackable, Writes, biunion as biu};
+    use crate::{
+        At, Closeable, Message, Pushable, Pushes, Trackable, Writes, biunion as biu, sync,
+    };
 
     crate::thread_id!(BiunionFutureThread);
 
@@ -80,29 +81,26 @@ mod tests {
         let _deadline = deadline(DEADLINE);
         let mut thread = poll::Thread::<BiunionFutureThread>::new();
         let mut node = thread
-            .biunion(FutureRoutine::factory(
-                |Inputs { left, right }: Inputs<input::Receiver<usize>>,
-                 output: output::Sender<usize>| {
-                    Box::pin(async move {
-                        let other = loop {
-                            match race(left.recv(), right.recv()).await {
-                                Either::Left(item) => match item? {
-                                    Input::Data(value) => output.send(value).await?,
-                                    Input::Flush => break &right,
-                                },
-                                Either::Right(item) => match item? {
-                                    Input::Data(value) => output.send(value).await?,
-                                    Input::Flush => break &left,
-                                },
-                            }
-                        };
-                        while let Input::Data(value) = other.recv().await? {
-                            output.send(value).await?;
+            .biunion(
+                |Inputs { left, right }: Inputs<Receiver<_>>, output: Sender<_>| async move {
+                    let other = loop {
+                        match race(left.recv(), right.recv()).await {
+                            Either::Left(item) => match item? {
+                                Input::Data(value) => output.send(value).await?,
+                                Input::Flush => break &right,
+                            },
+                            Either::Right(item) => match item? {
+                                Input::Data(value) => output.send(value).await?,
+                                Input::Flush => break &left,
+                            },
                         }
-                        Ok(())
-                    })
+                    };
+                    while let Input::Data(value) = other.recv().await? {
+                        output.send(value).await?;
+                    }
+                    Ok(())
                 },
-            ))
+            )
             .at(biu::Left)
             .input()
             .at(biu::Right)
@@ -111,7 +109,7 @@ mod tests {
 
         let mut left_input = node.at_ref(biu::Left).writer().unwrap();
         let mut right_input = node.at_ref(biu::Right).writer().unwrap();
-        let output = Receiver::new();
+        let output = sync::Receiver::new();
         node.pushes(&output).unwrap();
         thread.add(node);
         let mut bundle = ThreadBundle::new();

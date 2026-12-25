@@ -26,6 +26,7 @@ impl<InputType, OutputType, F, Fut> Factory<InputType, OutputType, F, Fut> {
     /// Caps every input and output queue at `bound`, each on its own; `None`, the default, is
     /// unbounded. The routine's queues, not the node's input edges (those are the node builder's
     /// `.bounded`). Close drops what the queues hold; Flush before closing to deliver it.
+    /// See `bounded_line` in `src/tests/backpreassure/future.rs`.
     pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
         self.bound = bound.into();
         self

@@ -1,39 +1,9 @@
 //! Async fns as poll routines: a [FutureRoutine] runs one from a node's input to its output.
 //!
 //! The async fn takes the [Receiver] of the node's input and the [Sender] of its output. Several
-//! inputs are one parameter, the node's bundle of their receivers, and so are several outputs:
-//!
-//! ```
-//! use areamy::Error;
-//! use areamy::biunion::Inputs;
-//! use areamy::poll::future::{Input, Receiver, Sender};
-//! use areamy::poll::try_join;
-//!
-//! async fn triple(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
-//!     while let Input::Data(value) = input.recv().await? {
-//!         output.send(value * 3).await?;
-//!     }
-//!     Ok(())
-//! }
-//!
-//! async fn merge(
-//!     Inputs { left, right }: Inputs<Receiver<usize>>,
-//!     output: Sender<usize>,
-//! ) -> Result<(), Error> {
-//!     try_join(triple(left, output.clone()), triple(right, output)).await?;
-//!     Ok(())
-//! }
-//!
-//! # use areamy::{At, DefaultThread, Writes, poll, biunion::{Left, Right}};
-//! # fn main() -> Result<(), Error> {
-//! # let mut thread = poll::Thread::<DefaultThread>::new();
-//! let line = thread.line(triple);
-//! let merge = thread.biunion(merge);
-//! # let _writer = line.input().writer::<usize>()?;
-//! # let _writer = merge.at(Left).input().at(Right).input().at_ref(Left).writer::<usize>()?;
-//! # Ok(())
-//! # }
-//! ```
+//! inputs are one parameter, the node's bundle of their receivers, and so are several outputs, e.g.
+//! `async fn(Inputs<Receiver<L>, Receiver<R>>, Sender<Out>)` for a biunion. See `double` in
+//! `tests/example.rs`, and `apply_config` in `src/tests/poll/biunion.rs`.
 //!
 //! A closure is passed the same way with its parameters' types written,
 //! `|input: Receiver<_>, output: Sender<_>| async move { .. }`; one that moves a capture into its

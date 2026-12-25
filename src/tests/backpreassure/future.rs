@@ -35,21 +35,19 @@ const TIMEOUT: Duration = super::TIMEOUT;
 const FLUSHED: usize = 999;
 
 /// Echoes every value; returns at Flush.
-pub(super) fn echo(
+pub(super) async fn echo(
     input: input::Receiver<usize>,
     output: output::Sender<usize>,
-) -> Pin<Box<dyn Future<Output = Result<(), Error>>>> {
-    Box::pin(async move {
-        while let Input::Data(value) = input.recv().await? {
-            output.send(value).await?;
-        }
-        Ok(())
-    })
+) -> Result<(), Error> {
+    while let Input::Data(value) = input.recv().await? {
+        output.send(value).await?;
+    }
+    Ok(())
 }
 
 /// A line node bounded to one everywhere: its input edge, its routine's queues, and its output
 /// edge; plus a writer into it.
-fn bounded_line<F>(
+fn bounded_line<F, Fut>(
     routine: F,
 ) -> (
     poll::Thread<'static, FutureThread>,
@@ -57,12 +55,8 @@ fn bounded_line<F>(
     Receiver<Message<usize>>,
 )
 where
-    F: FnMut(
-            input::Receiver<usize>,
-            output::Sender<usize>,
-        ) -> Pin<Box<dyn Future<Output = Result<(), Error>>>>
-        + Send
-        + 'static,
+    F: FnMut(input::Receiver<usize>, output::Sender<usize>) -> Fut + Send + 'static,
+    Fut: Future<Output = Result<(), Error>> + 'static,
 {
     let mut thread = poll::Thread::<FutureThread>::new();
     let mut node = thread
@@ -131,7 +125,7 @@ fn a_flush_lands_behind_sends_waiting_for_room() {
     let (thread, mut writer, output) = bounded_line(
         move |input: input::Receiver<usize>, output: output::Sender<usize>| {
             let sent = counter.clone();
-            Box::pin(async move {
+            async move {
                 loop {
                     match input.recv().await? {
                         Input::Data(value) => {
@@ -146,7 +140,7 @@ fn a_flush_lands_behind_sends_waiting_for_room() {
                         }
                     }
                 }
-            })
+            }
         },
     );
     let mut bundle = ThreadBundle::new();
@@ -193,14 +187,14 @@ fn closing_while_a_send_waits_shuts_down() {
     let (thread, mut writer, output) = bounded_line(
         move |input: input::Receiver<usize>, output: output::Sender<usize>| {
             let started = counter.clone();
-            Box::pin(async move {
+            async move {
                 let _ = input.recv().await?;
                 for value in 0.. {
                     started.fetch_add(1, Ordering::SeqCst);
                     output.send(value).await?;
                 }
                 Ok(())
-            })
+            }
         },
     );
     let mut bundle = ThreadBundle::new();
@@ -228,7 +222,7 @@ fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
     let (thread, mut writer, output) = bounded_line(
         move |input: input::Receiver<usize>, output: output::Sender<usize>| {
             let record = record.clone();
-            Box::pin(async move {
+            async move {
                 let _ = input.recv().await?;
                 let mut value = 0;
                 let back = loop {
@@ -245,7 +239,7 @@ fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
                 // A segment ends only at a Flush.
                 while let Input::Data(_) = input.recv().await? {}
                 Ok(())
-            })
+            }
         },
     );
     let mut bundle = ThreadBundle::new();
@@ -292,7 +286,7 @@ fn bounded_biunion() -> (
                     // whichever waits.
                     let left_out = output.clone();
                     let right_out = output;
-                    Box::pin(async move {
+                    async move {
                         let left = async move {
                             while let Input::Data(value) = left.recv().await? {
                                 left_out.send(value).await?;
@@ -307,7 +301,7 @@ fn bounded_biunion() -> (
                         };
                         try_join(left, right).await?;
                         Ok(())
-                    })
+                    }
                 },
             )
             .bounded(one()),
@@ -487,10 +481,7 @@ fn futures_parked_with_their_own_waker_are_woken_through_it() {
     const COUNT: usize = 50;
     let (thread, mut writer, output) = bounded_line(
         |input: input::Receiver<usize>, output: output::Sender<usize>| {
-            Box::pin(Unordered::new(
-                echo(input, output),
-                Box::pin(async { Ok(()) }),
-            ))
+            Unordered::new(Box::pin(echo(input, output)), Box::pin(async { Ok(()) }))
         },
     );
     let mut bundle = ThreadBundle::new();

@@ -40,19 +40,8 @@ where
     }
 }
 
-/// The [Factory] of a closure returning a future, for one segment.
-///
-/// ```
-/// use areamy::poll::future::{Input, Receiver, Sender, once};
-///
-/// let lease = String::new();
-/// let routine = once::factory(
-///     move |input: Receiver<usize>, output: Sender<String>| async move {
-///         while let Input::Data(_) = input.recv().await? {}
-///         output.send(lease).await
-///     },
-/// );
-/// ```
+/// The [Factory] of a closure returning a future, for one segment. See `once_line` in
+/// `src/tests/poll/once.rs`.
 pub fn factory<InputType, OutputType, F, Fut>(
     factory: F,
 ) -> Factory<InputType, OutputType, Once<F>, Fut>

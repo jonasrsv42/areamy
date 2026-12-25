@@ -9,7 +9,7 @@ pub struct Receiver<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Receiver<T> {
     /// The next item. Taking one makes room, so we wake everyone who waits to send, once the borrow
-    /// is released. If there is none the next send wakes Output.
+    /// is released. If there is none the next send wakes the node.
     pub fn pop(&self) -> Result<Option<T>, Error> {
         let (item, awaking) = {
             let mut inner = self.0.borrow()?;

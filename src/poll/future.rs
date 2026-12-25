@@ -14,6 +14,10 @@
 //! It returns once it has read [Input::Flush], and is called anew for what comes after. For a
 //! closure that can only be called once see [once].
 //!
+//! A closure has to write out the types of its parameters, as in
+//! `|input: Receiver<_>, output: Sender<_>|`. If the node has several inputs they come as one
+//! parameter, see [Receivers].
+//!
 //! To wait on two things at the same time use [race](fn@super::race) or
 //! [try_join](fn@super::try_join).
 

@@ -18,8 +18,8 @@ use core::cmp::Ordering;
 use core::cmp::Reverse;
 use std::time::Instant;
 
-/// One scheduled wake. Stored inside the heap as `Reverse<DeadlineEntry>`
-/// so [BinaryHeap]'s default max-ordering becomes min-by-deadline.
+/// One scheduled wake. A [BinaryHeap] has its largest entry on top but we want the earliest
+/// deadline there, so we store these in a [Reverse].
 #[derive(Clone, Copy)]
 struct DeadlineEntry {
     deadline: Instant,
@@ -30,8 +30,8 @@ struct DeadlineEntry {
 
 impl Ord for DeadlineEntry {
     fn cmp(&self, other: &Self) -> Ordering {
-        // Tie-break by cell then generation purely for determinism;
-        // neither field carries semantic meaning at the same deadline.
+        // For the same deadline the cell and generation mean nothing. We only compare them so that
+        // the order is the same every time.
         self.deadline
             .cmp(&other.deadline)
             .then_with(|| self.cell.cmp(&other.cell))
@@ -86,7 +86,7 @@ impl DeadlineHeap {
                 cell
             }
             None => {
-                // len before push == index after push.
+                // Its index is the length before the push.
                 let cell = CellId::new(self.cells.len());
                 self.cells.push(Cell {
                     generation: Generation::first(),
@@ -125,7 +125,7 @@ impl DeadlineHeap {
     pub(crate) fn pop(&mut self, now: Instant) -> Option<NodeId> {
         while let Some(&Reverse(top)) = self.heap.peek() {
             if !self.is_live(top.cell, top.generation) {
-                // Dead — discard and keep looking.
+                // Dead, so throw it away and look at the next.
                 self.heap.pop();
                 continue;
             }
@@ -138,7 +138,7 @@ impl DeadlineHeap {
         None
     }
 
-    /// Is this still the timer that the cell was given to?
+    /// True while the cell still belongs to the timer it had at `generation`.
     fn is_live(&self, cell: CellId, generation: Generation) -> bool {
         match self.cells.get(cell.index()) {
             Some(cell) => cell.generation == generation && cell.node_id.is_some(),
@@ -153,8 +153,8 @@ impl DeadlineHeap {
         }
         let cell = &mut self.cells[cell_id.index()];
         let node_id = cell.node_id.take();
-        // Bump at release, not at register: one step kills the spent
-        // key AND its lingering heap entry before the cell recycles.
+        // We bump when the timer ends and not when the cell is reused. That way both the old key
+        // and the entry left in the heap are dead before another timer gets the cell.
         cell.generation = cell.generation.next();
         self.free.push(cell_id);
         node_id

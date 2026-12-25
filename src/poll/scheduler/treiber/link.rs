@@ -2,8 +2,7 @@ use crate::poll::graph::NodeId;
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-/// An id, or none: the stack's bottom, a batch's end. None is `usize::MAX`, an index past every
-/// node.
+/// The id of a node in the stack, or [Self::NONE] at the bottom and so at the end of a batch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::poll::scheduler) struct Link(usize);
 
@@ -15,14 +14,13 @@ impl Link {
         Self(id)
     }
 
-    /// Past every node for [Self::NONE].
+    /// For [Self::NONE] this is past every node, so looking it up finds nothing.
     #[inline]
     pub(super) fn index(self) -> usize {
         self.0
     }
 }
 
-/// A [Link] any thread reads and writes.
 pub(super) struct AtomicLink(AtomicUsize);
 
 impl AtomicLink {

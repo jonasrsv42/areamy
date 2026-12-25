@@ -6,8 +6,8 @@ use crate::thread::Threaded;
 
 /// A poll node that can be owned by the node it feeds.
 ///
-/// We build a graph from the bottom up. The child makes an edge and hands it to its parent, and the
-/// parent adds itself to the [Graph] and pushes into the edge.
+/// We build a graph from the bottom up. The node downstream makes an edge and hands it to the node
+/// it owns, and that one adds itself to the [Graph] and pushes into the edge.
 ///
 /// A bound can fix the data but leave the signal open, as in `impl Upstream<'params, Message:
 /// graph::Message<Data = Vec<i16>>>`.

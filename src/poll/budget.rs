@@ -1,14 +1,15 @@
 use core::num::NonZeroUsize;
 
-/// Messages one poll may take from an edge before it yields, re-waking itself so nothing is
-/// stranded.
+/// How many messages a node moves in one poll before it lets the others run. If there is more to do
+/// it wakes itself, so nothing is left behind.
 ///
 /// The answer to life, the universe and fair scheduling: enough to amortise a poll's fixed
 /// cost, few enough that no node hogs the thread. Don't panic.
 pub const BUDGET: usize = 42;
 
-/// How many messages a poll node's Input takes, and its Output delivers, per poll before
-/// yielding to the rest of the thread. Both default to [BUDGET]; never zero, which would spin.
+/// How many messages a node may take in and send out per poll, before it lets the others on its
+/// thread run. It can't be zero, since then the node would wake itself forever and get nothing
+/// done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     pub(crate) input: NonZeroUsize,

@@ -5,7 +5,7 @@ use crate::graph::{Inlet, Receivable};
 use crate::{closed, fatal};
 use alloc::rc::Rc;
 
-/// The consuming side of an edge. There is only one, and dropping it closes the edge.
+/// Where we read from the edge. There is only one, and dropping it closes the edge.
 ///
 /// ```compile_fail,E0277
 /// fn require_send<T: Send>() {}
@@ -41,7 +41,8 @@ impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
 }
 
 impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
-    /// A pop after a refusal wakes the producer, once.
+    /// Take the oldest message, if there is one. If the producer was refused since the last one we
+    /// took, this wakes it.
     fn try_recv(&mut self) -> Result<Option<MessageType>, Error> {
         let popped = {
             let mut buffer = self
@@ -53,7 +54,7 @@ impl<MessageType: graph::Message> Receivable for Receiver<MessageType> {
         };
         match popped {
             Some(message) => {
-                // Woken outside the borrow: the waker may push.
+                // Only wake after releasing the buffer, since the waker may push.
                 if self.shared.refused.take() {
                     self.shared.wake_producer();
                 }

@@ -1,4 +1,5 @@
-//! [Reserved] and [Slot]: a node's place in its graph, before and after it has a context.
+//! The place of a node in its graph. It is [Reserved] before the thread runs, and becomes a [Slot]
+//! when the graph is built and there is a [Context] to go with it.
 
 use super::NodeId;
 use crate::poll::Context;
@@ -10,7 +11,7 @@ use core::task;
 /// A node to be, made before its thread runs. Its waker already works. Waking it early isn't lost,
 /// since every node is polled once at the start.
 ///
-/// Only its own thread type's graph takes it:
+/// Only a graph of the same thread type takes it, so this doesn't compile:
 ///
 /// ```compile_fail,E0308
 /// use areamy::error::Error;
@@ -65,7 +66,6 @@ impl<ThreadIdType: ThreadId> Slot<ThreadIdType> {
         }
     }
 
-    /// The context the runtime polls the node with.
     pub fn cx(&self) -> &Context {
         &self.cx
     }

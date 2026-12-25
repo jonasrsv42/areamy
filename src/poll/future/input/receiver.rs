@@ -24,9 +24,10 @@ impl<T> Receiver<T> {
         poll_fn(|cx| self.poll_take(cx))
     }
 
-    /// As [Self::recv], or `None` if nothing came within `timeout` of this call.
+    /// The next item, or `None` if nothing came within `timeout` of this call.
     ///
-    /// Inside a `FuturesUnordered` the timeout may not fire, see [sleep](fn@crate::poll::sleep).
+    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
+    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn recv_with_timeout(
         &self,
         timeout: Duration,
@@ -39,7 +40,7 @@ impl<T> Receiver<T> {
         })
     }
 
-    /// Take an item or park. Input is woken only once the borrow is released.
+    /// Take an item, or park if there is none. We only wake the node after releasing the borrow.
     fn poll_take(&self, cx: &Context<'_>) -> Poll<Result<Input<T>, Error>> {
         let (item, refused) = {
             let mut inner = match self.0.borrow() {

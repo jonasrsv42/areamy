@@ -8,7 +8,7 @@ use core::marker::PhantomData;
 /// Hands out nodes before their thread runs, so that other threads can already get their wakers.
 pub(crate) struct Reservations<ThreadIdType: ThreadId> {
     scheduler: Scheduler,
-    /// Ids reserved.
+    /// How many nodes are reserved. The next one gets this as its id.
     len: usize,
     _thread: PhantomData<fn() -> ThreadIdType>,
 }

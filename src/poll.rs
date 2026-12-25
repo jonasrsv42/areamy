@@ -9,7 +9,7 @@
 //! its own poll it waits for the next batch, so a node that keeps waking itself can't starve the
 //! others.
 //!
-//! Hence a poll only tells a node that it may have work. There can be nothing to do.
+//! So a poll only tells a node that it may have work. There can be nothing to do.
 //!
 //! # Routines
 //!
@@ -62,13 +62,14 @@ pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
 pub use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 
-/// The types a [Line] is made of, gathered in one trait. A function over any line then needs a
-/// single bound, `T: line::Types<'p>`.
+/// The types a [Line] is made of, gathered in one trait. A function over lines that are connected
+/// in a known way then needs a single bound, `T: line::Types<'p>`. To also take any way of
+/// connecting them it needs an [InputKind] and an [OutputKind].
 pub mod line {
     pub use crate::node::line::poll::types::Types;
 }
 
-/// As [line](mod@line), for a [Biunion].
+/// The types a [Biunion] is made of, used in the same way as those of a [line](mod@line).
 pub mod biunion {
     pub use crate::node::biunion::poll::types::Types;
 }

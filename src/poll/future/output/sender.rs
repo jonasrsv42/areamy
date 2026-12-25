@@ -19,17 +19,18 @@ impl<T> Clone for Sender<T> {
 }
 
 impl<T> Sender<T> {
-    /// Resolves once `item` is queued; waits while the queue is full. Dropped while waiting, it
-    /// drops `item`.
+    /// Send `item`, waiting for room if the queue is full. If you drop this while it waits then
+    /// `item` is lost.
     pub fn send(&self, item: T) -> impl Future<Output = Result<(), Error>> + '_ {
         let mut item = Some(item);
         poll_fn(move |cx| self.poll_send(&mut item, cx))
     }
 
-    /// As [Self::send], but if there is no room within `timeout` of this call it gives up and hands
-    /// `item` back. `None` means it was sent.
+    /// Send `item`, but give up if there is no room within `timeout` of this call. Then you get
+    /// `item` back, and `None` means that it was sent.
     ///
-    /// Inside a `FuturesUnordered` the timeout may not fire, see [sleep](fn@crate::poll::sleep).
+    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
+    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn send_with_timeout(
         &self,
         item: T,
@@ -38,7 +39,7 @@ impl<T> Sender<T> {
         let mut item = Some(item);
         let mut deadline = Deadline::after(timeout);
         poll_fn(move |cx| {
-            // A pending send leaves the item in place, to hand back on expiry.
+            // A send that waits leaves the item here, so we can hand it back when time runs out.
             match deadline.poll(self.poll_send(&mut item, cx), &self.0.timer) {
                 Poll::Ready(Some(sent)) => Poll::Ready(sent.map(|()| None)),
                 Poll::Ready(None) => Poll::Ready(Ok(item.take())),
@@ -68,15 +69,15 @@ impl<T> Sender<T> {
         Ok(Accept::Accepted)
     }
 
-    /// Queue `item` and take it, or park `cx`'s waker while full, leaving it.
+    /// Queue `item`, taking it out of the option. If the queue is full we leave it there and park.
     fn poll_send(&self, item: &mut Option<T>, cx: &Context<'_>) -> Poll<Result<(), Error>> {
-        // Before the bound check: a resolved send must not park.
+        // Checked before we look for room, since a send that is done must not park.
         let Some(value) = item.take() else {
             return Poll::Ready(Err(fatal!("send polled after it resolved")));
         };
         match self.try_send(value) {
             Ok(Accept::Accepted) => Poll::Ready(Ok(())),
-            // Parked before anything else runs on this thread: the next pop sees it.
+            // Nothing else runs on this thread before we have parked, so the next pop sees it.
             Ok(Accept::Full(value)) => match self.0.borrow() {
                 Ok(mut inner) => {
                     inner.waiters.park(cx.waker(), &self.0.home);

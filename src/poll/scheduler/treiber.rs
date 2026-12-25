@@ -34,9 +34,9 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 pub(super) struct TreiberStack {
-    /// The newest pushed id.
+    /// The id that was pushed last, with the older ones below it.
     head: AtomicLink,
-    /// The arena, made at init.
+    /// Empty until [Self::init], since before that we don't know how many there are.
     nodes: OnceLock<Nodes>,
     /// Settles who was first when a push races [Self::init].
     ///
@@ -73,12 +73,13 @@ impl TreiberStack {
         match self.nodes.get() {
             // Initialized: the usual path.
             Some(nodes) => self.push_onto(nodes, id),
-            // Before init: a waker handed out at reserve, woken before the thread runs.
+            // Before init: the waker of a node reserved early, woken before the thread runs.
             None => self.push_early(id),
         }
     }
 
-    /// A push before `init`: dropped, unless init lands during it.
+    /// A push that found no nodes. We drop it, unless `init` has made them by the time we look
+    /// again.
     // A match, so that the case where we do nothing is spelled out.
     #[allow(clippy::single_match)]
     fn push_early(&self, id: NodeId) {
@@ -165,8 +166,7 @@ impl TreiberStack {
     }
 }
 
-/// Prints a push past the graph. Cold and out of line, so the push itself needs no stack frame;
-/// `id` first, so the push's registers line up with the call.
+/// Out of line, so that the push itself needs no stack frame.
 #[cfg(not(feature = "silent"))]
 #[cold]
 #[inline(never)]

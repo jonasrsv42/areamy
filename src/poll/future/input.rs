@@ -26,8 +26,8 @@ pub enum Input<T> {
     Flush,
 }
 
-/// A new queue. `input` is woken when a full queue gets room and `home` is what the future is
-/// polled with.
+/// A new queue. `input` is woken when a full queue gets room and `home` is the context the future
+/// is polled with.
 pub fn channel<T>(
     input: LocalWaker,
     home: Context,

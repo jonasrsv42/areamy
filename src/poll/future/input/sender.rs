@@ -9,7 +9,7 @@ use alloc::rc::Rc;
 pub struct Sender<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Sender<T> {
-    /// Never waits. If the queue is full the item comes back, and Input is woken once there is
+    /// Never waits. If the queue is full the item comes back, and the node is woken once there is
     /// room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let awaking = {
@@ -65,7 +65,7 @@ impl<T> Sender<T> {
     /// from before stays closed, so it can't take the new future's data.
     pub fn renew(&mut self) -> Result<Receiver<T>, Error> {
         self.ended()?;
-        // No old receiver left to see the reset: reuse the block and its buffer.
+        // If no old receiver is left to see the reset we can reuse the queue and its buffer.
         match Rc::get_mut(&mut self.0) {
             Some(shared) => shared.reset(),
             None => {

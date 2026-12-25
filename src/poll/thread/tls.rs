@@ -35,9 +35,9 @@ impl Drop for ThreadLocalGuard {
     }
 }
 
-/// Timer of the node currently being polled on this thread, if any.
+/// The timer of the node being polled right now, or `None` outside of a poll.
 pub(crate) fn current() -> Option<Timer> {
-    // Cell take/set-back: no borrow flag, no panic path.
+    // Take it out and put it back, then there is no borrow that could panic.
     CURRENT.with(|c| {
         let timer = c.take();
         let out = timer.clone();
@@ -46,7 +46,7 @@ pub(crate) fn current() -> Option<Timer> {
     })
 }
 
-/// Is `timer` that of the node being polled right now? `None` outside of a poll.
+/// True if `timer` is for the node being polled right now, `None` outside of a poll.
 #[cfg(debug_assertions)]
 pub(crate) fn current_same_target(timer: &Timer) -> Option<bool> {
     CURRENT.with(|c| {

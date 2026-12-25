@@ -6,8 +6,9 @@ use crate::edge::waking::Receiver;
 use crate::error::Error;
 use crate::wake::Parker;
 
-/// Block until any edge is [State::Ready], parking on `parker`, whose waker every edge's
-/// senders hold. `Closed` once every edge is [State::Exhausted].
+/// Block until one of the edges has data. `Closed` when none of them can get any more.
+///
+/// Every edge must wake `parker`, otherwise we sleep through its messages.
 pub(crate) fn wait_any(parker: &Parker, edges: &[&dyn Awaitable]) -> Result<(), Error> {
     loop {
         let mut idle = false;
@@ -25,7 +26,7 @@ pub(crate) fn wait_any(parker: &Parker, edges: &[&dyn Awaitable]) -> Result<(), 
     }
 }
 
-/// An edge [wait_any] can wait on. One lock, one readout.
+/// An edge that [wait_any] can wait on.
 pub(crate) trait Awaitable {
     fn state(&self) -> Result<State, Error>;
 }

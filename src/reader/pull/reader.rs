@@ -4,7 +4,7 @@ use crate::pull::Pullable;
 use crate::reader;
 use crate::thread::{DefaultThread, Threaded};
 
-/// A pull [`Reader`] owns a [Pullable] on the [DefaultThread] and pulls it on read.
+/// Reads the end of a [Pullable] chain. The whole chain runs on our thread, inside of the read.
 pub struct Reader<'params, MessageType> {
     // We store it in the heap to mask the recursive `Pullable` type.
     // If one does not want a heap allocation then reading directly from the pullable is OK.

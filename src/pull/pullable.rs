@@ -9,17 +9,18 @@ use crate::thread::Threaded;
 mod default;
 
 /// [`Pullable`] combines [crate::work::Workable] and [crate::graph::Pushable] in being both a
-/// scheduling and dataflow connection. Scheduled, it yields a [Pullable::Message], usually a
-/// [Message<DataType, SignalType>].
+/// scheduling and dataflow connection. As with [crate::work::Workable] only the thread of its
+/// [Threaded::ThreadId] may schedule it, and when we do it yields a [Pullable::Message].
 ///
 /// A [Pullable] is less flexible but is useful to declare line segments in the graph. It lets
 /// us skip the synchronization parts of [crate::graph::Pushable] connections.
 ///
 /// TL;DR it lets us skip a few mutexes, condvars and moves.
 pub trait Pullable: Threaded + Send {
-    /// The [graph::Message] this [Pullable] yields
     type Message: graph::Message + Send;
 
+    /// Get the next message, pulling on the nodes before us until there is one. `Closed` once there
+    /// are no more.
     fn pull(&mut self) -> Result<Self::Message, Error>;
 
     /// [`Pullable::then`] creates a [Pullable] connection. The child takes ownership

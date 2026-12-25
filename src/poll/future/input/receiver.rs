@@ -25,9 +25,6 @@ impl<T> Receiver<T> {
     }
 
     /// The next item, or `None` if nothing came within `timeout` of this call.
-    ///
-    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
-    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn recv_with_timeout(
         &self,
         timeout: Duration,
@@ -35,7 +32,7 @@ impl<T> Receiver<T> {
         let mut deadline = Deadline::after(timeout);
         poll_fn(move |cx| {
             deadline
-                .poll(self.poll_take(cx), &self.0.timer)
+                .poll(self.poll_take(cx), cx.waker(), &self.0.timer)
                 .map(Option::transpose)
         })
     }

@@ -1,5 +1,5 @@
-//! Sleeping inside an async routine, without passing a timer around. A sleep belongs to the node
-//! that first polls it, so don't move it to another node after that.
+//! Sleeping inside an async routine, without passing a timer around. A sleep belongs to the poll
+//! thread that first polls it, so don't move it to another one after that.
 
 use crate::error::Error;
 use crate::poll::limit::deadline_after;
@@ -16,11 +16,6 @@ use std::time::Instant;
 ///
 /// Only a poll thread can wake us up again, so anywhere else a sleep that has to wait errors
 /// instead of hanging.
-///
-/// It wakes the node, and not the future that sleeps. That is fine for a plain `.await`, for
-/// [race](fn@crate::poll::race) and for [try_join](fn@crate::poll::try_join). But a combinator that
-/// only polls the branches it saw woken, like `FuturesUnordered`, may never get back to the sleep
-/// unless something else wakes that branch.
 pub fn sleep(duration: Duration) -> SleepFut {
     SleepFut {
         deadline: deadline_after(duration),
@@ -47,7 +42,7 @@ pub fn sleep_until(deadline: Instant) -> SleepFut {
 }
 
 /// A sleep in progress. Dropping it cancels the timer, so a sleep that lost a
-/// [race](fn@crate::poll::race) doesn't wake the node later.
+/// [race](fn@crate::poll::race) doesn't wake anyone later.
 pub struct SleepFut {
     deadline: Instant,
     /// Set by the first poll that has to wait.
@@ -57,8 +52,7 @@ pub struct SleepFut {
 impl Future for SleepFut {
     type Output = Result<(), Error>;
 
-    /// Ignores `cx`, since the timer polls the whole node again.
-    fn poll(self: Pin<&mut Self>, _cx: &mut core::task::Context<'_>) -> Poll<Self::Output> {
+    fn poll(self: Pin<&mut Self>, cx: &mut core::task::Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
 
         if Instant::now() >= this.deadline {
@@ -68,17 +62,19 @@ impl Future for SleepFut {
             return Poll::Ready(Ok(()));
         }
 
-        match &this.timer {
-            Some(_guard) => {
-                // Another node is polling a sleep that will wake the first one, so it would hang.
-                // That is a bug in the caller which shows up every time, so it's enough that debug
-                // builds catch it. Outside of a poll thread we can't tell.
+        match &mut this.timer {
+            Some(guard) => {
+                // One poll thread runs inside another, and the sleep was moved between them. The
+                // timers it is in don't fire while we run, so it could hang. That is a bug in the
+                // caller which shows up every time, so it's enough that debug builds catch it.
+                // Outside of a poll thread we can't tell.
                 #[cfg(debug_assertions)]
-                if tls::current_same_target(_guard.timer()) == Some(false) {
+                if tls::current_same_thread(guard.timer()) == Some(false) {
                     return Poll::Ready(Err(crate::fatal!(
-                        "poll::sleep(..) moved across nodes after first poll"
+                        "poll::sleep(..) moved to another poll thread after first poll"
                     )));
                 }
+                guard.wake_through(cx.waker());
             }
             None => {
                 let Some(current) = tls::current() else {
@@ -86,7 +82,7 @@ impl Future for SleepFut {
                         "poll::sleep(..) awaited outside an areamy poll thread"
                     )));
                 };
-                this.timer = Some(current.arm(this.deadline));
+                this.timer = Some(current.arm_for(cx.waker(), this.deadline));
             }
         }
         Poll::Pending
@@ -101,11 +97,16 @@ mod tests {
     use crate::poll::timer::Timer;
     use crate::poll::timer::mock::noop_timer;
     use crate::tests::support::{DEADLINE, deadline};
-    use core::task::Context;
+    use crate::wake::mock::counting_waker;
+    use core::sync::atomic::Ordering;
+    use core::task::{Context, Waker};
     use std::thread;
 
     fn poll_once(fut: &mut SleepFut) -> Poll<Result<(), Error>> {
-        let waker = core::task::Waker::noop();
+        poll_with(fut, Waker::noop())
+    }
+
+    fn poll_with(fut: &mut SleepFut, waker: &Waker) -> Poll<Result<(), Error>> {
         let mut cx = Context::from_waker(waker);
         Pin::new(fut).poll(&mut cx)
     }
@@ -137,12 +138,12 @@ mod tests {
     fn sleep_arms_and_wakes_owning_node() {
         let _deadline = deadline(DEADLINE);
         let (mut consumer, local, _, _) = Scheduler::started(8);
-        let timer = local.context(7).timer;
+        let cx = local.context(7);
 
         let mut fut = sleep(Duration::from_millis(20));
         {
-            let _guard = ThreadLocalGuard::set(timer);
-            assert!(matches!(poll_once(&mut fut), Poll::Pending));
+            let _guard = ThreadLocalGuard::set(cx.timer);
+            assert!(matches!(poll_with(&mut fut, &cx.wake.sync), Poll::Pending));
         }
 
         // The deadline wakes node 7 (the frame that first polled),
@@ -219,21 +220,40 @@ mod tests {
     }
 
     #[test]
+    fn a_sleep_wakes_whoever_polled_it_last() {
+        let _deadline = deadline(DEADLINE);
+        let (mut consumer, local, _, _) = Scheduler::started(3);
+        let (branch, woken) = counting_waker();
+        let polled = |fut: &mut SleepFut, id, waker: Option<&Waker>| {
+            let cx = local.context(id);
+            let _guard = ThreadLocalGuard::set(cx.timer);
+            let waker = waker.unwrap_or(&cx.wake.sync);
+            assert!(matches!(poll_with(fut, waker), Poll::Pending));
+        };
+
+        let mut into_branch = sleep(Duration::from_millis(100));
+        polled(&mut into_branch, 1, None);
+        polled(&mut into_branch, 1, Some(&branch.sync));
+        let mut to_node = sleep(Duration::from_millis(110));
+        polled(&mut to_node, 1, Some(&branch.sync));
+        polled(&mut to_node, 2, None);
+
+        // Node 1 is never woken.
+        assert_eq!(consumer.next(), 2);
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+        assert!(consumer.woken().is_empty());
+    }
+
+    #[test]
     #[cfg(debug_assertions)]
-    fn moved_sleep_errors_under_foreign_frame() {
-        let (_uninit, local) = Scheduler::new().local();
-        let first = local.context(1).timer;
-        let second = local.context(2).timer;
+    fn a_sleep_moved_to_a_nested_poll_thread_errors() {
+        let (_outer, outer) = Scheduler::new().local();
+        let (_inner, inner) = Scheduler::new().local();
 
         let mut fut = sleep(Duration::from_secs(60));
-        {
-            let _guard = ThreadLocalGuard::set(first);
-            assert!(matches!(poll_once(&mut fut), Poll::Pending));
-        }
-        // Pending re-poll under another node's frame: the timer would
-        // only ever wake node 1, so node 2's await could never
-        // resolve — surfaced as an error, not a silent hang.
-        let _guard = ThreadLocalGuard::set(second);
+        let _outer_guard = ThreadLocalGuard::set(outer.context(1).timer);
+        assert!(matches!(poll_once(&mut fut), Poll::Pending));
+        let _inner_guard = ThreadLocalGuard::set(inner.context(1).timer);
         assert!(matches!(poll_once(&mut fut), Poll::Ready(Err(_))));
     }
 }

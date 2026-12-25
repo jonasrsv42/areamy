@@ -1,11 +1,10 @@
 use crate::poll::limit::deadline_after;
 use crate::poll::timer::{Timer, TimerGuard};
-use core::task::Poll;
+use core::task::{Poll, Waker};
 use core::time::Duration;
 use std::time::Instant;
 
-/// A time limit on a wait. When it runs out the [Timer] polls the node again, so that the wait can
-/// end.
+/// A time limit on a wait. When it runs out the [Timer] wakes the future, so that the wait can end.
 pub(crate) struct Deadline {
     /// Counted from the call, so a late first poll doesn't make the wait longer.
     at: Instant,
@@ -22,8 +21,13 @@ impl Deadline {
     }
 
     /// Give it what one poll of the wait returned. We get `None` if time ran out first. If both
-    /// have happened the wait wins.
-    pub(crate) fn poll<R>(&mut self, wait: Poll<R>, timer: &Timer) -> Poll<Option<R>> {
+    /// have happened the wait wins. `waker` is the one of that poll.
+    pub(crate) fn poll<R>(
+        &mut self,
+        wait: Poll<R>,
+        waker: &Waker,
+        timer: &Timer,
+    ) -> Poll<Option<R>> {
         let poll = match wait {
             Poll::Ready(result) => Poll::Ready(Some(result)),
             Poll::Pending if Instant::now() >= self.at => Poll::Ready(None),
@@ -32,11 +36,10 @@ impl Deadline {
         match &poll {
             // The wait is over, so let go of the timer now. If it has fired this does nothing.
             Poll::Ready(_) => self.armed = None,
-            Poll::Pending => {
-                if self.armed.is_none() {
-                    self.armed = Some(timer.arm(self.at));
-                }
-            }
+            Poll::Pending => match &mut self.armed {
+                Some(guard) => guard.wake_through(waker),
+                None => self.armed = Some(timer.arm_for(waker, self.at)),
+            },
         }
         poll
     }
@@ -58,17 +61,29 @@ mod tests {
     fn duration_max_saturates() {
         // Duration::MAX as "never" must not panic on Instant overflow.
         let mut deadline = Deadline::after(Duration::MAX);
-        assert!(deadline.poll(Poll::<()>::Pending, &timer()).is_pending());
+        assert!(
+            deadline
+                .poll(Poll::<()>::Pending, Waker::noop(), &timer())
+                .is_pending()
+        );
     }
 
     #[test]
     fn a_pending_wait_arms_the_timer_once() {
         let timer = timer();
         let mut deadline = Deadline::after(Duration::from_secs(60));
-        assert!(deadline.poll(Poll::<()>::Pending, &timer).is_pending());
+        assert!(
+            deadline
+                .poll(Poll::<()>::Pending, Waker::noop(), &timer)
+                .is_pending()
+        );
         let key = deadline.armed.as_ref().map(TimerGuard::key);
         assert!(key.is_some());
-        assert!(deadline.poll(Poll::<()>::Pending, &timer).is_pending());
+        assert!(
+            deadline
+                .poll(Poll::<()>::Pending, Waker::noop(), &timer)
+                .is_pending()
+        );
         assert_eq!(deadline.armed.as_ref().map(TimerGuard::key), key);
     }
 
@@ -76,8 +91,15 @@ mod tests {
     fn resolving_releases_the_timer() {
         let timer = timer();
         let mut deadline = Deadline::after(Duration::from_secs(60));
-        assert!(deadline.poll(Poll::<()>::Pending, &timer).is_pending());
-        assert_eq!(deadline.poll(Poll::Ready(7), &timer), Poll::Ready(Some(7)));
+        assert!(
+            deadline
+                .poll(Poll::<()>::Pending, Waker::noop(), &timer)
+                .is_pending()
+        );
+        assert_eq!(
+            deadline.poll(Poll::Ready(7), Waker::noop(), &timer),
+            Poll::Ready(Some(7))
+        );
         assert!(deadline.armed.is_none());
     }
 
@@ -85,7 +107,7 @@ mod tests {
     fn an_expired_deadline_ends_a_pending_wait() {
         let mut deadline = expired();
         assert_eq!(
-            deadline.poll(Poll::<()>::Pending, &timer()),
+            deadline.poll(Poll::<()>::Pending, Waker::noop(), &timer()),
             Poll::Ready(None)
         );
         assert!(deadline.armed.is_none());
@@ -95,7 +117,7 @@ mod tests {
     fn a_resolved_wait_beats_an_expired_deadline() {
         let mut deadline = expired();
         assert_eq!(
-            deadline.poll(Poll::Ready(9), &timer()),
+            deadline.poll(Poll::Ready(9), Waker::noop(), &timer()),
             Poll::Ready(Some(9))
         );
     }

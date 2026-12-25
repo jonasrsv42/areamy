@@ -46,12 +46,12 @@ pub(crate) fn current() -> Option<Timer> {
     })
 }
 
-/// True if `timer` is for the node being polled right now, `None` outside of a poll.
+/// True if `timer` belongs to the poll thread that is polling right now, `None` outside of a poll.
 #[cfg(debug_assertions)]
-pub(crate) fn current_same_target(timer: &Timer) -> Option<bool> {
+pub(crate) fn current_same_thread(timer: &Timer) -> Option<bool> {
     CURRENT.with(|c| {
         let current = c.take();
-        let same = current.as_ref().map(|cur| cur.same_target(timer));
+        let same = current.as_ref().map(|cur| cur.same_thread(timer));
         c.set(current);
         same
     })

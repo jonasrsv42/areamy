@@ -23,6 +23,7 @@ impl Local {
 
     /// The context of a node that was reserved earlier. `sync` is the waker we handed out then.
     pub(crate) fn context_with(&self, id: NodeId, sync: task::Waker) -> Context {
+        let timer = Timer::new(id, sync.clone(), &self.timers);
         Context {
             wake: wake::Waker {
                 sync,
@@ -31,7 +32,7 @@ impl Local {
                     stack: self.producer.stack.clone(),
                 }),
             },
-            timer: Timer::new(id, &self.timers),
+            timer,
         }
     }
 }

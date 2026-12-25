@@ -28,9 +28,6 @@ impl<T> Sender<T> {
 
     /// Send `item`, but give up if there is no room within `timeout` of this call. Then you get
     /// `item` back, and `None` means that it was sent.
-    ///
-    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
-    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn send_with_timeout(
         &self,
         item: T,
@@ -40,7 +37,7 @@ impl<T> Sender<T> {
         let mut deadline = Deadline::after(timeout);
         poll_fn(move |cx| {
             // A send that waits leaves the item here, so we can hand it back when time runs out.
-            match deadline.poll(self.poll_send(&mut item, cx), &self.0.timer) {
+            match deadline.poll(self.poll_send(&mut item, cx), cx.waker(), &self.0.timer) {
                 Poll::Ready(Some(sent)) => Poll::Ready(sent.map(|()| None)),
                 Poll::Ready(None) => Poll::Ready(Ok(item.take())),
                 Poll::Pending => Poll::Pending,

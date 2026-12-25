@@ -500,3 +500,64 @@ fn futures_parked_with_their_own_waker_are_woken_through_it() {
         assert!(handle.join().errors().is_empty());
     });
 }
+
+/// Runs `wait` in a branch of [Unordered] with nothing else to wake it. True if it finished.
+fn finishes_in_a_branch<Fut>(
+    wait: impl Fn(input::Receiver<usize>, output::Sender<usize>) -> Fut + Send + 'static,
+) -> bool
+where
+    Fut: Future<Output = Result<(), Error>> + 'static,
+{
+    let finished = Arc::new(AtomicUsize::new(0));
+    let count = finished.clone();
+    let (thread, mut writer, _output) = bounded_line(
+        move |input: input::Receiver<_>, output: output::Sender<_>| {
+            let count = count.clone();
+            let wait = wait(input.clone(), output);
+            let branch = async move {
+                wait.await?;
+                count.fetch_add(1, Ordering::SeqCst);
+                while let Input::Data(_) = input.recv().await? {}
+                Ok(())
+            };
+            Unordered::new(Box::pin(branch), Box::pin(async { Ok(()) }))
+        },
+    );
+    let mut bundle = ThreadBundle::new();
+    bundle.add(thread);
+
+    thread::scope(|s| {
+        let handle = bundle.start(s);
+        let finished = stopped(&finished);
+        writer.close().unwrap();
+        assert!(handle.join().errors().is_empty());
+        finished == 1
+    })
+}
+
+const SHORT: Duration = Duration::from_millis(10);
+
+#[test]
+fn a_sleep_wakes_the_branch_it_is_in() {
+    let _deadline = deadline(DEADLINE);
+    assert!(finishes_in_a_branch(|_, _| poll::sleep(SHORT)));
+}
+
+#[test]
+fn a_timed_recv_wakes_the_branch_it_is_in() {
+    let _deadline = deadline(DEADLINE);
+    assert!(finishes_in_a_branch(|input, _| async move {
+        assert!(input.recv_with_timeout(SHORT).await?.is_none());
+        Ok(())
+    }));
+}
+
+#[test]
+fn a_timed_send_wakes_the_branch_it_is_in() {
+    let _deadline = deadline(DEADLINE);
+    // Nobody reads the output, so soon there is no room.
+    assert!(finishes_in_a_branch(|_, output| async move {
+        while output.send_with_timeout(0, SHORT).await?.is_none() {}
+        Ok(())
+    }));
+}

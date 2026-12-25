@@ -1,7 +1,7 @@
 // Poll: `via` into a line that lives on another thread.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::{DefaultThread, Trackable, Via, Writes};
 
 areamy::thread_id!(Other);

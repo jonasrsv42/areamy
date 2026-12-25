@@ -6,7 +6,7 @@
 
 use areamy::error::Error;
 use areamy::poll;
-use areamy::poll::future::line::FutureRoutine;
+use areamy::poll::future::FutureRoutine;
 use areamy::poll::future::{Input, input, output};
 use areamy::poll::try_join;
 use areamy::sync::Receiver;

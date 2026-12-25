@@ -1,7 +1,7 @@
 // A bifurcation side `via` a poll node on another thread: the thread mismatch prints first.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::work::{Bifurcation, BifurcationConstraint};
 use areamy::{At, DefaultThread, Trackable, Via, bifurcation};
 

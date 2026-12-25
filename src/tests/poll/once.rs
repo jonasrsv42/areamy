@@ -1,4 +1,4 @@
-//! [once::FutureRoutine] through the real poll loop: one segment is delivered and its Flush
+//! A [once] routine through the real poll loop: one segment is delivered and its Flush
 //! forwarded, the spent node closes cleanly, and input after the segment ends the thread with
 //! [once::Exhausted].
 //!
@@ -7,7 +7,7 @@
 use crate::edge::sync::Receiver;
 use crate::error::{Error, ErrorKind};
 use crate::message::Message;
-use crate::poll::future::line::once;
+use crate::poll::future::once;
 use crate::poll::future::{Input, input, output};
 use crate::signal::Trackable;
 use crate::tests::support::{DEADLINE, deadline};
@@ -43,7 +43,7 @@ fn once_line<'params>(
 ) {
     let mut thread = poll::Thread::<OnceThread>::new();
     let mut node = thread
-        .line(once::FutureRoutine::factory(
+        .line(once::factory(
             move |input: input::Receiver<usize>,
                   output: output::Sender<usize>|
                   -> BoxFut<'params> {

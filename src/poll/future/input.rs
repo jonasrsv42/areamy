@@ -1,4 +1,4 @@
-//! Input queue of a [FutureRoutine](super::line::FutureRoutine): the node sends in, the future
+//! Input queue of a [FutureRoutine](super::FutureRoutine): the node sends in, the future
 //! receives. `!Send`, same thread.
 //!
 //! Optionally bounded. A refused [Sender::try_send] owes the node's Input one wake, paid by the

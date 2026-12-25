@@ -2,7 +2,7 @@
 #![allow(unused)]
 // hint: from an open output into an open input
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::work::Line;
 use areamy::{DefaultThread, Via, Writes};
 

@@ -1,7 +1,7 @@
 // Poll: `via` into a side of a biunion built from a type that is no routine.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::{At, DefaultThread, Via, Writes, biunion};
 
 struct Nope;

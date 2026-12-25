@@ -1,7 +1,7 @@
 // Poll: `pushes` to a work line that takes different data.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::work::Line;
 use areamy::{DefaultThread, Pushes, Writes};
 

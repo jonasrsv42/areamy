@@ -1,6 +1,6 @@
-//! Future routine factories take any future: a plain or generic `async fn`, an unannotated
-//! `async move` closure, or a hand-boxed one. Each runs segment by segment through the routine
-//! traits, created by its factory as a node would, so its types are inferred from the same bounds.
+//! What a [FutureRoutine]'s factory takes: a plain or generic `async fn`, or an `async move`
+//! closure. Each runs segment by segment through the routine traits, created by its factory as a
+//! node would, so its types are inferred from the same bounds.
 
 use crate::biunion;
 use crate::biunion::Inputs;
@@ -9,20 +9,13 @@ use crate::node::biunion::poll::routine::tests::noop_biunion_wakers;
 use crate::node::line::poll::routine::tests::noop_line_wakers;
 use crate::node::routine::{Accept, Flush, Next, Poll, TrySend};
 use crate::poll::context::mock::noop_context;
-use crate::poll::future::biunion::FutureRoutine as BiunionFuture;
-use crate::poll::future::line::{FutureRoutine, once};
+use crate::poll::future::{FutureRoutine, once};
 use crate::poll::future::{Input, Receiver, Sender};
-use crate::poll::{BiunionRoutine, Either, LineRoutine, RoutineFactory, Wakers, race, try_join};
+use crate::poll::{BiunionRoutine, LineRoutine, RoutineFactory, Wakers, try_join};
 use crate::wake::LocalWaker;
-use core::future::Future;
-use core::num::NonZeroUsize;
-use core::pin::Pin;
 
 /// Polls per segment before it counts as hung.
 const POLLS: usize = 100;
-
-/// The old spelling: a trait-object future.
-type BoxFut<'params> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'params>>;
 
 async fn triple(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
     while let Input::Data(value) = input.recv().await? {
@@ -43,7 +36,10 @@ async fn forward<T>(input: &Receiver<T>, output: &Sender<T>) -> Result<(), Error
     Ok(())
 }
 
-async fn merge<T>(left: Receiver<T>, right: Receiver<T>, output: Sender<T>) -> Result<(), Error> {
+async fn merge<T>(
+    Inputs { left, right }: Inputs<Receiver<T>>,
+    output: Sender<T>,
+) -> Result<(), Error> {
     try_join(forward(&left, &output), forward(&right, &output)).await?;
     Ok(())
 }
@@ -148,129 +144,44 @@ fn a_generic_async_fn_infers_its_type_from_the_routine() {
 }
 
 #[test]
-fn an_unannotated_closure_infers_its_types_from_the_routine() {
-    let out = run_line(
-        FutureRoutine::factory(|input, output| async move {
-            while let Input::Data(value) = input.recv().await? {
-                output.send(value + 1).await?;
-            }
-            Ok(())
-        })
-        .bounded(NonZeroUsize::new(2)),
-        &[&[1, 2, 3], &[4]],
-    );
-    assert_eq!(out, [vec![2, 3, 4], vec![5]]);
-}
-
-#[test]
 fn a_closure_may_borrow_from_the_scope() {
     let scale = 7;
     let scale = &scale;
     let out = run_line(
-        FutureRoutine::factory(move |input: Receiver<usize>, output| async move {
-            while let Input::Data(value) = input.recv().await? {
-                output.send(value * *scale).await?;
-            }
-            Ok(())
-        }),
+        FutureRoutine::factory(
+            move |input: Receiver<usize>, output: Sender<usize>| async move {
+                while let Input::Data(value) = input.recv().await? {
+                    output.send(value * *scale).await?;
+                }
+                Ok(())
+            },
+        ),
         &[&[2]],
     );
     assert_eq!(out, [vec![14]]);
 }
 
 #[test]
-fn a_hand_boxed_closure_still_works() {
-    let boxed = run_line(
-        FutureRoutine::factory(|input: Receiver<usize>, output: Sender<usize>| {
-            Box::pin(async move { forward(&input, &output).await })
-        }),
-        &[&[9]],
-    );
-    let dyn_boxed = run_line(
-        FutureRoutine::factory(
-            |input: Receiver<usize>, output: Sender<usize>| -> BoxFut<'_> {
-                Box::pin(async move { forward(&input, &output).await })
-            },
-        ),
-        &[&[10]],
-    );
-    assert_eq!((boxed, dyn_boxed), (vec![vec![9]], vec![vec![10]]));
-}
-
-/// Not `Clone`: only an [FnOnce] can move it into the future.
-struct Lease(usize);
-
-#[test]
-fn once_takes_an_unannotated_closure_that_moves_its_captures() {
-    let lease = Lease(5);
-    let out = run_line(
-        once::FutureRoutine::factory(move |input, output| async move {
-            let lease = lease;
-            while let Input::Data(value) = input.recv().await? {
-                output.send(value + lease.0).await?;
-            }
-            Ok(())
-        }),
-        &[&[1, 2]],
-    );
-    assert_eq!(out, [vec![6, 7]]);
-}
-
-#[test]
-fn once_takes_an_async_fn() {
-    let out = run_line(once::FutureRoutine::factory(triple), &[&[7]]);
-    assert_eq!(out, [vec![21]]);
-}
-
-#[test]
-fn once_takes_a_hand_boxed_closure() {
-    let out = run_line(
-        once::FutureRoutine::factory(|input: Receiver<usize>, output: Sender<usize>| {
-            Box::pin(async move { forward(&input, &output).await })
-        }),
-        &[&[8]],
-    );
-    assert_eq!(out, [vec![8]]);
-}
-
-#[test]
 fn biunion_takes_a_generic_async_fn() {
-    let out = run_biunion(BiunionFuture::factory(merge), &[&[1, 2], &[3]]);
+    let out = run_biunion(FutureRoutine::factory(merge), &[&[1, 2], &[3]]);
     assert_eq!(out, [vec![1, 2], vec![3]]);
 }
 
 #[test]
-fn biunion_takes_an_unannotated_racing_closure() {
+fn once_takes_a_biunions_closure_that_moves_its_captures() {
+    struct NotClone(usize);
+    let bias = NotClone(5);
     let out = run_biunion(
-        BiunionFuture::factory(|left, right, output| async move {
-            let other = loop {
-                match race(left.recv(), right.recv()).await {
-                    Either::Left(item) => match item? {
-                        Input::Data(value) => output.send(value).await?,
-                        Input::Flush => break &right,
-                    },
-                    Either::Right(item) => match item? {
-                        Input::Data(value) => output.send(value).await?,
-                        Input::Flush => break &left,
-                    },
+        once::factory(
+            move |Inputs { left, right }: Inputs<Receiver<usize>>, output: Sender<usize>| async move {
+                let bias = bias;
+                while let Input::Data(value) = left.recv().await? {
+                    output.send(value + bias.0).await?;
                 }
-            };
-            forward(other, &output).await
-        }),
-        &[&[1, 2, 3], &[4]],
-    );
-    assert_eq!(out, [vec![1, 2, 3], vec![4]]);
-}
-
-#[test]
-fn biunion_takes_a_hand_boxed_closure() {
-    let out = run_biunion(
-        BiunionFuture::factory(
-            |left: Receiver<usize>, right: Receiver<usize>, output: Sender<usize>| {
-                Box::pin(merge(left, right, output))
+                forward(&right, &output).await
             },
         ),
-        &[&[5, 6]],
+        &[&[1, 2]],
     );
-    assert_eq!(out, [vec![5, 6]]);
+    assert_eq!(out, [vec![2, 6]]);
 }

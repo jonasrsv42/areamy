@@ -5,12 +5,13 @@
 //! Every read and write polls with a deadline, so a lost wake fails instead of hanging.
 
 use super::{Msg, data, one, push, read_n, settled, stopped};
+use crate::biunion::Inputs;
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::graph::Closeable;
 use crate::message::Message;
-use crate::poll::future::{Input, biunion, input, line, output};
+use crate::poll::future::{FutureRoutine, Input, input, output};
 use crate::poll::{self, try_join};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::ThreadBundle;
@@ -68,7 +69,7 @@ where
         .builder()
         .line()
         .bounded(one())
-        .build(line::FutureRoutine::factory(routine).bounded(one()))
+        .build(FutureRoutine::factory(routine).bounded(one()))
         .input()
         .output();
     let writer = node.writer().unwrap();
@@ -284,9 +285,8 @@ fn bounded_biunion() -> (
         .bounded(Left, one())
         .bounded(Right, one())
         .build(
-            biunion::FutureRoutine::factory(
-                |left: input::Receiver<usize>,
-                 right: input::Receiver<usize>,
+            FutureRoutine::factory(
+                |Inputs { left, right }: Inputs<input::Receiver<usize>>,
                  output: output::Sender<usize>| {
                     // Both branches send through clones of one bounded output: a pop must wake
                     // whichever waits.

@@ -1,4 +1,4 @@
-//! Output queue of a [FutureRoutine](super::line::FutureRoutine): the future sends, the node
+//! Output queue of a [FutureRoutine](super::FutureRoutine): the future sends, the node
 //! pops. `!Send`, same thread.
 //!
 //! Optionally bounded. [Sender::send] waits while full; a pop wakes every waiting send. A send

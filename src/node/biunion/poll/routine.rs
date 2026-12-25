@@ -15,7 +15,9 @@
 //! room. A routine with one budget for both sides wakes every side it refused.
 //! Sides drain independently: one side holding never stops the other.
 
+use crate::node::biunion::Inputs;
 use crate::node::{biunion, routine};
+use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll biunion routine from (`{LeftType}`, `{RightType}`) to `{OutType}`",
@@ -27,6 +29,16 @@ pub trait BiunionRoutine<LeftType, RightType, OutType>:
     + routine::Next<OutType>
     + routine::Flush
     + routine::Poll
+{
+}
+
+impl<LeftType, RightType, OutType, F, Fut> BiunionRoutine<LeftType, RightType, OutType>
+    for FutureRoutine<Inputs<Receiver<LeftType>, Receiver<RightType>>, Sender<OutType>, F, Fut>
+where
+    Self: routine::TrySend<LeftType, biunion::Left>
+        + routine::TrySend<RightType, biunion::Right>
+        + routine::Flush
+        + routine::Poll,
 {
 }
 

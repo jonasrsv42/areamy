@@ -1,7 +1,7 @@
 // Poll: `sink` given a sender of different data.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::{DefaultThread, Message, Writes};
 
 fn main() -> Result<(), areamy::error::Error> {

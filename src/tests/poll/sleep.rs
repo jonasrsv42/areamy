@@ -4,7 +4,7 @@
 
 use crate::error::Error;
 use crate::poll;
-use crate::poll::future::line::FutureRoutine;
+use crate::poll::future::FutureRoutine;
 use crate::poll::future::{Input, input, output};
 use crate::poll::try_join;
 use crate::sync::Receiver;

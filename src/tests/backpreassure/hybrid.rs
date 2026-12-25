@@ -9,7 +9,7 @@ use crate::graph::Closeable;
 use crate::message::Message;
 use crate::node::line::routine::tests::MockWaitLine;
 use crate::poll;
-use crate::poll::future::line::FutureRoutine;
+use crate::poll::future::FutureRoutine;
 use crate::pull::{Pullable, WriterBuffer};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::ThreadBundle;

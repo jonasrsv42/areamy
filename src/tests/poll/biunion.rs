@@ -5,6 +5,7 @@
 //! the processing behavior (multiplier) without interrupting the data flow.
 
 use crate::biunion;
+use crate::biunion::Inputs;
 use crate::error::Error;
 use crate::poll;
 use crate::poll::future;
@@ -33,9 +34,11 @@ fn biunion_audio_with_config() {
     let _deadline = deadline(DEADLINE);
     let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let routine = future::biunion::FutureRoutine::factory(
-        |audio: input::Receiver<usize>,
-         config: input::Receiver<Config>,
+    let routine = future::FutureRoutine::factory(
+        |Inputs {
+             left: audio,
+             right: config,
+         }: Inputs<input::Receiver<usize>, input::Receiver<Config>>,
          output: output::Sender<usize>| {
             Box::pin(async move {
                 let multiplier = Rc::new(Cell::new(1usize));
@@ -121,7 +124,7 @@ fn biunion_with_async_parent() {
 
     // Parent line node: doubles input
     let parent = async_thread
-        .line(future::line::FutureRoutine::factory(
+        .line(future::FutureRoutine::factory(
             |input: input::Receiver<usize>, output: output::Sender<usize>| {
                 Box::pin(async move {
                     while let Input::Data(v) = input.recv().await? {
@@ -137,9 +140,11 @@ fn biunion_with_async_parent() {
     let mut audio_writer = parent.writer().unwrap();
 
     // Biunion: left from async parent, right from sync config
-    let biunion_routine = future::biunion::FutureRoutine::factory(
-        |audio: input::Receiver<usize>,
-         config: input::Receiver<Config>,
+    let biunion_routine = future::FutureRoutine::factory(
+        |Inputs {
+             left: audio,
+             right: config,
+         }: Inputs<input::Receiver<usize>, input::Receiver<Config>>,
          output: output::Sender<usize>| {
             Box::pin(async move {
                 let multiplier = Rc::new(Cell::new(1usize));
@@ -213,8 +218,7 @@ type BoxFuture = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
 
 /// Forwards left data plus 100, until left ends; right is drained alongside.
 fn left_plus_hundred(
-    left: input::Receiver<usize>,
-    right: input::Receiver<usize>,
+    Inputs { left, right }: Inputs<input::Receiver<usize>>,
     output: output::Sender<usize>,
 ) -> BoxFuture {
     Box::pin(async move {
@@ -248,11 +252,9 @@ fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
     let mut thread = poll::Thread::<IoThread>::new();
     let merge = thread
-        .biunion(future::biunion::FutureRoutine::factory(left_plus_hundred))
+        .biunion(future::FutureRoutine::factory(left_plus_hundred))
         .output();
-    let parent = thread
-        .line(future::line::FutureRoutine::factory(double))
-        .input();
+    let parent = thread.line(future::FutureRoutine::factory(double)).input();
     let mut writer = parent.writer()?;
     let mut merge = parent
         .via(merge.at(biunion::Left))?
@@ -280,11 +282,9 @@ fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
 fn forgotten_biunion_fails_at_build() -> Result<(), Error> {
     let mut thread = poll::Thread::<IoThread>::new();
     let _orphan = thread.biunion::<usize, usize, usize, Trackable<&'static str>, _>(
-        future::biunion::FutureRoutine::factory(left_plus_hundred),
+        future::FutureRoutine::factory(left_plus_hundred),
     );
-    let node = thread
-        .line(future::line::FutureRoutine::factory(double))
-        .input();
+    let node = thread.line(future::FutureRoutine::factory(double)).input();
     let mut writer = node.writer::<usize>()?;
     thread.add(node);
 

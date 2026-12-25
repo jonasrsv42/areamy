@@ -1,7 +1,7 @@
 //! [`LineRoutine`] is the poll/async counterpart of
 //! [LineRoutine](crate::node::line::routine::LineRoutine) (sync).
 //!
-//! Prefer [FutureRoutine](crate::node::line::poll::future::FutureRoutine) over raw impls —
+//! Prefer [FutureRoutine] over raw impls —
 //! it enforces all contracts below by construction.
 //!
 //! The two-input [BiunionRoutine](crate::poll::BiunionRoutine) follows the same contract, per
@@ -39,7 +39,7 @@
 //! Routines that produce output synchronously in [routine::TrySend]
 //! do not need to wake [routine::Poll].
 //!
-//! [FutureRoutine](crate::node::line::poll::future::FutureRoutine) handles this via its
+//! [FutureRoutine] handles this via its
 //! [input queue](crate::poll::future::input): a send wakes a parked `recv`.
 //!
 //! ## [routine::Next] contract
@@ -81,9 +81,10 @@
 //! - Never return [core::task::Poll::Ready] outside flush. Fatal error.
 //! - Never return [crate::error::ErrorKind::Closed] from [routine::Poll]. Fatal error — the routine does not manage its own lifecycle.
 //!
-//! Think this is too many rules? Just use [FutureRoutine](crate::node::line::poll::future::FutureRoutine) — it handles all of it for you.
+//! Think this is too many rules? Just use [FutureRoutine] — it handles all of it for you.
 
 use crate::node::routine;
+use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll line routine from `{InType}` to `{OutType}`",
@@ -91,6 +92,13 @@ use crate::node::routine;
 )]
 pub trait LineRoutine<InType, OutType>:
     routine::TrySend<InType> + routine::Next<OutType> + routine::Flush + routine::Poll
+{
+}
+
+impl<InType, OutType, F, Fut> LineRoutine<InType, OutType>
+    for FutureRoutine<Receiver<InType>, Sender<OutType>, F, Fut>
+where
+    Self: routine::TrySend<InType> + routine::Flush + routine::Poll,
 {
 }
 

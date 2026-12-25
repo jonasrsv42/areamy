@@ -2,7 +2,7 @@
 #![allow(unused)]
 // hint: to connect without owning
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::work::Line;
 use areamy::{DefaultThread, Reads, Via, Writes};
 

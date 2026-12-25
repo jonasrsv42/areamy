@@ -158,7 +158,7 @@ pub struct DataMismatch;
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
-/// # use areamy::poll::{self, future::line::FutureRoutine};
+/// # use areamy::poll::{self, FutureRoutine};
 /// # use areamy::work::Line;
 /// # use areamy::{DefaultThread, Via, Writes};
 /// # fn main() -> Result<(), areamy::error::Error> {
@@ -175,7 +175,7 @@ pub struct WorkIntoPoll;
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
-/// # use areamy::poll::{self, future::line::FutureRoutine};
+/// # use areamy::poll::{self, FutureRoutine};
 /// # use areamy::work::Line;
 /// # use areamy::{DefaultThread, Reads, Via, Writes};
 /// # fn main() -> Result<(), areamy::error::Error> {

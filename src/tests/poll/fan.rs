@@ -17,7 +17,7 @@ use core::time::Duration;
 use std::sync::Mutex;
 
 use super::mock::{Double, IoThread, PollAccumulator, PollDouble};
-use crate::poll::future::line::FutureRoutine;
+use crate::poll::future::FutureRoutine;
 use crate::poll::future::{Input, input, output};
 
 /// Fan-out via cross-thread sync bridge (Mutex) between Line<Sync, Sync> terminals.

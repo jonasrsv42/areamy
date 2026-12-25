@@ -33,7 +33,7 @@ pub use budget::{BUDGET, Budget};
 pub use builder::Builder;
 pub use context::Context;
 pub use edge::{Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
-pub use future::line::FutureRoutine;
+pub use future::FutureRoutine;
 pub use graph::{Graph, GraphBuilder, Reserved, Slot};
 pub use phase::Phase;
 pub use pollable::Pollable;

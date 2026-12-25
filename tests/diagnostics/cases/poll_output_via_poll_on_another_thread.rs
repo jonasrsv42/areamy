@@ -1,7 +1,7 @@
 // Poll: a node with `.output()` `via` a line on another thread: it can't be owned, and no more.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, future::line::FutureRoutine};
+use areamy::poll::{self, FutureRoutine};
 use areamy::{DefaultThread, Trackable, Via, Writes};
 
 areamy::thread_id!(Other);

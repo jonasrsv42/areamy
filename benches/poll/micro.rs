@@ -6,7 +6,7 @@
 
 use areamy::error::Error;
 use areamy::graph::Get;
-use areamy::poll::future::line::FutureRoutine;
+use areamy::poll::future::FutureRoutine;
 use areamy::poll::future::{Input, input, output};
 use areamy::sync::Receiver;
 use areamy::{Closeable, Message, Pushable, Pushes, poll, work};

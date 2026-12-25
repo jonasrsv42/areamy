@@ -3,7 +3,7 @@
 use super::mock::{Hold, IoThread, drain_edge};
 use crate::error::Error;
 use crate::poll;
-use crate::poll::future::line::FutureRoutine;
+use crate::poll::future::FutureRoutine;
 use crate::poll::future::{Input, input, output};
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};

@@ -1,5 +1,5 @@
 use areamy::error::Error;
-use areamy::poll::future::line::FutureRoutine;
+use areamy::poll::future::FutureRoutine;
 use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::thread::Join;
 use areamy::work::Line;

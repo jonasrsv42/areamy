@@ -183,7 +183,7 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
     ///
     /// ```compile_fail,E0277
-    /// use areamy::poll::future::{Input, input, line::FutureRoutine, output};
+    /// use areamy::poll::future::{Input, input, FutureRoutine, output};
     /// use areamy::{DefaultThread, Message, Pushes, poll, sync::Receiver};
     ///
     /// struct NotClone;

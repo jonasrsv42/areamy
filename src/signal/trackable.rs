@@ -38,6 +38,37 @@ use core::ops::Deref;
 /// the same origin at the same time. If there's multiple signals or if data is actively being
 /// pushed into the graph during the [crate::message::Message::Flush] then behaviour is not entirely defined
 /// yet.
+///
+/// # Limits
+///
+/// `flush` and `mark` of the `Io` types check the count when the signal arrives, and the count
+/// can't tell a copy that will still reach the output from one that won't. They wait forever
+/// while a copy that won't arrive is alive, such as one a [tee](crate::Tees) holds unread or one
+/// on a [side path](crate::Pushes) that doesn't lead back, and when no copy arrives at all, such
+/// as after a side path drops a signal with no data before it. In such a graph, push the signal
+/// yourself and read until it is back.
+//
+// TODO: wake on the last drop, and read no count.
+//
+// The count answers "is this the last copy alive?", asked once, when a copy arrives. What `flush`
+// and `mark` need is "are all copies gone?", whenever that becomes true: a copy can die after the
+// check, on another thread or in a side path, and nothing asks again.
+//
+// A signal is a temporary object of the graph's run, so its end is an event. The design:
+// - The part its copies share wakes a waiting end in its `Drop`, which runs when the last copy is
+//   consumed or dropped, on any thread.
+// - `flush` and `mark` hold only that waiting end, never a copy. They push the signal, collect
+//   data until woken, then take what their reader has buffered. Seeing the signal at the output
+//   is not the test, and [Trackable::active] goes.
+// - Waiting is [Trackable]'s alone: the wake lives here, and `flush` and `mark` exist only for a
+//   graph whose signal is one. Another signal type passes through and offers no waiting.
+//
+// Open questions:
+// - A work reader blocks on its edge. It has to wait for "a message, or the wake" with no busy
+//   loop and no lost wake-up, also when the last copy dies on another thread.
+// - A copy parked where nobody reads it, such as an unread tee, still strands the signal. Either
+//   every tap is drained, or a tap keeps no signals.
+// - `Drop` then wakes, so it must stay safe on a panic path.
 #[derive(Debug)]
 pub struct Trackable<OriginType>
 where

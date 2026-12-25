@@ -8,6 +8,6 @@ fn main() -> Result<(), areamy::error::Error> {
     let mut head = Line::of(pass());
     let _input = head.writer()?;
     let merge = Biunion::of(join());
-    head.pushes(&merge.at_ref::<biunion::Right>())?;
+    head.pushes(&merge.at_ref(biunion::Right))?;
     Ok(())
 }

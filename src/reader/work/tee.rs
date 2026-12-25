@@ -11,8 +11,8 @@ pub struct Reader<MessageType> {
 /// [`Tees`] reads a node's output without owning it: `let mut out = node.tee()?`. The node
 /// keeps running where it is; its pushes land in the reader's buffer.
 ///
-/// Name a side with [crate::At::at_mut]: `node.at_mut::<Left>().tee()?`. The data type is an
-/// optional annotation: `node.tee::<Frame>()?`. To own and drive the node, use
+/// Name one of several outputs with [crate::At::at_mut]: `node.at_mut(Left).tee()?`. The data
+/// type is an optional annotation: `node.tee::<Frame>()?`. To own and drive the node, use
 /// [crate::Reads::reader].
 ///
 /// The tee gets every message the node pushes, signals included. A poll node tees once it has

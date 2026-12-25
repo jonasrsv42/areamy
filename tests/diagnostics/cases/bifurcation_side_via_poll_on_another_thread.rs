@@ -14,6 +14,6 @@ fn main() -> Result<(), areamy::error::Error> {
         BifurcationConstraint<usize, usize, usize, Trackable<&'static str>, DefaultThread, Split>,
     > = Bifurcation::of(split());
     let tail = other.line::<_, _, Trackable<&'static str>, _>(FutureRoutine::factory(forward));
-    let _node = router.at::<bifurcation::Left>().via(tail)?;
+    let _node = router.at(bifurcation::Left).via(tail)?;
     Ok(())
 }

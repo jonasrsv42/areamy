@@ -10,7 +10,7 @@ use crate::poll::input;
 use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
-/// `up.via(node.at::<Left>())`: left Deferred → Async, keeping its reserved node.
+/// `up.via(node.at(Left))`: left Deferred → Async, keeping its reserved node.
 impl<'params, RightKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, Deferred, RightKind, OutKind, T>, biunion::Left>
 where
@@ -40,7 +40,7 @@ where
     }
 }
 
-/// `up.via(node.at::<Right>())`: right Deferred → Async, keeping its reserved node.
+/// `up.via(node.at(Right))`: right Deferred → Async, keeping its reserved node.
 impl<'params, LeftKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, LeftKind, Deferred, OutKind, T>, biunion::Right>
 where

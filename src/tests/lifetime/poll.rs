@@ -65,14 +65,14 @@ fn biunion_poll_borrowed() {
             bias: bias_ref,
             output: WakingOutput::new(w.output),
         })
-        .at::<biunion::Left>()
+        .at(biunion::Left)
         .input()
-        .at::<biunion::Right>()
+        .at(biunion::Right)
         .input()
         .output();
 
-    let mut left = node.at_ref::<biunion::Left>().writer().unwrap();
-    let mut right = node.at_ref::<biunion::Right>().writer().unwrap();
+    let mut left = node.at_ref(biunion::Left).writer().unwrap();
+    let mut right = node.at_ref(biunion::Right).writer().unwrap();
     let output = Receiver::new();
     node.pushes(&output).unwrap();
 

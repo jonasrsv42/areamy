@@ -9,7 +9,7 @@ fn main() -> Result<(), areamy::error::Error> {
     let _input = head.writer()?;
     let router = head.via(Bifurcation::of(split()))?;
     let _out = router
-        .at::<bifurcation::Left>()
+        .at(bifurcation::Left)
         .via(Line::of(text()))?
         .reader()?;
     Ok(())

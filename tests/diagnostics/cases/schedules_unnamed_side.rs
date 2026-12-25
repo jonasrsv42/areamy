@@ -1,6 +1,6 @@
 // `schedules` on a biunion whose side isn't named.
 #![allow(unused)]
-// hint: `.at_mut::<Side>()`
+// hint: `.at_mut(Multiplicity)`
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::work::{Biunion, Line};
 use areamy::{Schedules, Writes};

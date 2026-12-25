@@ -281,8 +281,8 @@ fn bounded_biunion() -> (
     let mut node = thread
         .builder()
         .biunion()
-        .bounded::<Left>(one())
-        .bounded::<Right>(one())
+        .bounded(Left, one())
+        .bounded(Right, one())
         .build(
             biunion::FutureRoutine::factory(
                 |left: input::Receiver<usize>,
@@ -312,13 +312,13 @@ fn bounded_biunion() -> (
             )
             .bounded(one()),
         )
-        .at::<Left>()
+        .at(Left)
         .input()
-        .at::<Right>()
+        .at(Right)
         .input()
         .output();
-    let left_writer = node.at_ref::<Left>().writer().unwrap();
-    let right_writer = node.at_ref::<Right>().writer().unwrap();
+    let left_writer = node.at_ref(Left).writer().unwrap();
+    let right_writer = node.at_ref(Right).writer().unwrap();
     let output = Receiver::bounded(one());
     node.pushes(&output).unwrap();
     thread.add(node);

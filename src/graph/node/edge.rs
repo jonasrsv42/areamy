@@ -3,8 +3,8 @@ use core::marker::PhantomData;
 
 /// A node's data end at an identifier: the [Message] that enters or leaves the node there.
 ///
-/// The identifier is a direction with a side inside it: [In] or [Out], at [Unary] where the node
-/// has one end in that direction, at a named [Multiplicity] where it has several.
+/// The identifier is a direction with a [Multiplicity] inside it: [In] or [Out], at [Unary] where
+/// the node has one end in that direction, at a named one where it has several.
 ///
 /// The node implements [Edge], once per identifier, so a node is its set of edges: a map, in
 /// types, from its identifiers to the messages they hold. Identifiers are the node's alone. A
@@ -39,7 +39,7 @@ use core::marker::PhantomData;
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` holds no message at `{IdType}`",
-    note = "a node with several sides holds one per side: name it, `node.at::<Side>()`",
+    note = "a node with several inputs or outputs holds one at each: name it, `node.at(Multiplicity)`",
     note = "a node type of your own names it: `impl Edge<{IdType}> for MyNode {{ type Message = ..; }}`"
 )]
 pub trait Edge<IdType> {

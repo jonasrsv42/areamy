@@ -100,8 +100,8 @@ mod tests {
         let mut right_writer = right.writer().unwrap();
 
         let biunion = Biunion::of(MockBiunion::new());
-        let biunion = left.via(biunion.at::<Left>()).unwrap();
-        let biunion = right.via(biunion.at::<Right>()).unwrap();
+        let biunion = left.via(biunion.at(Left)).unwrap();
+        let biunion = right.via(biunion.at(Right)).unwrap();
         let mut reader = biunion.reader().unwrap();
 
         left_writer.push(Message::Data(1)).unwrap();
@@ -123,9 +123,9 @@ mod tests {
         let head = Line::of(MockLine::new());
         let mut writer = head.writer().unwrap();
         let mut router = head.via(Bifurcation::of(MockBifurcation::new())).unwrap();
-        let mut right = router.at_mut::<bifurcation::Right>().tee().unwrap();
+        let mut right = router.at_mut(bifurcation::Right).tee().unwrap();
         let tail = router
-            .at::<bifurcation::Left>()
+            .at(bifurcation::Left)
             .via(Line::of(MockLine::new()))
             .unwrap();
         let mut reader = tail.reader().unwrap();
@@ -146,13 +146,10 @@ mod tests {
         let mut left_writer = left.writer().unwrap();
 
         let mut router = head.via(Bifurcation::of(MockBifurcation::new())).unwrap();
-        let mut dropped = router.at_mut::<bifurcation::Left>().tee::<usize>().unwrap();
+        let mut dropped = router.at_mut(bifurcation::Left).tee::<usize>().unwrap();
         let merge = Biunion::of(MockBiunion::new());
-        let merge = left.via(merge.at::<Left>()).unwrap();
-        let merge = router
-            .at::<bifurcation::Right>()
-            .via(merge.at::<Right>())
-            .unwrap();
+        let merge = left.via(merge.at(Left)).unwrap();
+        let merge = router.at(bifurcation::Right).via(merge.at(Right)).unwrap();
         let mut reader = merge.reader().unwrap();
 
         head_writer.push(Message::Data(1)).unwrap();

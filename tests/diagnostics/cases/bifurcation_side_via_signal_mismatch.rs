@@ -11,6 +11,6 @@ fn main() -> Result<(), areamy::error::Error> {
     > = Bifurcation::of(split());
     let tail: Line<'_, LineConstraint<usize, usize, Trackable<usize>, DefaultThread, Pass>> =
         Line::of(pass());
-    let _out = router.at::<bifurcation::Left>().via(tail)?;
+    let _out = router.at(bifurcation::Left).via(tail)?;
     Ok(())
 }

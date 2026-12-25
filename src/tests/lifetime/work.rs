@@ -90,8 +90,8 @@ fn biunion_work_borrowed() {
         out: VecDeque::new(),
     });
 
-    let mut left = biun.at_ref::<biunion::Left>().writer().unwrap();
-    let mut right = biun.at_ref::<biunion::Right>().writer().unwrap();
+    let mut left = biun.at_ref(biunion::Left).writer().unwrap();
+    let mut right = biun.at_ref(biunion::Right).writer().unwrap();
     let output = Receiver::new();
     biun.pushes(&output).unwrap();
 
@@ -130,8 +130,8 @@ fn bifurcation_work_borrowed() {
     let mut writer = bif.writer().unwrap();
     let low = Receiver::new();
     let high = Receiver::new();
-    bif.at_mut::<bifurcation::Left>().pushes(&low).unwrap();
-    bif.at_mut::<bifurcation::Right>().pushes(&high).unwrap();
+    bif.at_mut(bifurcation::Left).pushes(&low).unwrap();
+    bif.at_mut(bifurcation::Right).pushes(&high).unwrap();
 
     let thread = bif.stream::<LifetimeThread>();
 
@@ -173,16 +173,16 @@ fn owning_chain_borrowed() {
     let mut to_outer = outer.writer().unwrap();
     let mut to_scale = scale.writer().unwrap();
 
-    let inner = outer.at::<bifurcation::Left>().via(router(&low)).unwrap();
+    let inner = outer.at(bifurcation::Left).via(router(&low)).unwrap();
     let merge = work::Biunion::of(BorrowingBiunion {
         bias: &bias,
         out: VecDeque::new(),
     });
     let merge = inner
-        .at::<bifurcation::Right>()
-        .via(merge.at::<biunion::Left>())
+        .at(bifurcation::Right)
+        .via(merge.at(biunion::Left))
         .unwrap();
-    let merge = scale.via(merge.at::<biunion::Right>()).unwrap();
+    let merge = scale.via(merge.at(biunion::Right)).unwrap();
     let mut reader = merge.reader().unwrap();
 
     // Left of `outer`, right of `inner`.

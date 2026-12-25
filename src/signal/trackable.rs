@@ -151,8 +151,8 @@ mod tests {
 
         let mut writer = bifur.writer().unwrap();
 
-        let mut left_reader = bifur.at_mut::<bifurcation::Left>().tee().unwrap();
-        let mut right_reader = bifur.at_mut::<bifurcation::Right>().tee().unwrap();
+        let mut left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
+        let mut right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
 
         let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(bifur);
 

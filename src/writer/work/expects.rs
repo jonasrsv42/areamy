@@ -4,7 +4,7 @@ use crate::work::DynSink;
 /// [`Expects`] pins the data type of an input nothing connects to here, the inputs a [Writer](super::Writer) can
 /// feed: `node.expects::<Frame>()`. A type annotation only; it connects nothing.
 ///
-/// Name a side with [crate::At::at_ref]: `node.at_ref::<Left>().expects::<Frame>()`.
+/// Name one of several inputs with [crate::At::at_ref]: `node.at_ref(Left).expects::<Frame>()`.
 pub trait Expects<'params, MessageType: graph::Message> {
     /// Pins the input's data type; connects nothing.
     fn expects<DataType>(&self)

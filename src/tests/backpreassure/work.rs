@@ -87,14 +87,14 @@ fn slow_biunion_blocks_producers_on_both_bounded_inputs() {
     let left_writer = to_left_source.writer().unwrap();
     let right_writer = to_right_source.writer().unwrap();
     let biunion = Biunion::builder()
-        .bounded::<biunion::Left>(SIDE_BOUND)
-        .bounded::<biunion::Right>(SIDE_BOUND)
+        .bounded(biunion::Left, SIDE_BOUND)
+        .bounded(biunion::Right, SIDE_BOUND)
         .build(HoldBiunion::new(1));
     to_left_source
-        .pushes(&biunion.at_ref::<biunion::Left>())
+        .pushes(&biunion.at_ref(biunion::Left))
         .unwrap();
     to_right_source
-        .pushes(&biunion.at_ref::<biunion::Right>())
+        .pushes(&biunion.at_ref(biunion::Right))
         .unwrap();
     let mut reader = biunion.reader().unwrap();
     let (left_pushed, right_pushed) = (AtomicUsize::new(0), AtomicUsize::new(0));
@@ -147,11 +147,11 @@ fn slow_consumers_block_a_producing_bifurcation() {
     let left_sink = Line::builder().bounded(BOUND).build(MockWaitLine::new(1));
     let right_sink = Line::builder().bounded(BOUND).build(MockWaitLine::new(1));
     bifurcation
-        .at_mut::<bifurcation::Left>()
+        .at_mut(bifurcation::Left)
         .pushes(&left_sink)
         .unwrap();
     bifurcation
-        .at_mut::<bifurcation::Right>()
+        .at_mut(bifurcation::Right)
         .pushes(&right_sink)
         .unwrap();
     let mut left = left_sink.reader().unwrap();

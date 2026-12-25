@@ -97,8 +97,8 @@ fn biunion(c: &mut Criterion) {
     group.throughput(Throughput::Elements(2));
 
     let node = Biunion::of(Merge::<usize>::new());
-    let mut left = node.at_ref::<biunion::Left>().writer().unwrap();
-    let mut right = node.at_ref::<biunion::Right>().writer().unwrap();
+    let mut left = node.at_ref(biunion::Left).writer().unwrap();
+    let mut right = node.at_ref(biunion::Right).writer().unwrap();
     let mut reader = node.reader().unwrap();
 
     group.bench_function("both_sides", |b| {

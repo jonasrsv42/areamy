@@ -35,12 +35,12 @@ fn owning_chain_carries_borrowed_messages() {
     let mut outer = pulled
         .via(work::Bifurcation::of(SplitKey::default()))
         .unwrap();
-    let mut key = outer.at_mut::<bifurcation::Left>().tee().unwrap();
+    let mut key = outer.at_mut(bifurcation::Left).tee().unwrap();
     let mut inner = outer
-        .at::<bifurcation::Right>()
+        .at(bifurcation::Right)
         .via(work::Bifurcation::of(SplitKey::default()))
         .unwrap();
-    let mut last = inner.at_mut::<bifurcation::Right>().tee().unwrap();
+    let mut last = inner.at_mut(bifurcation::Right).tee().unwrap();
 
     let head = work::Line::of(Trim::default());
     let mut to_note = work::Writer::of(&head).unwrap();
@@ -48,10 +48,10 @@ fn owning_chain_carries_borrowed_messages() {
 
     let merge = work::Biunion::of(Merge::default());
     let merge = inner
-        .at::<bifurcation::Left>()
-        .via(merge.at::<biunion::Left>())
+        .at(bifurcation::Left)
+        .via(merge.at(biunion::Left))
         .unwrap();
-    let merge = tail.via(merge.at::<biunion::Right>()).unwrap();
+    let merge = tail.via(merge.at(biunion::Right)).unwrap();
     let mut reader = merge.reader().unwrap();
 
     to_path
@@ -87,12 +87,12 @@ fn pushes_carry_borrowed_messages_between_threads() {
 
     let mut merge = work::Biunion::of(Merge::default());
     router
-        .at_mut::<bifurcation::Left>()
-        .pushes(&merge.at_ref::<biunion::Left>())
+        .at_mut(bifurcation::Left)
+        .pushes(&merge.at_ref(biunion::Left))
         .unwrap();
     router
-        .at_mut::<bifurcation::Right>()
-        .pushes(&merge.at_ref::<biunion::Right>())
+        .at_mut(bifurcation::Right)
+        .pushes(&merge.at_ref(biunion::Right))
         .unwrap();
     let output = Receiver::new();
     merge.pushes(&output).unwrap();
@@ -138,15 +138,15 @@ fn io_collects_borrowed_messages() {
 
     let mut router = work::Bifurcation::of(SplitKey::default());
     let writer = work::Writer::of(&router).unwrap();
-    let left = router.at_mut::<bifurcation::Left>().tee().unwrap();
-    let right = router.at_mut::<bifurcation::Right>().tee().unwrap();
+    let left = router.at_mut(bifurcation::Left).tee().unwrap();
+    let right = router.at_mut(bifurcation::Right).tee().unwrap();
     let mut io = BifurcationIo::new(writer, left, right, router);
     io.push(Message::Data(Cell::new(text.trim()))).unwrap();
     assert_eq!(io.left_mark(Cue(&cue)).unwrap(), [Cell::new("path")]);
 
     let merge = work::Biunion::of(Merge::default());
-    let left = work::Writer::of(&merge.at_ref::<biunion::Left>()).unwrap();
-    let right = work::Writer::of(&merge.at_ref::<biunion::Right>()).unwrap();
+    let left = work::Writer::of(&merge.at_ref(biunion::Left)).unwrap();
+    let right = work::Writer::of(&merge.at_ref(biunion::Right)).unwrap();
     let mut io = BiunionIo::new(left, right, merge.reader().unwrap());
     io.left_push(Message::Data(Cell::new(text.trim()))).unwrap();
     assert_eq!(io.left_mark(Cue(&cue)).unwrap(), [Cell::new("path=home")]);
@@ -193,10 +193,10 @@ fn poll_nodes_carry_borrowed_messages() {
         .unwrap();
     let merge = thread
         .biunion(poll_biunion::FutureRoutine::factory(alternate))
-        .at::<biunion::Right>()
+        .at(biunion::Right)
         .input();
-    let mut right = work::Writer::of(&merge.at_ref::<biunion::Right>()).unwrap();
-    let mut merge = tail.via(merge.at::<biunion::Left>()).unwrap().output();
+    let mut right = work::Writer::of(&merge.at_ref(biunion::Right)).unwrap();
+    let mut merge = tail.via(merge.at(biunion::Left)).unwrap().output();
     let mut seen = merge.tee().unwrap();
     let output = Receiver::new();
     merge.pushes(&output).unwrap();
@@ -241,14 +241,8 @@ fn borrowed_messages_bridge_work_and_poll() {
         .line(poll_line::FutureRoutine::factory(trim))
         .input()
         .sink(values.sender());
-    router
-        .at_mut::<bifurcation::Left>()
-        .pushes(&bridge)
-        .unwrap();
-    router
-        .at_mut::<bifurcation::Right>()
-        .pushes(&direct)
-        .unwrap();
+    router.at_mut(bifurcation::Left).pushes(&bridge).unwrap();
+    router.at_mut(bifurcation::Right).pushes(&direct).unwrap();
 
     let mut tail = work::Line::of(Trim::default());
     bridge.pushes(&tail).unwrap();

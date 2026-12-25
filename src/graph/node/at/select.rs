@@ -1,8 +1,8 @@
 use crate::graph::{Edge, In, Multiplicity, Node, Out};
 use core::marker::PhantomData;
 
-/// [`Select`] is a node moved at one side. See [crate::At::at].
-#[must_use = "a moved side does nothing until a call consumes it; `at_mut` / `at_ref` borrow it instead"]
+/// [`Select`] is a node moved at one [Multiplicity]. See [crate::At::at].
+#[must_use = "a moved node does nothing until a call consumes it; `at_mut` / `at_ref` borrow it instead"]
 pub struct Select<NodeType, MultiplicityType> {
     node: NodeType,
     multiplicity: PhantomData<MultiplicityType>,
@@ -10,7 +10,7 @@ pub struct Select<NodeType, MultiplicityType> {
 
 impl<NodeType: Node, MultiplicityType> Node for Select<NodeType, MultiplicityType> {}
 
-/// A moved side is the node's end at that side, seen as single-ended.
+/// The node's end at that [Multiplicity], seen as single-ended.
 impl<NodeType, MultiplicityType> Edge<In> for Select<NodeType, MultiplicityType>
 where
     NodeType: Edge<In<MultiplicityType>>,
@@ -28,7 +28,7 @@ where
 }
 
 impl<NodeType, MultiplicityType> Select<NodeType, MultiplicityType> {
-    pub(super) fn new(node: NodeType) -> Self {
+    pub(super) fn new(node: NodeType, _multiplicity: MultiplicityType) -> Self {
         Self {
             node,
             multiplicity: PhantomData,

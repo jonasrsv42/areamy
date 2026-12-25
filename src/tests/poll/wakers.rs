@@ -132,12 +132,12 @@ fn a_biunion_routine_is_polled_with_its_work_waker() {
                 work: wakers.work.wake,
                 seen: record,
             })
-            .at::<biunion::Left>()
+            .at(biunion::Left)
             .input()
-            .at::<biunion::Right>()
+            .at(biunion::Right)
             .input();
-        let left_writer = node.at_ref::<biunion::Left>().writer().unwrap();
-        let right_writer = node.at_ref::<biunion::Right>().writer().unwrap();
+        let left_writer = node.at_ref(biunion::Left).writer().unwrap();
+        let right_writer = node.at_ref(biunion::Right).writer().unwrap();
         thread.add(node);
         let (writer, idle) = match left {
             true => (left_writer, right_writer),

@@ -357,8 +357,8 @@ pub mod tests {
     #[test]
     fn marker_passes_through() {
         let biunion: Hold = Biunion::of(HoldBiunion::new(1));
-        let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
-        let mut right = biunion.at_ref::<biunion::Right>().writer().unwrap();
+        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
+        let mut right = biunion.at_ref(biunion::Right).writer().unwrap();
         let mut reader = biunion.reader().unwrap();
 
         left.push(Message::Marker("l".into())).unwrap();
@@ -377,7 +377,7 @@ pub mod tests {
         let output = Receiver::<Message<usize>>::new();
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(output.sender());
         Add::add(&mut biunion, edge).unwrap();
-        let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
+        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
         left.push(Message::Data(1)).unwrap();
 
         // A push error ends the round like any other.
@@ -391,7 +391,7 @@ pub mod tests {
     #[test]
     fn flush_goes_out_after_everything_it_released() {
         let biunion: Hold = Biunion::of(HoldBiunion::new(10));
-        let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
+        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
         let mut reader = biunion.reader().unwrap();
 
         left.push(Message::Data(1)).unwrap();
@@ -414,19 +414,19 @@ pub mod tests {
     #[test]
     fn each_side_takes_its_own_bound() {
         let biunion: Hold = Biunion::builder()
-            .bounded::<biunion::Left>(NonZeroUsize::new(1).unwrap())
-            .bounded::<biunion::Right>(NonZeroUsize::new(2).unwrap())
+            .bounded(biunion::Left, NonZeroUsize::new(1).unwrap())
+            .bounded(biunion::Right, NonZeroUsize::new(2).unwrap())
             .build(HoldBiunion::new(1));
-        let mut left = Get::get(&biunion.at_ref::<biunion::Left>()).unwrap();
-        let mut right = Get::get(&biunion.at_ref::<biunion::Right>()).unwrap();
+        let mut left = Get::get(&biunion.at_ref(biunion::Left)).unwrap();
+        let mut right = Get::get(&biunion.at_ref(biunion::Right)).unwrap();
         assert_eq!(capacity(&mut left), 1);
         assert_eq!(capacity(&mut right), 2);
 
         // A side left out stays unbounded.
         let biunion: Hold = Biunion::builder()
-            .bounded::<biunion::Left>(NonZeroUsize::MIN)
+            .bounded(biunion::Left, NonZeroUsize::MIN)
             .build(HoldBiunion::new(1));
-        let mut right = Get::get(&biunion.at_ref::<biunion::Right>()).unwrap();
+        let mut right = Get::get(&biunion.at_ref(biunion::Right)).unwrap();
         assert_eq!(capacity(&mut right), 10);
     }
 
@@ -436,7 +436,7 @@ pub mod tests {
         let side = Receiver::<Message<usize>>::bounded(NonZeroUsize::MIN);
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
         Add::add(&mut biunion, edge).unwrap();
-        let mut left = biunion.at_ref::<biunion::Left>().writer().unwrap();
+        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
         for value in 0..3 {
             left.push(Message::Data(value)).unwrap();
         }
@@ -467,11 +467,11 @@ pub mod tests {
             to_second.push(Message::Data(N + value)).unwrap();
         }
         let biunion: Hold = Biunion::builder()
-            .bounded::<biunion::Left>(NonZeroUsize::MIN)
+            .bounded(biunion::Left, NonZeroUsize::MIN)
             .build(HoldBiunion::new(1));
         // Whoever pushes second into the bound-1 left side is refused (`Full`) and parks.
-        let biunion = first.via(biunion.at::<biunion::Left>()).unwrap();
-        let biunion = second.via(biunion.at::<biunion::Left>()).unwrap();
+        let biunion = first.via(biunion.at(biunion::Left)).unwrap();
+        let biunion = second.via(biunion.at(biunion::Left)).unwrap();
         let mut reader = biunion.reader().unwrap();
 
         // Reads N of the 2N: a parent that runs dry blocks in `wait_front` (a paradigm limit).
@@ -494,8 +494,8 @@ pub mod tests {
     fn run_biunion() {
         let biun = Biunion::of(MockBiunion::new());
 
-        let mut left_writer = biun.at_ref::<biunion::Left>().writer().unwrap();
-        let mut right_writer = biun.at_ref::<biunion::Right>().writer().unwrap();
+        let mut left_writer = biun.at_ref(biunion::Left).writer().unwrap();
+        let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
 
         let mut reader = biun.reader().unwrap();
 
@@ -522,8 +522,8 @@ pub mod tests {
     #[test]
     fn typed_unfed_left_input_stays_open() {
         let biun = Biunion::of(MockBiunion::new());
-        biun.at_ref::<biunion::Left>().expects::<usize>();
-        let mut right_writer = biun.at_ref::<biunion::Right>().writer().unwrap();
+        biun.at_ref(biunion::Left).expects::<usize>();
+        let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
         let mut reader = biun.reader().unwrap();
 
         right_writer.push(Message::Data(2)).unwrap();

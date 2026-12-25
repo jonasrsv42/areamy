@@ -4,8 +4,8 @@
 //! Its three kinds, left and right input then output, say how each end is wired. Wiring an end
 //! changes its kind, in any order:
 //!
-//! - `.at::<Left>().input()`: the left input is Sync
-//! - `up.via(node.at::<Left>())`: the left input is Async, and the biunion owns `up`
+//! - `.at(Left).input()`: the left input is Sync
+//! - `up.via(node.at(Left))`: the left input is Async, and the biunion owns `up`
 //! - `.output()`: the output is Sync
 //!
 //! Both input nodes are reserved at mint, so nodes mint in any order and a node never added
@@ -111,8 +111,8 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     /// Create a [Biunion] with no end wired.
     ///
     /// Resolve inputs and output via wiring methods:
-    /// - `.at::<Left>().input()` / `.at::<Right>().input()` → Sync input
-    /// - `up.via(node.at::<Left>())` / `up.via(node.at::<Right>())` → Async input
+    /// - `.at(Left).input()` / `.at(Right).input()` → Sync input
+    /// - `up.via(node.at(Left))` / `up.via(node.at(Right))` → Async input
     /// - `.output()` → Sync output
     pub fn biunion<LeftType, RightType, OutType, SignalType, FactoryType>(
         &mut self,

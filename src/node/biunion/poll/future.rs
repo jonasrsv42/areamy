@@ -233,14 +233,14 @@ mod tests {
                     })
                 },
             ))
-            .at::<biu::Left>()
+            .at(biu::Left)
             .input()
-            .at::<biu::Right>()
+            .at(biu::Right)
             .input()
             .output();
 
-        let mut left_input = node.at_ref::<biu::Left>().writer().unwrap();
-        let mut right_input = node.at_ref::<biu::Right>().writer().unwrap();
+        let mut left_input = node.at_ref(biu::Left).writer().unwrap();
+        let mut right_input = node.at_ref(biu::Right).writer().unwrap();
         let output = Receiver::new();
         node.pushes(&output).unwrap();
 
@@ -305,14 +305,14 @@ mod tests {
                     })
                 },
             ))
-            .at::<biu::Left>()
+            .at(biu::Left)
             .input()
-            .at::<biu::Right>()
+            .at(biu::Right)
             .input()
             .output();
 
-        let mut left_input = node.at_ref::<biu::Left>().writer().unwrap();
-        let mut right_input = node.at_ref::<biu::Right>().writer().unwrap();
+        let mut left_input = node.at_ref(biu::Left).writer().unwrap();
+        let mut right_input = node.at_ref(biu::Right).writer().unwrap();
         let output = Receiver::new();
         node.pushes(&output).unwrap();
         thread.add(node);

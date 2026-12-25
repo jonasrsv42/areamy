@@ -23,7 +23,7 @@ This rules out designs that decouple nodes from ownership: arenas, index or hand
 - The connection kind is chosen at the call site. Ownership, scheduling and edge cost are visible where they happen.
 - Routine traits are implemented explicitly: each impl whitelists a valid In→Out pair. No blanket impls.
 - Data-type annotations (`via::<T>`, `pushes::<T>`) are welcome; they document the graph.
-- Sides are named, never inferred from data types: `at` moves a side (owning edges, a poll node's `.input()`), `at_mut` / `at_ref` borrow it.
+- One of several inputs or outputs is named, never inferred from data types: `at` moves the node at it (owning edges, a poll node's `.input()`), `at_mut` / `at_ref` borrow it.
 
 ## Pay at build time, not per message
 

@@ -10,7 +10,7 @@ pub struct SelectRef<'node, NodeType, MultiplicityType> {
 }
 
 impl<'node, NodeType, MultiplicityType> SelectRef<'node, NodeType, MultiplicityType> {
-    pub(super) fn new(node: &'node NodeType) -> Self {
+    pub(super) fn new(node: &'node NodeType, _multiplicity: MultiplicityType) -> Self {
         Self {
             node,
             multiplicity: PhantomData,

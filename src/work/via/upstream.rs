@@ -8,7 +8,7 @@ use crate::work::{DynSink, Workable};
 /// ([crate::Reads]) take it through here.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
-    note = "only a work node with an output can be owned here; if it has several, move a side with `at`: `at_mut` / `at_ref` only borrow",
+    note = "only a work node with an output can be owned here; if it has several, move one with `at`: `at_mut` / `at_ref` only borrow",
     note = "to connect without owning, use `pushes`, or `tee` to read, from an open output, e.g. after `.output()`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {

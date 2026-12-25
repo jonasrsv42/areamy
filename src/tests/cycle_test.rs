@@ -108,18 +108,18 @@ fn test_cycle_with_signal_policies() {
     let biunion = work::Biunion::of(IncrementBiunion::new());
     let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
 
-    let writer = biunion.at_ref::<biunion::Right>().writer().unwrap();
+    let writer = biunion.at_ref(biunion::Right).writer().unwrap();
 
     // bifurcation.left → biunion.left (back-edge, FollowData)
     bifurcation
-        .at_mut::<bifurcation::Left>()
-        .pushes(&biunion.at_ref::<biunion::Left>())
+        .at_mut(bifurcation::Left)
+        .pushes(&biunion.at_ref(biunion::Left))
         .unwrap();
 
     // biunion → bifurcation (forward, Forward policy via `via`)
     let bifurcation = biunion.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at::<bifurcation::Right>().reader().unwrap();
+    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
     let mut io = LineIo::new(writer, reader);
 
     io.push(Message::Data(1)).unwrap();
@@ -131,16 +131,16 @@ fn test_cycle_with_multiple_values() {
     let biunion = work::Biunion::of(IncrementBiunion::new());
     let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
 
-    let writer = biunion.at_ref::<biunion::Right>().writer().unwrap();
+    let writer = biunion.at_ref(biunion::Right).writer().unwrap();
 
     bifurcation
-        .at_mut::<bifurcation::Left>()
-        .pushes(&biunion.at_ref::<biunion::Left>())
+        .at_mut(bifurcation::Left)
+        .pushes(&biunion.at_ref(biunion::Left))
         .unwrap();
 
     let bifurcation = biunion.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at::<bifurcation::Right>().reader().unwrap();
+    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
     let mut io = LineIo::new(writer, reader);
 
     for i in 1..=6 {
@@ -194,15 +194,12 @@ fn test_cycle_with_line_node() {
     let writer = line.writer().unwrap();
 
     // Bifurcation's left pushes back (FollowData) into the line: values <= 5 cycle
-    bifurcation
-        .at_mut::<bifurcation::Left>()
-        .pushes(&line)
-        .unwrap();
+    bifurcation.at_mut(bifurcation::Left).pushes(&line).unwrap();
 
     // `via`: line owns the bifurcation (forward)
     let bifurcation = line.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at::<bifurcation::Right>().reader().unwrap();
+    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
     let mut io = LineIo::new(writer, reader);
 
     for i in 1..=6 {

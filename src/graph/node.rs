@@ -1,5 +1,5 @@
-//! A node, its ends, and what it keeps at them. What describes an end names a side, such as
-//! [`Edge<Out<Left>>`](Edge).
+//! A node, its ends, and what it keeps at them. What describes an end names its [Multiplicity],
+//! such as [`Edge<Out<Left>>`](Edge).
 
 mod add;
 mod at;
@@ -17,7 +17,7 @@ pub use outputs::Outputs;
 
 /// A [`Node`] is a value that [`at`](At::at) and the verbs a runtime adds, such as `writer` or
 /// `stream`, are called on. It is a node, such as a line, or what stands in for one, such as one
-/// side of it or a channel end that feeds its input.
+/// end of it or a channel end that feeds its input.
 ///
 /// Each of those verbs is implemented once, for every [`Node`], so this marker is what narrows
 /// where they apply:

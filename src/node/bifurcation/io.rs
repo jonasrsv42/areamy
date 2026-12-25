@@ -60,6 +60,9 @@ where
 {
     /// Works the node until its left side has a message, blocking while its input is open and
     /// has nothing for it. What the right side gets meanwhile stays buffered.
+    ///
+    /// It takes the message by [Reader::poll], so it never gets one from a
+    /// [pull::Reader](crate::pull::Reader).
     pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
         work_until_read(&mut self.left, &mut self.workable)
     }

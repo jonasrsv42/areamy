@@ -1,40 +1,33 @@
-//! [Message] is the core struct that traverses the computation graph and gets its [Message::Data] [crate::typing::Composable::compose]ed by nodes.
+//! [Message] is the core struct that travels through our graph.
 
 use crate::signal::{Origin, Trackable};
 use core::fmt::Debug;
 
-/// A unit of traffic in the computation graph.
-///
-/// [Message::Data] is transformed by node routines.
-/// [Message::Flush] and [Message::Marker] are signals: nodes pass them
-/// through and routines never transform them.
-///
-/// `SignalType` is usually [crate::signal::Trackable], which keeps signals
-/// safe in graphs with cycles.
+/// [`Message`] is what travels through our graph. Data is what the nodes work on, and signals
+/// follow along in the same queues, so a signal stays behind the data that was pushed before it.
 #[derive(Debug, PartialEq)]
 pub enum Message<DataType, SignalType = Trackable<&'static str>>
 where
     SignalType: Origin,
 {
-    /// Payload transformed by each node's routine.
+    /// What our routines work on.
     Data(DataType),
-    /// Emit accumulated output, forward the signal, reset state.
-    /// Flushing a whole graph needs exactly one active Flush at a time.
+    /// Asks the nodes to output what they have accumulated and start fresh, as if the stream ended
+    /// here.
     ///
-    /// Close contract, per edge: a Flush pushed before close is fully
-    /// processed (output, then the Flush, then close) before any node
-    /// sees [crate::error::ErrorKind::Closed]. Close without a Flush
-    /// keeps nothing. Edges from [crate::Pushes] use
-    /// [crate::edge::policy::FollowData] and drop a signal no data
-    /// preceded. Pinned by `tests::close`.
+    /// Flush before closing, otherwise we may lose what a routine was still holding on to.
+    ///
+    /// It may not reach every node. A [`pushes`](crate::Pushes) connection drops a signal that
+    /// doesn't come right after data.
     Flush(SignalType),
-    /// Passed along as-is, never enters a routine.
-    /// For synchronization and message passing.
-    /// Same close ordering as [Message::Flush].
+    /// A bookmark in the stream. Routines never see it, but what they have ready goes out before
+    /// it.
+    ///
+    /// A routine may still be working on earlier data when the marker passes. If we need everything
+    /// out then use [Message::Flush].
     Marker(SignalType),
 }
 
-// Implement Clone for Message conditionally based on whether DataType implements Clone
 impl<DataType, SignalType> Clone for Message<DataType, SignalType>
 where
     DataType: Clone,
@@ -53,9 +46,7 @@ impl<DataType, SignalType> Message<DataType, SignalType>
 where
     SignalType: Origin,
 {
-    /// [Message::data_from_iter] provides a convenient method of
-    /// extracting [Message::Data] content from an [Iterator] of
-    /// [Message]
+    /// Keeps the data and drops the signals.
     pub fn data_from_iter<I>(messages: I) -> Vec<DataType>
     where
         I: Iterator<Item = Message<DataType, SignalType>>,
@@ -74,8 +65,7 @@ impl<DataType, SignalType> Message<DataType, SignalType>
 where
     SignalType: Origin,
 {
-    /// [Message::data] provides a convenient method of
-    /// extracting [Message::Data] from a [Message]
+    /// The data, or [None] if this is a signal.
     pub fn data(self) -> Option<DataType> {
         match self {
             Message::Data(data) => Some(data),

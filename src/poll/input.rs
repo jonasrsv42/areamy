@@ -1,15 +1,5 @@
-//! Input edge bundles for poll nodes.
-//!
-//! A poll node's input shape depends on where the data comes from:
-//!
-//! - [`sync`]: cross-thread input from work or poll producers, over a
-//!   [`waking`](crate::edge::waking) edge, plus an [`Input`](sync::Input)
-//!   bundle that pairs the receiver with the node it wakes, reserved at mint.
-//!
-//! - `async`: same-thread input from one or more async parent
-//!   nodes. `async::Input` pairs the parents with the node their
-//!   edges wake; data flows at runtime through same-thread [`edge::poll`](super::edge::poll)
-//!   edges built from those parents.
+//! What a poll node keeps for an input until it is built. That is a ready edge if the data comes
+//! from another thread, or the upstream nodes themselves if the node owns them.
 
 pub mod r#async;
 mod ready;

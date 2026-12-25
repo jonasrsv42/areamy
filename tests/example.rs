@@ -1,3 +1,5 @@
+//! Small graphs, a good place to start reading.
+
 use areamy::error::Error;
 use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::thread::Join;

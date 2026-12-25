@@ -6,10 +6,8 @@ use crate::thread::Threaded;
 use crate::work::{DynSink, Workable};
 use core::any::type_name;
 
-/// [`Pulled`] runs a [Pullable] chain as a work node: each [Workable::work] pulls one message
-/// and pushes it into every downstream edge.
-///
-/// The pull → work boundary is an ordinary connection:
+/// [`Pulled`] lets a [Pullable] chain live in a work graph. Every time it is worked it pulls one
+/// message and pushes it on.
 ///
 /// ```ignore
 /// let frontend = root.then(Framer::new()).then(Mel::new());
@@ -23,7 +21,6 @@ pub struct Pulled<'params, PullableType: Pullable> {
 }
 
 impl<'params, PullableType: Pullable> Pulled<'params, PullableType> {
-    /// Wrap `pullable`; data, signal and thread types come from it.
     pub fn of(pullable: PullableType) -> Self {
         Pulled {
             pullable,
@@ -47,19 +44,19 @@ where
     PullableType: Pullable,
     PullableType::Message: Clone,
 {
-    /// One message per round: finish a suspended push, else pull one and push it. Never pulls
-    /// while suspended: a pull runs the whole chain, and its result would have nowhere to go.
+    /// One message per round. We never pull while an output still waits for a message, since a pull
+    /// runs the whole chain and its result would have nowhere to go.
     ///
-    /// A closed chain returns `Closed` without closing its outputs: dropping this node drops
-    /// them, and a child's edge closes once every producer is gone (fan-in safe).
+    /// The outputs aren't closed when the chain closes. They are dropped together with the node,
+    /// and a node they push into closes once all of its producers are gone.
     fn work(&mut self) -> Result<(), Error> {
         let Some(ready) = self.outputs.ready() else {
-            // Done for this round even if it completed: a pull may block on the source while
-            // the owner already has this message.
+            // We are done for this round even if it was delivered. A pull may block on the source,
+            // and the owner already has this message to work with.
             let _ = self.outputs.resume(type_name::<PullableType>())?;
             return Ok(());
         };
-        // A refused message stays in the fan-out; the next round resumes it.
+        // A refused message stays in the fan-out, and the next round resumes it.
         let _ = ready.push(self.pullable.pull()?)?;
         Ok(())
     }

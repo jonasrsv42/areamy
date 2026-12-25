@@ -1,9 +1,9 @@
-//! A same-thread async edge: one producer, one consumer, both on one [crate::poll::Thread].
+//! An edge between two nodes on the same [poll thread](crate::poll::Thread), with one producer and
+//! one consumer.
 //!
-//! Optionally bounded. A push wakes the consumer; a pop after a refusal wakes the producer's
-//! scheduled waker. Dropping either end closes the edge and wakes the other.
-//!
-//! The edge moves its messages unopened, so it carries any message type.
+//! A push wakes the consumer. If the edge has refused a message, the next pop wakes the producer.
+//! Dropping either side closes the edge. That also wakes the consumer, and the producer if it waits
+//! for room.
 
 mod receiver;
 mod sender;
@@ -17,17 +17,17 @@ use alloc::rc::Rc;
 use core::cell::{Cell, RefCell};
 use core::num::NonZeroUsize;
 
-/// The state both ends share. Only the buffer is a `RefCell`, never borrowed across a wake.
+/// What the two sides share. Only the buffer is a `RefCell`, and we always release its borrow
+/// before we wake anyone, since the waker may use the edge.
 struct Shared<MessageType> {
     buffer: RefCell<VecDeque<MessageType>>,
-    /// Maximum messages the buffer holds, signals included; `None` is unbounded.
     bound: Option<NonZeroUsize>,
     closed: Cell<bool>,
-    /// Refused since the last pop: a retry before then is `Stuck`, and the next pop wakes the
-    /// producer.
+    /// The producer was told the edge is full since the last pop. So the next pop has to wake it,
+    /// and trying again before that is `Stuck`.
     refused: Cell<bool>,
     consumer: LocalWaker,
-    /// The producer's scheduled waker, read when it fires.
+    /// Whoever waits for room. We wake the one stored here at that time.
     producer: Cell<Option<LocalWaker>>,
 }
 
@@ -36,8 +36,8 @@ impl<MessageType> Shared<MessageType> {
         self.bound.is_some_and(|bound| buffer.len() >= bound.get())
     }
 
-    /// Wake the producer, if scheduled, leaving it scheduled. Put back before waking, so a wake
-    /// that re-schedules isn't overwritten.
+    /// Wake the producer if it has scheduled a waker, which stays for the next time. We put it back
+    /// before we wake it, since the wake may schedule a new one and that must not be overwritten.
     fn wake_producer(&self) {
         let producer = self.producer.take();
         let waker = producer.clone();
@@ -48,8 +48,7 @@ impl<MessageType> Shared<MessageType> {
     }
 }
 
-/// An edge whose pushes wake `consumer`. `bound` caps the buffer, signals included; `None` is
-/// unbounded.
+/// A new edge. Every push wakes `consumer`. The `bound` counts signals too, not only data.
 pub(crate) fn channel<MessageType>(
     consumer: LocalWaker,
     bound: Option<NonZeroUsize>,

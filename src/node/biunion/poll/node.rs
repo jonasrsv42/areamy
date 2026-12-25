@@ -1,15 +1,5 @@
-//! [Biunion], the poll node that runs a [BiunionRoutine](crate::poll::BiunionRoutine), from
-//! [`Thread::biunion`](crate::poll::Thread::biunion).
-//!
-//! Its three kinds, left and right input then output, say how each end is wired. Wiring an end
-//! changes its kind, in any order:
-//!
-//! - `.at(Left).input()`: the left input is Sync
-//! - `up.via(node.at(Left))`: the left input is Async, and the biunion owns `up`
-//! - `.output()`: the output is Sync
-//!
-//! Both input nodes are reserved at mint, so nodes mint in any order and a node never added
-//! leaves its slots empty at build.
+//! The poll node with two inputs. Its type remembers how each side is connected, and an input is
+//! picked with `at`, as in `node.at(Left).input()`.
 
 use super::builder::Options;
 use super::types::{BiunionConstraint, Types};
@@ -31,8 +21,8 @@ use core::marker::PhantomData;
 pub mod build;
 pub mod resolve;
 
-/// A poll node with two inputs and one output, wired as `LeftKind`, `RightKind` and `OutKind` say.
-/// See the [module docs](self) for how they change.
+/// A poll node with two inputs and one output. `LeftKind`, `RightKind` and `OutKind` tell how each
+/// is connected so far.
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
 pub struct Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
@@ -61,7 +51,7 @@ where
 {
 }
 
-/// In every state its owner may take, as for [Line](crate::poll::Line).
+/// Only with a [Deferred] output, since only then can another node own this one.
 impl<'params, LeftKind, RightKind, T> Threaded
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
@@ -105,13 +95,13 @@ where
     type Message = Message<T::Out, T::Signal>;
 }
 
-// ============================================================
-// Constructor — both inputs deferred
-// ============================================================
-
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Biunion] with no end [wired](crate::node::biunion::poll::node), running
-    /// [`routine`](crate::poll#routines).
+    /// Create a [Biunion], not connected to anything yet. `routine` is usually an `async fn`, see
+    /// [routines](crate::poll#routines).
+    ///
+    /// Every node made from a thread has to end up in it. Either [add](Thread::add) it, or connect
+    /// it with `via` to a node that is added. If you leave one out the whole thread fails when it
+    /// starts.
     pub fn biunion<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -140,7 +130,8 @@ impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, 
         Self::with_options(factory, reservations, Options::default())
     }
 
-    /// A deferred node with `options`, set before any edge exists.
+    /// The inputs get their places in the graph already here, so that producers have something to
+    /// wake before the thread runs.
     pub(crate) fn with_options(
         factory: T::Factory,
         reservations: &mut Reservations<T::ThreadId>,
@@ -159,18 +150,15 @@ impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, 
     }
 }
 
-// ============================================================
-// .output() — Sync
-// ============================================================
-
 impl<'params, LeftKind, RightKind, T> Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
     LeftKind: InputKind,
     RightKind: InputKind,
     T: Types<'params>,
 {
-    /// Resolve the output to [`Sync`], which pushes into every edge `pushes` adds, so its data
-    /// must be `Clone`. Data that isn't leaves by one edge: `node.via(consumer)`.
+    /// Open the output, so that any number of consumers can be added with `pushes`. Each of them
+    /// gets a copy, so the data has to be [Clone]. If yours can't be, hand the node to its one
+    /// consumer with `via`.
     pub fn output(self) -> Biunion<'params, LeftKind, RightKind, Sync, T>
     where
         T::Out: Clone + Send,
@@ -184,10 +172,6 @@ where
         }
     }
 }
-
-// ============================================================
-// Get<_, Left/Right> — Sync inputs with multiplicity
-// ============================================================
 
 impl<'params, ConnectionType, RightKind, OutKind, T> Get<ConnectionType, biunion::Left>
     for Biunion<'params, Sync, RightKind, OutKind, T>
@@ -216,10 +200,6 @@ where
         Get::get(&self.inputs.right.edge)
     }
 }
-
-// ============================================================
-// Add<DynSink> — Sync output
-// ============================================================
 
 impl<'params, LeftKind, RightKind, T> Add<<Self as Outputs>::Sink>
     for Biunion<'params, LeftKind, RightKind, Sync, T>

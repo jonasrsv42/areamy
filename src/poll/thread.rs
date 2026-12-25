@@ -1,5 +1,3 @@
-//! Async thread that runs [Pollable](crate::poll::Pollable) nodes driven by wakers.
-
 pub(crate) mod tls;
 
 use crate::error::{Error, ErrorKind};
@@ -14,17 +12,17 @@ use crate::thread::type_erase::{BundledThread, Task};
 use crate::thread::{Join, Spawn, ThreadId};
 use std::thread::Scope;
 
-/// An idle async thread. Add builders via [Thread::add], then
-/// call [Thread::start] to spawn the OS thread.
+/// A thread that runs many poll nodes. [Thread::add] the nodes and then [Thread::start] it.
 ///
-/// One per [ThreadId] type: its reserved nodes and slots are typed by it alone.
+/// Use a [ThreadId] type for one poll thread only. We match nodes to their thread by that type, so
+/// two threads that share one can't be told apart.
 pub struct Thread<'params, ThreadIdType: ThreadId> {
     builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
     reservations: Reservations<ThreadIdType>,
     on_done: Vec<OnDone<'params>>,
 }
 
-/// Handle to a running async thread.
+/// A running [Thread]. [Join](Self::join) it to learn how it ended.
 pub struct ThreadHandle<'threads> {
     spawned: Spawned<'threads>,
 }
@@ -44,9 +42,18 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         }
     }
 
-    /// Register a callback to fire when the thread exits. See
-    /// [`ThreadStream::on_done`](crate::work::ThreadStream::on_done)
-    /// for the full contract — same semantics here.
+    /// Call `callback` once when the thread is done, however it ended. It may have closed, failed
+    /// or panicked. By then its nodes are dropped, so their edges are closed.
+    ///
+    /// It runs on the thread that ends, which can't be joined until it returns, so don't block in
+    /// it. If the OS refuses to spawn the thread it runs inside of the call that tried, so don't
+    /// hold a lock there that the callback also takes.
+    ///
+    /// A panic in a callback is caught and the others still run. But with `panic = "abort"` any
+    /// panic ends the process and nobody is called.
+    ///
+    /// The callback lives as long as the thread. If it owns a [`Writer`](crate::work::Writer) into
+    /// this same thread then that input stays open, and the thread never ends.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Done) + Send + 'params,
@@ -55,17 +62,13 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         self
     }
 
-    /// Reserve a node before the thread starts: its waker goes to producers on other threads now.
-    /// O(1): an `Arc` for its waker, and two `Arc` clones.
-    ///
-    /// A custom [`GraphBuilder`] claims each reserved node and adds a
-    /// [`Pollable`](crate::poll::Pollable) to it; a node left out fails the build with "slot N is
-    /// empty".
+    /// Get a node before the thread starts, for its waker. Producers on other threads can then hold
+    /// it right away. The node must be [claimed](crate::poll::Graph::claim) and added when the
+    /// graph is built, otherwise the thread ends with an error as soon as it has started.
     pub fn reserve(&mut self) -> Reserved<ThreadIdType> {
         self.reservations.reserve()
     }
 
-    /// For builders that reserve their nodes at mint.
     pub(crate) fn reservations(&mut self) -> &mut Reservations<ThreadIdType> {
         &mut self.reservations
     }
@@ -75,18 +78,18 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         self.builders.push(Box::new(builder));
     }
 
-    /// Run the poll loop synchronously on the current thread until every node closes, firing the
-    /// `on_done` callbacks on exit. [`start`](Self::start) spawns it instead; a host that already
-    /// owns a thread dedicated to this graph calls it directly.
+    /// Run the nodes here, on the current thread, until they are all done. This is for when you
+    /// already have a thread to spend on it. [`start`](Self::start) makes one.
     pub fn run(self) -> Result<(), Error> {
         self.into_task()()
     }
 
-    /// The poll loop as a task for any thread. Its exit guard exists from here on, so `on_done`
-    /// fires even if the task is dropped unrun because its spawn was refused.
+    /// The poll loop as a task for any thread. The guard is made out here and not in the closure,
+    /// so that `on_done` also fires when the OS refuses us a thread and the task is dropped without
+    /// running.
     pub(crate) fn into_task(self) -> impl FnOnce() -> Result<(), Error> + Send + 'params {
-        /// One capture, so drop order is the fields': a task dropped unrun drops its builders
-        /// (they own the edges, closing them) before the guard fires `on_done`, as on every other
+        /// One struct for the sake of drop order. If the task never runs, the builders drop first
+        /// and close the edges they own, and then the guard fires `on_done`, as on every other
         /// exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
@@ -114,7 +117,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
                 Ok((mut runtime, mut consumer)) => poll_loop(&mut runtime, &mut consumer),
                 Err(e) => {
                     #[cfg(not(feature = "silent"))]
-                    eprintln!("Thread prepare: {}", e);
+                    crate::thread::isolate::isolate(|| eprintln!("Thread prepare: {}", e));
                     Err(e)
                 }
             };
@@ -128,8 +131,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         }
     }
 
-    /// Start the async thread inside the provided `scope`. Consumes self,
-    /// returns a handle bound to `'threads`.
+    /// Spawn an OS thread and run the nodes on it.
     pub fn start<'threads>(
         self,
         scope: &'threads Scope<'threads, 'params>,
@@ -140,15 +142,13 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         self.with().start(scope)
     }
 
-    /// Options for its own OS thread, such as [Spawn::stack_size]. The [Spawn] can only be started
-    /// or added to a bundle, never run here, so the options always take effect.
+    /// Options for the OS thread, such as its [stack size](Spawn::stack_size).
     pub fn with(self) -> Spawn<Self> {
         Spawn::new(self)
     }
 }
 
 impl<'params, ThreadIdType: ThreadId> Spawn<Thread<'params, ThreadIdType>> {
-    /// Start on its own OS thread, spawned into `scope` with these options.
     pub fn start<'threads>(
         self,
         scope: &'threads Scope<'threads, 'params>,
@@ -163,7 +163,6 @@ impl<'params, ThreadIdType: ThreadId> Spawn<Thread<'params, ThreadIdType>> {
     }
 }
 
-/// Build the graph into the runtime and the consumer for the poll loop.
 fn prepare<'params, ThreadIdType: ThreadId>(
     builders: Vec<Box<dyn GraphBuilder<'params, ThreadIdType> + 'params>>,
     reservations: Reservations<ThreadIdType>,
@@ -176,16 +175,15 @@ fn prepare<'params, ThreadIdType: ThreadId>(
 }
 
 impl<'threads> ThreadHandle<'threads> {
-    /// Join the async thread.
     pub fn join(self) -> Join {
         self.spawned.join()
     }
 }
 
-/// Waker-driven poll loop. Parks while no node is woken, polls only woken
-/// nodes. A node returning `Ready` or `Closed` is taken out of its
-/// slot here — its close-on-drop cascade fires immediately, and a
-/// later wake for the same id is observable as `None`.
+/// Poll whoever is woken and park when nobody is, until every node is done.
+///
+/// A finished node is dropped right away. That closes its edges, so its neighbours find out now and
+/// not when the thread exits.
 fn poll_loop<ThreadIdType: ThreadId>(
     runtime: &mut Runtime<ThreadIdType>,
     consumer: &mut Consumer,
@@ -195,19 +193,17 @@ fn poll_loop<ThreadIdType: ThreadId>(
     while alive > 0 {
         let node_id = consumer.next();
 
-        // Unreachable: the consumer yields only ids the stack has nodes for, sized from these
-        // nodes. A guard against drift.
+        // Can't happen. The consumer only gives us ids that its stack has room for, and that was
+        // sized from these nodes. We check in case the two ever drift apart.
         let Some(slot) = runtime.nodes.get_mut(node_id) else {
             return Err(fatal!("woken for node {node_id}, not in this graph"));
         };
         let Some(Placed { pollable, cx }) = slot.as_mut() else {
-            // Benign: a cross-thread producer or sibling node can fire
-            // this slot's waker after we eager-dropped the node on a
-            // prior Ready/Closed. Silently skip.
+            // Woken after it finished, for example by a producer on another thread. Nothing to do.
             continue;
         };
 
-        // Ambient timer for handle-free leaf futures (poll::sleep).
+        // So that a `sleep` inside this node finds its timer.
         let _current = tls::ThreadLocalGuard::set(cx.timer.clone());
         match pollable.poll(cx) {
             Ok(core::task::Poll::Pending) => {}
@@ -216,15 +212,14 @@ fn poll_loop<ThreadIdType: ThreadId>(
                 kind: ErrorKind::Closed,
                 ..
             }) => {
-                // Drop the node here — its `Sender`/`Receiver` handles
-                // drop with it and the cascade fires before we move on
-                // to the next ready event.
                 *slot = None;
                 alive -= 1;
             }
             Err(e) => {
                 #[cfg(not(feature = "silent"))]
-                eprintln!("Thread node {} error: {}", node_id, e);
+                crate::thread::isolate::isolate(|| {
+                    eprintln!("Thread node {} error: {}", node_id, e)
+                });
                 return Err(e);
             }
         }

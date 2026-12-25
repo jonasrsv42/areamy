@@ -4,23 +4,24 @@ use crate::graph::{Edge, Message, Out};
 use crate::thread::{DefaultThread, ThreadId};
 use crate::work::{Upstream, Workable};
 
-/// A [`Reader`] owns a node and works it on read. See [Reads].
+/// Reading is what drives the graph. When we have no output we work the node until we do.
 #[must_use = "a reader owns the node it drives; dropping it drops the subgraph"]
 pub struct Reader<'params, MessageType, ThreadIdType = DefaultThread> {
     workable: Box<dyn Workable<ThreadId = ThreadIdType> + 'params>,
-    /// Unbounded: read on the producer's own thread, and one `work()` may push past any bound.
+    /// Unbounded, since the thread that drains it also fills it by working the node. If it were
+    /// full that thread would only block itself.
     buffer: Receiver<MessageType>,
 }
 
-/// [`Reads`] owns a node and reads its output on this thread: `let mut out = node.reader()?`.
-/// [Reader::read] works the node until it has output.
+/// [`Reads`] lets us read the output of a node. The reader owns the node and works it as we read.
 ///
-/// Reading is owning, so a side is moved with [crate::At::at]:
-/// `bifurcation.at(Right).reader()?`. The data type is an optional annotation:
-/// `node.reader::<Frame>()?`. The thread is [DefaultThread]; for another, use [Reader::of]. To
-/// read a node something else owns, use [crate::Tees::tee].
+/// ```ignore
+/// let mut out = encoder.reader()?;
+/// let mut right = router.at(Right).reader()?;
+/// ```
+///
+/// To read a node without owning it use [crate::Tees].
 pub trait Reads: Edge<Out> + Sized {
-    /// Owns this node and reads its output.
     fn reader<'params, DataType>(self) -> Result<Reader<'params, Self::Message>, Error>
     where
         Self::Message: Message<Data = DataType> + Send + 'params,
@@ -37,8 +38,7 @@ where
     MessageType: Message + Send + 'params,
     ThreadIdType: ThreadId,
 {
-    /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
-    /// [DefaultThread]; otherwise use [Reads::reader].
+    /// Like [Reads::reader], but for a node on any thread and not just the [DefaultThread].
     pub fn of(
         node: impl Upstream<'params, Message = MessageType, ThreadId = ThreadIdType>,
     ) -> Result<Self, Error> {

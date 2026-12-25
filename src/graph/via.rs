@@ -5,15 +5,15 @@ mod downstream;
 
 pub use downstream::Downstream;
 
-/// [`Via`] is the owning edge: `up.via(down)?` moves `up` into `down` and returns `down`
-/// (work) or `down` with that input wired (poll).
+/// [`Via`] gives a node to its downstream, which from then on owns it and takes its output. We get
+/// the downstream back, so the graph reads in the direction the data flows.
 ///
-/// Each end is a single one; name one of several with [crate::At::at]. The data type is an
-/// optional annotation: `up.via::<Frame>(down)?`.
+/// ```ignore
+/// let speech = mic.via(denoise)?.via(encoder)?;
+/// ```
 ///
-/// Scheduling can't cycle: `up` is moved. Signals pass as-is, which is safe for the same reason.
+/// Since the node is moved it can only have one owner, so scheduling can't go in circles.
 pub trait Via<DownstreamType>: Edge<Out> + Sized {
-    /// Moves this node into `downstream`, which schedules it and takes its output.
     fn via<DataType>(self, downstream: DownstreamType) -> Result<DownstreamType::Out, Error>
     where
         Self::Message: Message<Data = DataType>,

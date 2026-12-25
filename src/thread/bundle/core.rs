@@ -1,20 +1,18 @@
-//! [`ThreadBundle`] and [`ThreadBundleHandle`] — the user-facing
-//! bundle API.
-
 use super::first_error::{self, OnFirstError};
 use crate::thread::done::Failure;
 use crate::thread::join::{BundleJoin, Spawned};
 use crate::thread::type_erase::BundledThread;
 use std::thread::Scope;
 
-/// A bundle of idle threads that can be started together.
+/// [`ThreadBundle`] starts any mix of threads together, so that we can also join them in one place
+/// and hear about the first one that fails.
 #[derive(Default)]
 pub struct ThreadBundle<'params> {
     threads: Vec<Box<dyn BundledThread<'params> + 'params>>,
     on_first_error: Vec<OnFirstError<'params>>,
 }
 
-/// A handle to running threads, returned by [`ThreadBundle::start`].
+/// The threads of a [`ThreadBundle`] once they run. Join it to see how each of them ended.
 pub struct ThreadBundleHandle<'threads> {
     entries: Vec<Spawned<'threads>>,
 }
@@ -24,49 +22,54 @@ impl<'params> ThreadBundle<'params> {
         Self::default()
     }
 
-    /// Add a [ThreadStream](crate::work::ThreadStream) or [poll::Thread](crate::poll::Thread), or
-    /// one configured with `with()` (a [Spawn](crate::thread::Spawn)).
+    /// Any idle thread fits, also one with options set through `with()`.
     pub fn add(&mut self, thread: impl BundledThread<'params>) -> &mut Self {
         self.threads.push(Box::new(thread));
         self
     }
 
-    /// Register a callback to fire when the first thread exits via
-    /// [`Done::Error`](crate::thread::Done::Error) or
-    /// [`Done::Panic`](crate::thread::Done::Panic).
+    /// Calls `callback` when the first thread fails, by an error or a panic. This is the place to
+    /// tell the rest of the program, or to close the inputs that keep the other threads alive.
     ///
-    /// Each registered callback fires **at most once per bundle
-    /// lifetime**, all of them in registration order, on whichever
-    /// thread wins the race. None fire if every thread exits via
-    /// [`Done::Close`](crate::thread::Done::Close). A thread the OS
-    /// refused to spawn counts as an error, a
-    /// [`NeverStarted`](crate::thread::NeverStarted) fired from `start`;
-    /// its OS reason comes from `join`.
+    /// It is called at most once however many threads fail, and not at all if they all close
+    /// cleanly. You can add several callbacks. They run in the order you added them, and one that
+    /// panics doesn't stop the next.
     ///
-    /// **Race resolution:** if multiple threads error nearly
-    /// simultaneously, exactly one wins the mutex/take and drains
-    /// the callback list. Which thread "wins" is non-deterministic.
-    /// Callbacks run on the winning thread, same constraints as
-    /// [`ThreadStream::on_done`](crate::work::ThreadStream::on_done)
-    /// (no block, no panic). Panics are caught and logged so one
-    /// misbehaving callback cannot abort the process or prevent its
-    /// siblings from firing.
+    /// The callback runs on the thread that failed, so don't block in it. But if the OS refuses to
+    /// spawn a thread it runs inside [`start`](Self::start), so don't take a lock that you hold
+    /// while starting either.
     ///
-    /// Callbacks may borrow whatever the threads may (`'params`). They
-    /// are held until a thread fails or every thread has exited, so a
-    /// [`Writer`](crate::work::Writer) one owns into the bundle keeps
-    /// it from closing cleanly. Keep the writer in an `Arc<Mutex<_>>`
-    /// and give the callback a [`Weak`](alloc::sync::Weak): dropping the
-    /// `Arc` then still closes it. One shared by reference outlives the
-    /// scope, so it closes only when you close it, on success too.
+    /// The callback is kept until a thread fails or all of them are done. If you move a
+    /// [`Writer`](crate::work::Writer) into it then that input stays open and the graph never
+    /// closes by itself. So keep the writer in an `Arc<Mutex<Writer>>`, and give the callback a
+    /// [`Weak`](alloc::sync::Weak) to that:
     ///
-    /// **Not provided** (and the caller must handle):
-    /// - **Cross-bundle deduplication.** Each `ThreadBundle` has its
-    ///   own latch. A new bundle gets a fresh one. If your event-loop
-    ///   channel outlives multiple bundle generations, tag events
-    ///   with a generation ID and discard stale ones on dequeue.
-    /// - **Ordering vs `bundle.join()`.** Callbacks may fire before,
-    ///   during, or after `bundle.join()` — independent paths.
+    /// ```
+    /// # include!("../../graph/misuse/routines.rs");
+    /// # use areamy::{Closeable, DefaultThread, Streams, ThreadBundle, Writes, work::Line};
+    /// # use std::sync::{Arc, Mutex};
+    /// # fn main() -> Result<(), areamy::error::Error> {
+    /// # let encoder = Line::of(pass());
+    /// # let mut bundle = ThreadBundle::new();
+    /// let writer = Arc::new(Mutex::new(encoder.writer()?));
+    /// let weak = Arc::downgrade(&writer);
+    /// bundle.on_first_error(move |_| {
+    ///     let Some(writer) = weak.upgrade() else { return };
+    ///     let _ = writer.lock().unwrap().close();
+    /// });
+    /// # bundle.add(encoder.stream::<DefaultThread>());
+    /// # std::thread::scope(|s| {
+    /// #     let handle = bundle.start(s);
+    /// #     drop(writer);
+    /// #     assert!(handle.join().errors().is_empty());
+    /// # });
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// When all went well the input closes as you drop the `Arc`. But if the callback only borrows
+    /// the writer, then the writer outlives the scope and you have to close it yourself, also when
+    /// all went well. Otherwise the scope waits forever.
     pub fn on_first_error<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Failure) + Send + 'params,
@@ -75,8 +78,6 @@ impl<'params> ThreadBundle<'params> {
         self
     }
 
-    /// Spawn all bundled threads into the provided `scope`. Returns a
-    /// handle bound to `'threads` (the scope's lifetime).
     pub fn start<'threads>(
         mut self,
         scope: &'threads Scope<'threads, 'params>,
@@ -100,9 +101,7 @@ impl<'params> ThreadBundle<'params> {
 }
 
 impl<'threads> ThreadBundleHandle<'threads> {
-    /// Join all threads. Returns one [`Join`](crate::thread::Join)
-    /// per registered thread, in registration order, wrapped in
-    /// [`BundleJoin`].
+    /// Waits for every thread. The results are in the order the threads were added.
     pub fn join(self) -> BundleJoin {
         BundleJoin::new(self.entries.into_iter().map(Spawned::join).collect())
     }

@@ -1,24 +1,7 @@
-//! Lifetime cascade smoke tests.
+//! Routines and messages that borrow from the test's stack.
 //!
-//! Each test builds a routine that borrows from a stack-allocated config,
-//! adds it to a [`crate::ThreadBundle`], and runs it inside
-//! `std::thread::scope`. This exercises the full storage cascade: the
-//! borrow flows through routine → node → thread → bundle → scope, and
-//! back through `join()`.
-//!
-//! Coverage matrix (per node-type × connection-trait):
-//! - **line** × `Workable` / `Pollable` / `Pullable`
-//! - **biunion** × `Workable` / `Pollable`
-//! - **bifurcation** × `Workable`
-//!
-//! Topology extensions (one borrow shared across more than one node):
-//! - Multi-thread bundle sharing `&config` (see [`work`])
-//! - Async parent chain in poll (see [`poll`])
-//! - Borrowed Sync poll output sink — exercises `OutputKind::Output<'params>` (see [`poll`])
-//! - Borrowed parent pushing into a poll node via `pushes` —
-//!   exercises `Get<dyn ... + 'params>` selection (see [`poll`])
-//!
-//! Messages that borrow, rather than routines, are in [`message`] (and [`reader`]).
+//! The borrow has to make it from the routine through the node, thread and bundle to the scope. If
+//! anything along the way asks for `'static` these tests don't compile.
 
 mod message;
 mod mock;

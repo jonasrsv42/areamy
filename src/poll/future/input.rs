@@ -1,12 +1,8 @@
-//! Input queue of a [FutureRoutine](super::FutureRoutine): the node sends in, the future
-//! receives. `!Send`, same thread.
+//! How messages get from the node into the async fn. If the queue is full the node is refused, and
+//! woken to try again once the future has taken an item.
 //!
-//! Optionally bounded. A refused [Sender::try_send] owes the node's Input one wake, paid by the
-//! future's next pop. A send wakes a parked [Receiver::recv] only.
-//!
-//! Not a [poll::edge](crate::poll::edge): that carries `Message`, closes for good, has one
-//! producer and binds a `wake::Waker`; this carries [Input], renews per segment, and wakes the
-//! std wakers futures park with.
+//! We don't use a [poll::edge](crate::poll::edge) here since that closes for good, but this starts
+//! afresh after every flush.
 
 mod receiver;
 mod sender;
@@ -23,14 +19,15 @@ use alloc::rc::Rc;
 use core::num::NonZeroUsize;
 use shared::Shared;
 
-/// Item received by the future via [Receiver::recv].
+/// What the future reads. After a `Flush` nothing more comes, so send what you still hold and
+/// return.
 pub enum Input<T> {
     Data(T),
     Flush,
 }
 
-/// A queue holding at most `bound` data (`None`: unbounded). `input` is the node's Input waker,
-/// `home` the context the routine is polled with (`Wakers::work`).
+/// A new queue. `input` is woken when a full queue gets room and `home` is the context the future
+/// is polled with.
 pub fn channel<T>(
     input: LocalWaker,
     home: Context,

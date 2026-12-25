@@ -1,13 +1,12 @@
-//! [Composable] trait for data accumulation during graph traversal.
-
 use crate::error::Error;
 /// [`Composable`] is a trait that allows an object to compose an instance of `Self` with
 /// type `With` to produce type `To`.
 ///
-/// This is used in an Areamy graph for nodes to attach information to
-/// and existing signal or for the composition to yield Self x T => T
+/// This can be used in an Areamy graph for nodes to attach information to
+/// an existing signal or for the composition to yield Self x T => T
 ///
 /// When a computation adds to its input we get
+///
 /// 1. Self x From => To
 ///
 /// An example could be if we're passing a multityped list
@@ -24,7 +23,8 @@ use crate::error::Error;
 /// can aggregate across many nodes.
 ///
 /// When a computation transforms the input we typically get
-/// 3. Self X From => From
+///
+/// 3. Self x From => From
 ///
 /// By having types implement this trait we punt the issue
 /// of deciding if a computation is a transformation or
@@ -41,26 +41,18 @@ pub trait Composable<With> {
     /// [Composable::To] is the unique type produced by Self with With
     type To;
 
-    // Create the instance of the `Self::To`, consuming self allowing for
-    // move semantics.
+    /// Create the instance of the `Self::To`, consuming self allowing for
+    /// move semantics.
     fn compose(self, argument: With) -> Result<Self::To, Error>;
 }
 
-/// [`Decomposable`] is the inverse of [`Composable`]. It splits `Self` into
-/// an extracted `Item` and a [`Remainder`](Decomposable::Remainder).
+/// [`Decomposable`] is the inverse of [`Composable`]. It takes an `Item` out of `Self` and leaves the
+/// [`Remainder`](Decomposable::Remainder).
 ///
-/// Both halves are fully owned — no partial or invalid states.
-///
-/// Generic over `Item` so a single type can be decomposed in multiple ways.
-/// For a given `Item`, the `Remainder` is fixed (associated type).
-///
-/// This is useful when a node needs to extract data from a message
-/// (e.g. audio samples) for processing, and then compose the remainder
-/// with the result.
+/// This is useful when a node needs e.g. the audio samples of a message for processing, and then
+/// wants to compose the remainder with the result.
 pub trait Decomposable<Item> {
-    /// What remains after extracting `Item`.
     type Remainder;
 
-    /// Split self into the extracted item and the remainder.
     fn decompose(self) -> Result<(Item, Self::Remainder), Error>;
 }

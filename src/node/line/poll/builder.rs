@@ -1,5 +1,3 @@
-//! [LineBuilder], a poll line's options.
-
 use super::node::Line;
 use super::types::{LineConstraint, Types};
 use crate::node::poll::{IntoRoutineFactory, Wakers};
@@ -8,17 +6,15 @@ use crate::poll::{Budget, Builder, Thread};
 use crate::thread::ThreadId;
 use core::num::NonZeroUsize;
 
-/// A poll line's options, carried by the node until its edges exist.
+/// Kept in the node, because the edges they apply to are only created later.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Options {
-    /// Messages each input edge holds; `None` is unbounded.
     pub(crate) bound: Option<NonZeroUsize>,
     pub(crate) budget: Budget,
 }
 
-/// Options for a poll line, from `thread.builder().line()`; [LineBuilder::build] makes the node.
-/// Set before the node exists: its input mints every producer's sender (`.input()` at
-/// once), so a bound on the input covers them all.
+/// Options for a poll line, as in `thread.builder().line().bounded(bound).build(routine)`. They
+/// come before the line itself, because [Line::input] creates its edge right away.
 #[must_use = "build the line with `.build(routine)`"]
 pub struct LineBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
@@ -35,25 +31,22 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> LineBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages per input edge, signals included: the sync bridge from
-    /// `.input()`, or each parent's edge from `p.via(..)`, each bounded on its own. Its
-    /// producers wait while it is full: until Input drains it, or, once the routine refuses, until
-    /// the routine makes room. `None` is unbounded, the default.
+    /// Keep at most `bound` messages waiting in each edge into the node, signals included. Whoever
+    /// pushes into a full one has to wait. Unbounded unless you set it.
     ///
-    /// Close is fast: under backpressure, what is still in flight past the routine is dropped.
-    /// Flush before closing to deliver everything.
+    /// Closing does not wait for the routine to finish, so messages can get lost. Flush first if
+    /// you need all of them.
     pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
         self.options.bound = bound.into();
         self
     }
 
-    /// Messages the node's Input takes and its Output delivers per poll.
+    /// How much the node may do per poll before it lets the others on its thread run.
     pub fn budget(mut self, budget: Budget) -> Self {
         self.options.budget = budget;
         self
     }
 
-    /// The node, running `routine`; wire its edges as with `thread.line`.
     pub fn build<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         self,
         routine: RoutineType,

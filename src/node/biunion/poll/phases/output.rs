@@ -6,6 +6,7 @@ use crate::poll::Context;
 use crate::poll::Pollable;
 use crate::thread::Threaded;
 
+/// Sends what the routine has made downstream, then any signal behind it.
 pub struct Output<T: Types> {
     shared: Shared<T>,
 }

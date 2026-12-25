@@ -1,14 +1,14 @@
 //! [std::thread::Thread] markers.
 use core::fmt::Debug;
 
-/// A type that names a group of threads: the color of the nodes they schedule, see
-/// [Threaded](crate::thread::Threaded).
+/// [`ThreadId`] is a type that stands for a group of threads. We mark a graph node with it to say
+/// which threads are allowed to schedule the node.
 pub trait ThreadId: Send + Sync + 'static {
-    /// The thread's name: its OS thread's, and the label in diagnostics. The type's name by
-    /// default, without its module path or generic arguments (`Per<Camera>` is `Per`): Linux keeps
-    /// 15 bytes of a thread name, and the path would fill them. Override it to tell apart two
-    /// threads whose types share a name. On ESP-IDF it labels diagnostics only: std doesn't name
-    /// the FreeRTOS task there.
+    /// The name we give the OS thread, and what we call it when we print an error.
+    ///
+    /// Per default it is the name of the type without path or generics, since Linux only keeps 15
+    /// bytes. That way `Per<Camera>` and `Per<Mic>` are both called `Per`, but you can override
+    /// this to tell them apart.
     fn name() -> &'static str {
         let path = core::any::type_name::<Self>();
         let without_generics = path.split('<').next().unwrap_or(path);
@@ -19,14 +19,13 @@ pub trait ThreadId: Send + Sync + 'static {
     }
 }
 
-/// [`DefaultThread`] is the default thread group.
+/// [`DefaultThread`] is the [ThreadId] to use when there is no need to tell threads apart.
 #[derive(Debug)]
 pub struct DefaultThread {}
 
-/// [DefaultThread] is a [ThreadId]
 impl ThreadId for DefaultThread {}
 
-/// Declares [ThreadId] marker types: `thread_id!(pub EncoderThread, DecoderThread);`
+/// Declares [ThreadId] types, as in `thread_id!(pub EncoderThread, DecoderThread);`
 #[macro_export]
 macro_rules! thread_id {
     ($($vis:vis $name:ident),+ $(,)?) => {

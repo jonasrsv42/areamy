@@ -1,7 +1,6 @@
 use crate::error::Error;
 use crate::work::Workable;
 
-/// A boxed [Workable] (including `dyn Workable`) is a [Workable].
 impl<WorkableType: Workable + ?Sized> Workable for Box<WorkableType> {
     fn work(&mut self) -> Result<(), Error> {
         self.as_mut().work()

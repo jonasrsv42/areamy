@@ -1,23 +1,12 @@
-//! Per-thread deadline heap.
+//! A heap of deadlines where calling one off is cheap.
 //!
-//! [DeadlineHeap] is a min-heap of `(deadline, cell, generation)`
-//! entries, each backed by a cell in a cell table. [DeadlineHeap::register]
-//! returns a [TimerKey] identifying one timer; many timers per node
-//! coexist. [DeadlineHeap::cancel] releases a timer early.
+//! We can't cheaply take an entry out of the middle of a [BinaryHeap], so a cancelled timer leaves
+//! its entry behind. Every entry points at a cell and remembers the generation the cell had. When a
+//! timer fires or is cancelled we bump the generation of its cell. An entry that no longer matches
+//! is dead, and we throw it away when it reaches the top.
 //!
-//! Pure data structure: it knows nothing about wakers, stacks or threads.
-//!
-//! # Cells and lazy removal
-//!
-//! [BinaryHeap] cannot remove arbitrary entries in better than O(n).
-//! Cancel and fire instead vacate the timer's cell (bumping its
-//! generation); the heap entry stays behind and is discarded when it
-//! bubbles to the top and [DeadlineHeap::peek] / [DeadlineHeap::pop] see the mismatch.
-//! The generation is a pure reuse guard: a recycled cell never matches
-//! entries (or [TimerKey]s) from its previous life.
-//!
-//! Dead entries linger until their deadline reaches the heap top, so
-//! the heap holds about cancel rate × deadline horizon of them.
+//! The price is that a cancelled timer stays in the heap until then, so cancelling many far-off
+//! ones costs memory.
 
 use super::TimerKey;
 use super::key::{CellId, Generation};
@@ -29,22 +18,20 @@ use core::cmp::Ordering;
 use core::cmp::Reverse;
 use std::time::Instant;
 
-/// One scheduled wake. Stored inside the heap as `Reverse<DeadlineEntry>`
-/// so [BinaryHeap]'s default max-ordering becomes min-by-deadline.
+/// One scheduled wake. A [BinaryHeap] has its largest entry on top but we want the earliest
+/// deadline there, so we store these in a [Reverse].
 #[derive(Clone, Copy)]
 struct DeadlineEntry {
     deadline: Instant,
     cell: CellId,
-    /// Snapshot of the cell's generation at register time. Compared
-    /// against the live value on peek/pop to detect dead entries.
+    /// The one its cell had when we registered. If the cell has moved on this entry is dead.
     generation: Generation,
 }
 
 impl Ord for DeadlineEntry {
-    /// O(1): up to three compares.
     fn cmp(&self, other: &Self) -> Ordering {
-        // Tie-break by cell then generation purely for determinism;
-        // neither field carries semantic meaning at the same deadline.
+        // For the same deadline the cell and generation mean nothing. We only compare them so that
+        // the order is the same every time.
         self.deadline
             .cmp(&other.deadline)
             .then_with(|| self.cell.cmp(&other.cell))
@@ -53,7 +40,6 @@ impl Ord for DeadlineEntry {
 }
 
 impl PartialOrd for DeadlineEntry {
-    /// O(1): [Ord::cmp].
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -62,38 +48,28 @@ impl PartialOrd for DeadlineEntry {
 impl Eq for DeadlineEntry {}
 
 impl PartialEq for DeadlineEntry {
-    /// O(1): [Ord::cmp].
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == Ordering::Equal
     }
 }
 
-/// One timer cell. `node_id: None` = vacant.
+/// Room for one timer, reused once it fired or was cancelled.
 struct Cell {
-    /// Bumped on every vacate — a stale key or heap entry addressing
-    /// this cell after reuse fails the generation match instead of
-    /// cancelling/firing the new occupant.
+    /// Bumped when the timer ends, so that old keys and entries don't match the next one.
     generation: Generation,
-    /// The timer's node; `None` from its fire or cancel until the cell
-    /// is reused.
+    /// `None` while vacant.
     node_id: Option<NodeId>,
 }
 
-/// Per-thread min-heap of pending deadlines. See module docs.
-/// Costs: h heap entries, dead ones included.
 pub(crate) struct DeadlineHeap {
     heap: BinaryHeap<Reverse<DeadlineEntry>>,
-    /// Grows to the peak count of live timers and stays there: vacated
-    /// cells are recycled, never freed. About 24 bytes a cell, bounded
-    /// by live timers, not churn.
+    /// Reused and never freed, so there are as many as there ever were timers at once.
     cells: Vec<Cell>,
-    /// Vacant cell indices, reused before growing `cells`. Same
-    /// high-water bound as `cells`.
+    /// The vacant ones.
     free: Vec<CellId>,
 }
 
 impl DeadlineHeap {
-    /// O(1): no allocation.
     pub(crate) fn new() -> Self {
         Self {
             heap: BinaryHeap::new(),
@@ -102,22 +78,15 @@ impl DeadlineHeap {
         }
     }
 
-    /// Register a wake request for `node_id` at `deadline`. Independent
-    /// of any other timer — including others for the same node. The
-    /// returned key cancels it; dropping the key just means the timer
-    /// fires and is reclaimed then.
-    /// O(log h) worst case, O(1) for a deadline later than those queued: a recycled cell or a
-    /// push, and a heap push sifting past the later deadlines; no RMW.
+    /// Wake `node_id` at `deadline`. A node can have many timers. The key is only needed to cancel.
     pub(crate) fn register(&mut self, node_id: NodeId, deadline: Instant) -> TimerKey {
-        // Recycle before growing: `cells` stays bounded by peak
-        // concurrent timers, not by churn.
         let cell = match self.free.pop() {
             Some(cell) => {
                 self.cells[cell.index()].node_id = Some(node_id);
                 cell
             }
             None => {
-                // len before push == index after push.
+                // Its index is the length before the push.
                 let cell = CellId::new(self.cells.len());
                 self.cells.push(Cell {
                     generation: Generation::first(),
@@ -126,9 +95,6 @@ impl DeadlineHeap {
                 cell
             }
         };
-        // Snapshot the occupancy's generation into both the heap entry
-        // and the key — they address this timer only, never a later
-        // occupant of the same cell.
         let generation = self.cells[cell.index()].generation;
         self.heap.push(Reverse(DeadlineEntry {
             deadline,
@@ -138,61 +104,41 @@ impl DeadlineHeap {
         TimerKey { cell, generation }
     }
 
-    /// Release a timer before it fires. No-op if the key is dead
-    /// (already fired or already cancelled). The heap entry dies
-    /// lazily when it bubbles up. Key possession is authorization —
-    /// a key names exactly one timer, whichever waker carries it.
-    /// O(1): a [Self::take_live]; [Self::peek] or [Self::pop] discards the entry later, in
-    /// O(log h).
+    /// Call off a timer. A key whose timer already fired or was cancelled is ignored.
     pub(crate) fn cancel(&mut self, key: TimerKey) {
-        // Result dropped: a dead key (fired, cancelled, recycled) is a
-        // legal no-op, guarded by the generation match inside.
+        // `None` for a dead key, which is fine.
         self.take_live(key.cell, key.generation);
     }
 
-    /// Returns the earliest live deadline. Drains dead entries off the
-    /// top of the heap as a side effect. `None` if no live entries
-    /// remain.
-    /// O(d log h) for d dead entries on top: O(1) amortized, each discard charged to its cancel.
-    /// A live top: a load and a [Self::is_live].
+    /// The earliest live deadline. Throws away the dead entries above it.
     pub(crate) fn peek(&mut self) -> Option<Instant> {
         while let Some(&Reverse(top)) = self.heap.peek() {
             if self.is_live(top.cell, top.generation) {
                 return Some(top.deadline);
             }
-            // Dead — discard. peek just returned Some so pop is also
-            // Some; we discard the return value, no unwrap needed.
             self.heap.pop();
         }
         None
     }
 
-    /// Pop one live entry whose deadline is `<= now`, vacating its
-    /// cell. `None` once no such entry exists (heap drained, or
-    /// earliest live is in the future). Caller drains by looping
-    /// until `None`.
-    /// O(log h) for the entry popped, a sift-down of about log h compares, plus dead ones drained
-    /// as in [Self::peek]. None due: as [Self::peek], and a compare.
+    /// Take one timer that is due by `now`, or `None` when no more are.
     pub(crate) fn pop(&mut self, now: Instant) -> Option<NodeId> {
         while let Some(&Reverse(top)) = self.heap.peek() {
             if !self.is_live(top.cell, top.generation) {
-                // Dead — discard and keep looking.
+                // Dead, so throw it away and look at the next.
                 self.heap.pop();
                 continue;
             }
             if top.deadline > now {
                 return None;
             }
-            // Live and expired — physically pop and fire. peek just
-            // returned Some so pop is also Some; `?` avoids unwrap.
             let Reverse(entry) = self.heap.pop()?;
             return self.take_live(entry.cell, entry.generation);
         }
         None
     }
 
-    /// True iff `(cell, generation)` addresses an occupied cell of the
-    /// same generation. O(1): a bounds check, two loads and two compares.
+    /// True while the cell still belongs to the timer it had at `generation`.
     fn is_live(&self, cell: CellId, generation: Generation) -> bool {
         match self.cells.get(cell.index()) {
             Some(cell) => cell.generation == generation && cell.node_id.is_some(),
@@ -200,18 +146,15 @@ impl DeadlineHeap {
         }
     }
 
-    /// Release a live cell: bump generation (invalidating lingering
-    /// heap entries and [TimerKey]s), mark vacant, recycle. Returns
-    /// the occupant; `None` if `(cell, generation)` was dead.
-    /// O(1) amortized: an [Self::is_live], two stores and a free-list push.
+    /// End a live timer and free its cell. Returns its node, or `None` if it was already dead.
     fn take_live(&mut self, cell_id: CellId, generation: Generation) -> Option<NodeId> {
         if !self.is_live(cell_id, generation) {
             return None;
         }
         let cell = &mut self.cells[cell_id.index()];
         let node_id = cell.node_id.take();
-        // Bump at release, not at register: one step kills the spent
-        // key AND its lingering heap entry before the cell recycles.
+        // We bump when the timer ends and not when the cell is reused. That way both the old key
+        // and the entry left in the heap are dead before another timer gets the cell.
         cell.generation = cell.generation.next();
         self.free.push(cell_id);
         node_id

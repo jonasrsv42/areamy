@@ -1,7 +1,7 @@
 //! Traits for implementing routines.
 //!
 //! Routines are inspired by [std::ops::Coroutine], as they should be state machines that are a
-//! streaming mapping of some set if inputs to some set of outputs.
+//! streaming mapping of some set of inputs to some set of outputs.
 //!
 //! For example usage of the [crate::node::routine] traits please see the tests in this file.
 //! or the various routine implementations such as [crate::node::line::routine::LineRoutine]
@@ -22,27 +22,21 @@ pub trait Send<Message, MultiplicityType: Multiplicity = Unary> {
     fn send(&mut self, message: Message) -> Result<(), Error>;
 }
 
-/// [`TrySend`] is a routine input that can refuse.
+/// A [Send] that can say no. When the routine is full it hands the message back as [Accept::Full],
+/// and wakes the node when it is worth trying again.
 ///
-/// [TrySend::try_send] never blocks. [Accept::Full] hands the message back. The routine MUST
-/// wake its sender once it has room; the sender retries the same message.
-///
-/// [crate::error::ErrorKind::Closed] is fatal; routines handle close, never propagate it.
-///
-/// One call, not ask-then-send: no "send only after ready" contract to break, and no waker
-/// argument, since the routine holds its Input wakers from construction.
+/// It never blocks, and returning [crate::error::ErrorKind::Closed] is fatal since a routine does
+/// not decide when the graph ends.
 pub trait TrySend<Message, MultiplicityType: Multiplicity = Unary> {
     fn try_send(&mut self, message: Message) -> Result<Accept<Message>, Error>;
 }
 
-/// Outcome of [TrySend::try_send]. No `Stuck` (unlike [crate::graph::TryPush]): every `Full`
-/// owes a wake, so the sender never retries blind.
+/// What the routine answers to [TrySend]. If it was full the message comes back, and the node keeps
+/// it and tries again after the routine wakes it.
 #[must_use = "a refused message must be kept and retried or it is lost"]
 #[derive(Debug, PartialEq)]
 pub enum Accept<Message> {
-    /// The routine took the message.
     Accepted,
-    /// The routine is full; the message is handed back.
     Full(Message),
 }
 
@@ -71,19 +65,16 @@ pub trait Flush {
     fn flush(&mut self) -> Result<(), Error>;
 }
 
-/// [`Poll`] trait is the async component of async routines.
+/// [`Poll`] trait is the async component of async routines, called when its `work` waker is woken,
+/// see [Wakers](crate::poll::Wakers).
 ///
-/// When a node is woken, the framework calls [Poll::poll] with the
-/// node's [Context]: its wakers and its timer. It can be called unwoken too, so a poll means
-/// "may have work": see [wake order](crate::poll#wake-order).
+/// It can be called without anything new to do, so read a poll as "there may be work", see [wake
+/// order](crate::poll#wake-order). A routine without async work returns
+/// [Ready](core::task::Poll::Ready) if it was just flushed and otherwise
+/// [Pending](core::task::Poll::Pending).
 ///
-/// Routines that drive standard futures can build a [core::task::Context]
-/// from `cx.wake.sync`: `core::task::Context::from_waker(&cx.wake.sync)`.
-///
-/// Routines that do no I/O can return [core::task::Poll::Pending].
-///
-/// Not [crate::poll::Pollable]: that is the node layer the runtime schedules. Here `Closed` is
-/// fatal; routines handle close, never propagate it.
+/// To poll a standard future, make its context with
+/// `core::task::Context::from_waker(&cx.wake.sync)`.
 pub trait Poll {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error>;
 }

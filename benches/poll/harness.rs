@@ -59,7 +59,6 @@ impl<'p> Graph<'p> {
     }
 }
 
-/// What a sample reports.
 #[derive(Clone, Copy)]
 pub enum Metric {
     /// Wall time: the pipeline's throughput, wakes and waits included.
@@ -109,7 +108,8 @@ impl<'g, 'c> Bench<'g, 'c> {
         }
     }
 
-    /// The output thread's busy time per frame: above the graph's, the output edge stays full.
+    /// Keeps the output thread busy this long per frame. If it is slower than the graph then the
+    /// output edge stays full.
     pub fn output_cost(mut self, cost: Duration) -> Self {
         self.load.output_cost = cost;
         self

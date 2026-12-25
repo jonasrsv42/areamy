@@ -1,20 +1,22 @@
-/// A poll node's flush and close lifecycle, shared by its Input, Work and Output phases.
+/// Where a poll node is in a flush or a close. Its Input, Work and Output phases share it.
 pub(crate) enum NodeState<SignalType> {
-    /// Input feeds the routine, Drive polls it, Output drains it. The only state Input reads in.
+    /// Messages flow. Input only reads in this state.
     Running,
-    /// Input read a Flush and called `routine.flush()`; Drive polls until the routine is Ready.
+    /// Input read a Flush and told the routine. Work polls the routine until it is done with it.
     Flushing(SignalType),
-    /// The routine finished its flush; Output drains what is left, then forwards the Flush.
+    /// The routine is done flushing. Output sends what is left and then the Flush.
     FlushReady(SignalType),
-    /// Input read a Marker; Drive gives the routine one poll, then Output drains and forwards it.
-    /// The routine never sees the Marker, so only a Flush can overshoot its bound.
+    /// Input read a Marker and woke Work, so that the routine may get a little more done first.
+    /// Output sends what the routine has already made and then the Marker. It can get there before
+    /// Work does, and then what that poll makes comes after the Marker. The routine never sees the
+    /// Marker.
     MarkerReady(SignalType),
-    /// A Flush or Marker held in Output's fan-out, refused by an edge. Input and Drive wait; its
-    /// delivery returns the node to Running and wakes the inputs and Work.
+    /// A Flush or Marker that an edge downstream has refused so far. Input and Work wait until it
+    /// is delivered, then the node is back to Running and they are woken.
     Forwarding,
-    /// An input closed, only ever from Running. Output delivers what the routine holds until an
-    /// edge refuses (the rest is dropped), closes downstream, and the node closes.
+    /// The last input closed, which is only read while Running. Output sends what the routine has
+    /// left until an edge refuses, drops the rest and closes downstream.
     CloseReady,
-    /// Closed, or failed: every phase returns `Closed`.
+    /// The node closed or failed, so every phase returns `Closed`.
     Closed,
 }

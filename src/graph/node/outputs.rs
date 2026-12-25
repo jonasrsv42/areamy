@@ -1,10 +1,7 @@
 use crate::graph::{Add, Edge, Multiplicity, Out, Outlet, Unary};
 
-/// [`Outputs`] names the sink a node's push output takes, so a connection asks the downstream for
-/// exactly that. [Outputs::Sink] is a dyn [crate::graph::Outlet] composite, such as
-/// [crate::work::Sink] or [crate::poll::Sink]; [Add] stores it.
-///
-/// One impl per output [Multiplicity]: a node with two outputs names a sink at each.
+/// [`Outputs`] tells what type of sink a node pushes its output into. When we connect the output to
+/// another node this is what we [Get](crate::graph::Get) from it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be pushed from here",
     label = "no such open output",

@@ -2,23 +2,24 @@ use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
 use crate::graph::{Add, BoxAs, Message, Outputs, Unary};
 
-/// A tee [`Reader`] buffers what a node it doesn't own pushes. See [Tees].
+/// Listens in on a node that something else runs.
 pub struct Reader<MessageType> {
-    /// Unbounded: the node never waits for this reader, which may be on the node's own thread.
+    /// Unbounded, since we may read on the same thread as the node runs on. If it had to wait for
+    /// us then neither would get anywhere.
     buffer: Receiver<MessageType>,
 }
 
-/// [`Tees`] reads a node's output without owning it: `let mut out = node.tee()?`. The node
-/// keeps running where it is; its pushes land in the reader's buffer.
+/// [`Tees`] lets us listen in on the output of a node without owning it. We get everything it
+/// pushes, signals included. It doesn't wait for us, so what we don't read piles up.
 ///
-/// Name one of several outputs with [crate::At::at_mut]: `node.at_mut(Left).tee()?`. The data
-/// type is an optional annotation: `node.tee::<Frame>()?`. To own and drive the node, use
-/// [crate::Reads::reader].
+/// Keep the reader for as long as the node should run. Once it is dropped the next push of the node
+/// fails with `Closed`, and then the node closes for everyone else who reads from it too.
 ///
-/// The tee gets every message the node pushes, signals included. A poll node tees once it has
-/// `.output()`.
+/// ```ignore
+/// let mut out = encoder.tee()?;
+/// let mut left = router.at_mut(Left).tee()?;
+/// ```
 pub trait Tees: Outputs<Unary> {
-    /// Adds a buffered output to this node and returns its reader.
     fn tee<DataType>(&mut self) -> Result<Reader<Self::Message>, Error>
     where
         Self::Message: Message<Data = DataType> + Send,
@@ -33,7 +34,7 @@ pub trait Tees: Outputs<Unary> {
 impl<NodeType: Outputs<Unary>> Tees for NodeType {}
 
 impl<MessageType> Reader<MessageType> {
-    /// Blocks until the node pushes, then returns the oldest message.
+    /// Get the oldest message, waiting for the node to push one if there is none.
     pub fn read(&mut self) -> Result<MessageType, Error> {
         let output = self.buffer.read_front()?;
         Ok(output)

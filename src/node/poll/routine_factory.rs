@@ -1,29 +1,30 @@
-/// Makes a poll node's routine from the node's [Wakers](crate::poll::Wakers), on the node's thread:
-/// the factory is [Send], the routine need not be, so it can hold e.g. an `Rc`. Both may borrow for
-/// `'params`.
+/// Creates a routine on the thread that will run it. The factory has to cross threads but the
+/// routine does not, so it is free to use an `Rc`.
 ///
-/// Any `FnOnce` from the wakers to a routine is one, such as a routine's constructor. The routine
-/// implements its node's routine trait, e.g. [LineRoutine](crate::poll::LineRoutine).
+/// Usually that is just the constructor, as in `thread.line(MyRoutine::new)`.
 ///
 /// # Contract
 ///
-/// What a routine written by hand owes its node; a [FutureRoutine](crate::poll::FutureRoutine)
-/// keeps it by construction. A wake it misses is a deadlock.
+/// A node only does something when it is woken, so if you write a routine by hand every wait needs
+/// a wake. A missing one is a deadlock.
 ///
-/// - [TrySend](crate::TrySend) never blocks. After [Accept::Full](crate::Accept::Full), wake
-///   `input` once room frees, once per refusal: a wake while still full just burns a poll. The node
-///   retries the held message before it takes anything else. Refuse with nothing accepted only if
-///   something other than input will free room, otherwise the wake never comes.
-/// - [Flush](crate::Flush) can't refuse: it may arrive while full and must be absorbed.
-/// - [Next](crate::Next) is called when `output` is woken: wake it after producing. It gives data,
-///   not readiness, which would be a second protocol, and the node doesn't wake `work` per output
-///   taken: a routine that bounds its output wakes whatever waits on the room it freed.
-/// - [Poll](crate::Poll) returns `Pending`, and `Ready` once per Flush, when the segment is done. A
-///   Flush or a Marker polls it once and data doesn't: for any other poll, wake `work`, or hand its
-///   waker to what will, e.g. a timer. `Ready` with no Flush to finish is a fatal error, and so is
-///   [Closed](crate::error::ErrorKind::Closed).
+/// - Have output? Wake `output`, otherwise nobody calls [Next](crate::Next).
+/// - Full? Never block. Return [Accept::Full](crate::Accept::Full) and wake `input` once when there
+///   is room, then the node tries the same message again. Taking your output or finishing your work
+///   has to make that room, since that input gives you nothing more until then.
+/// - Waiting for something else, like I/O or a timer? Hand it the waker of `work`. New input alone
+///   does not poll you. If [Poll](crate::Poll) has to handle it, wake `work` from
+///   [TrySend](crate::TrySend).
+/// - Waiting for room in your output? [Next](crate::Next) makes the room, so wake `work` there.
+/// - Flushed? Accept it even when full. You are polled once after it. Return `Ready` when
+///   everything is produced, and if that takes longer make sure `work` is woken again.
+/// - Not flushed? Then `Ready` is a fatal error, so return `Pending`.
+/// - Never return [Closed](crate::error::ErrorKind::Closed), since the node decides when it ends.
+///   From [TrySend](crate::TrySend) or [Poll](crate::Poll) it is a fatal error, from
+///   [Next](crate::Next) the node ends as if all was well and what it has not sent is lost, and
+///   from [Flush](crate::Flush) the thread hangs.
 ///
-/// A whole one: `Double` in `tests/example.rs`.
+/// Too many rules? Use an `async fn`, it keeps all of them for you.
 pub trait RoutineFactory<'params, WakersType>: Send + 'params {
     type Routine: 'params;
     fn create(self, wakers: WakersType) -> Self::Routine;

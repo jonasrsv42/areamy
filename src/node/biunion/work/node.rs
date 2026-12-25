@@ -18,10 +18,8 @@ use core::any::type_name;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// The types a [Biunion] is built from, and their bounds, so impls take a single `T: Types`.
-///
-/// `Routine` has none here: [Biunion::of] and [Workable] ask for a [BiunionRoutine],
-/// so a type that isn't one is refused where the biunion is made, not wherever it is named.
+/// All the types of a [Biunion] in one place, so that an impl can say `T: Types` and get the bounds
+/// with it.
 pub trait Types {
     type Left: Send;
     type Right: Send;
@@ -31,7 +29,7 @@ pub trait Types {
     type Routine;
 }
 
-/// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
+/// [Types] made of plain generics, so that the compiler can infer them.
 pub struct BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
@@ -62,10 +60,11 @@ where
     type Routine = RoutineType;
 }
 
-/// Parent workables of one side.
+/// The upstreams that feed one side.
 pub type Parents<'params, ThreadIdType> = Vec<Box<dyn Workable<ThreadId = ThreadIdType> + 'params>>;
 
-/// Input edges grouped by biunion side.
+/// The two input edges. Both of them wake the same `parker`, so that the node can sleep until
+/// either has something.
 pub struct Input<T: Types> {
     pub left: waking::Receiver<Message<T::Left, T::Signal>>,
     pub right: waking::Receiver<Message<T::Right, T::Signal>>,
@@ -73,12 +72,11 @@ pub struct Input<T: Types> {
 }
 
 impl<T: Types> Input<T> {
-    /// Block until either side has data; `Closed` when neither can.
+    /// Block until either side has something to read. `Closed` once neither can get any more.
     fn wait_any(&self) -> Result<(), Error> {
         multiedge::wait_any(&self.parker, &[&self.left, &self.right])
     }
 
-    /// Both sides wake one [Parker]; each has its own bound (`None` is unbounded).
     pub(super) fn new(left: Option<NonZeroUsize>, right: Option<NonZeroUsize>) -> Self {
         let parker = Parker::new();
         Self {
@@ -89,23 +87,21 @@ impl<T: Types> Input<T> {
     }
 }
 
-/// A work node with two inputs and one output.
+/// A work node with two inputs and one output, where two streams become one. When one input closes
+/// it carries on with the other.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Biunion<'params, T: Types> {
-    /// The coroutine of this node.
     pub routine: T::Routine,
 
-    /// Parent workables, grouped by side.
     pub workers: Inputs<Parents<'params, T::ThreadId>, Parents<'params, T::ThreadId>>,
 
-    /// Edges that we push output into. A refused message waits here, and nothing new leaves the
-    /// routine until it is delivered.
+    /// Edges that the output goes into. If one is full its message waits here, and nothing new
+    /// leaves the routine until it is delivered.
     pub outputs: Fanout<Box<DynSink<'params, Message<T::Out, T::Signal>>>>,
 
-    /// Input edges, grouped by side.
     pub input: Input<T>,
 
-    /// A Flush or Marker held until the routine is drained; outputs go out one per round.
+    /// A Flush or Marker that waits until the routine has nothing more to send.
     pub(super) pending: Option<Message<T::Out, T::Signal>>,
 }
 
@@ -131,8 +127,8 @@ impl<T> Workable for Biunion<'_, T>
 where
     T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>,
 {
-    /// One message per round into [Biunion::outputs]: finish a suspended push, else the next
-    /// routine output, pending signal or input.
+    /// One small step. Push at most one message and return, so that whoever schedules this node can
+    /// take it before it makes more.
     fn work(&mut self) -> Result<(), Error> {
         let Biunion {
             routine,
@@ -142,23 +138,24 @@ where
             pending,
         } = self;
 
-        // Finish last round's push, or push one new message. Return even when the resume
-        // completes: carrying on could block in `wait_any` after pushing.
+        // Finish the last push if we are in the middle of one. Then return even if it went through,
+        // since going on could block in `wait_any` after pushing.
         let Some(ready) = outputs.ready() else {
-            // Complete or still suspended, this round is done; the fan-out remembers which.
+            // The fan-out remembers if it is still waiting for room, so we can ignore the answer.
             let _ = outputs.resume(type_name::<T::Routine>())?;
             return Ok(());
         };
 
         match next_message::<T>(routine, workers, input, pending)? {
             Incoming::Message(message) => {
-                // A refused message stays in the fan-out; the next round resumes it.
+                // If it was refused it stays in the fan-out, and the next round goes on with it.
                 let _ = ready.push(message)?;
                 Ok(())
             }
             Incoming::Closed => {
-                // Both inputs closed: close the outputs too, so children see it. Other errors, the
-                // routine's `Closed` included, leave them to close on drop.
+                // Both inputs closed. Close the outputs too, so that downstream sees it. On any
+                // other error, also a `Closed` from the routine, they close when the node is
+                // dropped.
                 let _ = outputs.close();
                 Err(closed!())
             }
@@ -183,8 +180,7 @@ where
         Self::builder().build(routine)
     }
 
-    /// Options for a biunion, such as [BiunionBuilder::bounded]; finish with
-    /// [BiunionBuilder::build].
+    /// [Biunion::of] with options, as in `Biunion::builder().bounded(Left, bound).build(routine)`.
     pub fn builder() -> BiunionBuilder<
         'params,
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, RoutineType>,
@@ -193,11 +189,11 @@ where
     }
 }
 
-/// The next message for a [Biunion] to push: routine output first, then a pending signal (so a
-/// Flush goes out behind everything its flush produced), then new input, left before right;
-/// closed once both inputs have. Parents are scheduled only once both inputs polled empty: own
-/// input goes out first, and a parent refused by an input always finds progress (`Full`) when
-/// re-entered.
+/// The next message to push. What the routine already has goes first, then a waiting signal, then
+/// new input, left before right. That order is what keeps a Flush behind the data it flushed out.
+///
+/// Upstreams only run once both inputs are empty. So one that got stuck because its input was full
+/// always has room when it runs again.
 fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
     routine: &mut T::Routine,
     workers: &mut Inputs<Parents<'_, T::ThreadId>, Parents<'_, T::ThreadId>>,
@@ -213,7 +209,7 @@ fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
             return Ok(Incoming::Message(signal));
         }
 
-        // A closed side just stops feeding: the node ends with its last input.
+        // A closed side has nothing more to give, but the node only ends when both are closed.
         let left_closed = match input.left.poll() {
             Ok(Some(message)) => {
                 accept(routine, pending, message, biunion::Left)?;
@@ -237,7 +233,8 @@ fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
         if left_closed && right_closed {
             return Ok(Incoming::Closed);
         }
-        // No parents left: block until either edge has data. Closed once neither can.
+        // No upstreams left to run, so block until either edge has something. Closed once neither
+        // can get any more.
         if workers.left.is_empty() && workers.right.is_empty() {
             match input.wait_any() {
                 Err(error) if error.is_closed() => {
@@ -246,15 +243,16 @@ fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
                 waited => waited?,
             }
         }
-        // Work each side's parents once, dropping finished ones.
         work_each(&mut workers.left)?;
         work_each(&mut workers.right)?;
     }
 }
 
-/// Take one input message from `_side`: data goes to the routine, a signal waits in `pending`
-/// until the routine is drained. The side is passed by value so it's inferred: a routine sends
-/// the same data type on both sides, so the input type alone can't pick the `Send` impl.
+/// Take one input message. Data goes to the routine, and a signal waits in `pending` until the
+/// routine is drained.
+///
+/// `_side` only helps the compiler. When both sides take the same type it can't tell which
+/// [routine::Send] we mean.
 fn accept<InType, Side, OutType, SignalType, RoutineType>(
     routine: &mut RoutineType,
     pending: &mut Option<Message<OutType, SignalType>>,
@@ -277,7 +275,6 @@ where
     Ok(())
 }
 
-/// Get a sink for the left input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Left> for Biunion<'params, T>
 where
     ConnectionType: ?Sized,
@@ -288,7 +285,6 @@ where
     }
 }
 
-/// Get a sink for the right input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType, biunion::Right> for Biunion<'params, T>
 where
     ConnectionType: ?Sized,

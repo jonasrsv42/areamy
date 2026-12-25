@@ -1,24 +1,12 @@
-//! Current-node timer TLS.
+//! The timer of the node being polled right now, so that a [sleep](fn@crate::poll::sleep) can find
+//! it.
 //!
-//! The poll loop installs the timer of the node it is about to poll;
-//! leaf futures created without a handle ([sleep](fn@crate::poll::sleep))
-//! capture it on their first poll. One slot suffices: polling on a
-//! thread is serial, so the slot always names the owner of the
-//! innermost running poll frame. That holds for donated threads too
-//! (`Thread::run`), including a runtime nested inside another's poll
-//! frame: each dispatch guard saves the outer timer and restores it,
-//! so inner nodes shadow the outer only for the length of their own
-//! frame.
+//! One is enough, since a thread polls one node at a time. If that poll runs another poll thread
+//! inside of it, the inner nodes set their own timer and the outer one is put back after each.
 //!
-//! # Stopgap
-//!
-//! This is the stable-Rust stand-in for passing the timer through the
-//! `Context` (unstable `context_ext`). Once that rides stable, the
-//! attach site is the `Context`-building `FutureRoutine::poll`
-//! (node/poll/future/routine.rs, which has `cx.timer` in scope); `SleepFut` then reads the timer from
-//! `cx.ext()` and this module gets deleted. Caveat for that migration:
-//! a cx-carried extension is stripped by any layer that rebuilds a
-//! `Context` via plain `from_waker` — a pattern TLS survives today.
+//! This is a stopgap until std lets us put the timer in the `Context` of the future
+//! (`context_ext`). But beware that a combinator which makes its own `Context` from a waker would
+//! drop it, and this survives that.
 
 use crate::poll::timer::Timer;
 
@@ -28,9 +16,7 @@ thread_local! {
     static CURRENT: Cell<Option<Timer>> = const { Cell::new(None) };
 }
 
-/// Installs a node's timer as the thread's current for one poll
-/// dispatch; restores the previous value on drop (panic-safe, and
-/// correct under nested polls — see module docs).
+/// Sets the current timer for one poll. Dropping it puts the previous one back, also on a panic.
 pub(crate) struct ThreadLocalGuard {
     prev: Option<Timer>,
 }
@@ -49,9 +35,9 @@ impl Drop for ThreadLocalGuard {
     }
 }
 
-/// Timer of the node currently being polled on this thread, if any.
+/// The timer of the node being polled right now, or `None` outside of a poll.
 pub(crate) fn current() -> Option<Timer> {
-    // Cell take/set-back: no borrow flag, no panic path.
+    // Take it out and put it back, then there is no borrow that could panic.
     CURRENT.with(|c| {
         let timer = c.take();
         let out = timer.clone();
@@ -60,9 +46,7 @@ pub(crate) fn current() -> Option<Timer> {
     })
 }
 
-/// Whether the current frame's timer re-polls the same node as
-/// `timer`. `None` when no frame is installed (manual poll). Compares
-/// in place — no clone, no refcount traffic.
+/// True if `timer` is for the node being polled right now, `None` outside of a poll.
 #[cfg(debug_assertions)]
 pub(crate) fn current_same_target(timer: &Timer) -> Option<bool> {
     CURRENT.with(|c| {

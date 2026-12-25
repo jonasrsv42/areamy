@@ -1,4 +1,5 @@
-//! Pull graphs: fused line segments without synchronization, driven through [Pullable].
+//! Pull graphs. Lines of nodes where each one calls the one before it directly, with no locks in
+//! between.
 
 mod pullable;
 mod writer;

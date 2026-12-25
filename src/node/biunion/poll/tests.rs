@@ -103,9 +103,7 @@ fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     owned::<Biunion<'params, Async, Async, Deferred, T>>();
 }
 
-// ============================================================
-// GraphBuilder — Sync inputs
-// ============================================================
+// GraphBuilder, Sync inputs
 
 #[test]
 fn sync_sync_sync_builds_four_nodes() {
@@ -130,9 +128,7 @@ fn sync_sync_deferred_builds_four_nodes() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// GraphBuilder — Async left, Sync right
-// ============================================================
+// GraphBuilder, Async left, Sync right
 
 #[test]
 fn async_left_sync_right_sync_output() {
@@ -146,9 +142,7 @@ fn async_left_sync_right_sync_output() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// GraphBuilder — Sync left, Async right
-// ============================================================
+// GraphBuilder, Sync left, Async right
 
 #[test]
 fn sync_left_async_right_sync_output() {
@@ -158,9 +152,7 @@ fn sync_left_async_right_sync_output() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// GraphBuilder — Both Async inputs
-// ============================================================
+// GraphBuilder, Both Async inputs
 
 #[test]
 fn async_async_sync_output() {
@@ -172,9 +164,7 @@ fn async_async_sync_output() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// Upstream — biunion consumed as parent
-// ============================================================
+// Upstream, biunion consumed as parent
 
 #[test]
 fn sync_sync_deferred_as_parent() {
@@ -227,9 +217,7 @@ fn async_async_deferred_as_parent() {
     assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
 }
 
-// ============================================================
-// Wiring order — right resolved before left
-// ============================================================
+// Wiring order, right resolved before left
 
 #[test]
 fn right_async_then_left_sync() {
@@ -253,9 +241,7 @@ fn right_async_then_left_async() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// GraphBuilder — Deferred sinks with async inputs
-// ============================================================
+// GraphBuilder, Deferred sinks with async inputs
 
 #[test]
 fn async_left_sync_right_deferred_sink() {
@@ -286,9 +272,7 @@ fn async_async_deferred_sink() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
-// Upstream — mixed async inputs consumed as parent
-// ============================================================
+// Upstream, mixed async inputs consumed as parent
 
 #[test]
 fn async_left_sync_right_as_parent() {
@@ -309,9 +293,7 @@ fn sync_left_async_right_as_parent() {
     assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
 }
 
-// ============================================================
-// Wiring order — output before inputs
-// ============================================================
+// Wiring order, output before inputs
 
 #[test]
 fn output_then_sync_inputs() {
@@ -334,9 +316,7 @@ fn output_then_async_inputs() {
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-// ============================================================
 // Input slots are reserved at mint
-// ============================================================
 
 #[test]
 fn a_minted_biunion_never_built_leaves_its_slots_empty() {

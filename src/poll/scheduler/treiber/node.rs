@@ -1,12 +1,13 @@
-//! An arena of one [Node] per graph id, allocated once at init, so pushes and takes never
-//! allocate.
+//! One [Node] for every id in the graph. We make them all at init, so that waking a node never
+//! allocates.
 
 use super::link::{AtomicLink, Link};
 
 use alloc::boxed::Box;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-/// A node's place in the stack: idle, or queued from a push's claim to the consumer's release.
+/// Whether a node is in the stack. It is `Queued` from when a push claims it until the consumer
+/// releases it.
 #[repr(usize)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum State {
@@ -15,8 +16,7 @@ pub(super) enum State {
 }
 
 impl State {
-    /// Reads the queued bit only: `claim` sets just it and `release` clears the word, so no other
-    /// bit is ever set, and a stray one (a bit flip) is ignored rather than read as queued.
+    /// Only the queued bit counts, since it is the only one we set.
     #[inline]
     fn of(word: usize) -> Self {
         if word & State::Queued as usize != 0 {
@@ -27,7 +27,8 @@ impl State {
     }
 }
 
-/// A [State] in a word: a byte RMW is a masked CAS loop on ESP32-S3.
+/// A [State] in a whole word. On ESP32-S3 a read-modify-write of a byte is a CAS loop on the word
+/// around it.
 struct AtomicState(AtomicUsize);
 
 impl AtomicState {
@@ -35,8 +36,8 @@ impl AtomicState {
         Self(AtomicUsize::new(State::Idle as usize))
     }
 
-    /// Returns the state it found: `Idle` means this push owns the node. O(1): one `fetch_or`,
-    /// a write either way.
+    /// Queue the node. `Idle` means that it was free and is now ours to push. This writes even if
+    /// the node was already queued, since `release` has to see that we were here.
     #[inline]
     fn claim(&self) -> State {
         // AcqRel: releases a coalescing waker's writes to the consumer's `release`; acquires that
@@ -44,7 +45,6 @@ impl AtomicState {
         State::of(self.0.fetch_or(State::Queued as usize, Ordering::AcqRel))
     }
 
-    /// O(1): one swap.
     #[inline]
     fn release(&self) {
         // AcqRel: acquires every coalescing claim; releases the link read to the next claim.
@@ -54,7 +54,8 @@ impl AtomicState {
 
 pub(super) struct Node {
     state: AtomicState,
-    /// The id below while queued. Written by the owning push only, read at the release.
+    /// The id below this one while it is queued. Only the push that claimed the node writes it, and
+    /// the consumer reads it just before it releases the node.
     below: AtomicLink,
 }
 
@@ -64,15 +65,14 @@ impl Node {
         self.state.claim()
     }
 
-    /// Owning push only, before it publishes. O(1): a store.
+    /// Only for the push that claimed the node, before it publishes.
     #[inline]
     pub(super) fn link(&self, below: Link) {
         // Relaxed: the publish's Release carries it.
         self.below.store(below, Ordering::Relaxed);
     }
 
-    /// Frees the node for new wakes; returns the id below. Poll thread only. O(1): a load and a
-    /// swap.
+    /// Let the node be queued again, and return the id below it. Poll thread only.
     #[inline]
     pub(super) fn release(&self) -> Link {
         // Relaxed: the take's Acquire covered the owning push's store. Read first: once released,
@@ -86,7 +86,6 @@ impl Node {
 pub(super) struct Nodes(Box<[Node]>);
 
 impl Nodes {
-    /// All idle. O(n): one allocation.
     pub(super) fn new(n: usize) -> Self {
         Self(
             (0..n)
@@ -98,13 +97,11 @@ impl Nodes {
         )
     }
 
-    /// For the out-of-range print.
     #[cfg(any(test, not(feature = "silent")))]
     pub(super) fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// None past the graph. O(1).
     #[inline]
     pub(super) fn get(&self, index: usize) -> Option<&Node> {
         self.0.get(index)

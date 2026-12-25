@@ -7,19 +7,28 @@ use crate::poll::Context;
 use core::future::Future;
 use core::pin::Pin;
 
-/// The routine of an async fn from a node's [Receivers] to its [Senders].
+/// Runs an `async fn` as a routine. Each call handles the input up to the next Flush and then
+/// returns, and for what comes after the function is called again.
 ///
-/// The future runs one segment. A Flush of the node gives every receiver an
-/// [Input::Flush](crate::poll::future::Input::Flush); the future returns `Ok(())` once it has read
-/// them all (anything left unread is a fatal error), the node forwards the Flush, and the next
-/// segment has a new future with fresh queues.
+/// ```
+/// # use areamy::{Error, poll::future::{Input, Receiver, Sender}};
+/// async fn double(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
+///     while let Input::Data(value) = input.recv().await? {
+///         output.send(value * 2).await?;
+///     }
+///     Ok(()) // flushed
+/// }
+/// ```
+///
+/// Returning before every input has read its Flush is a fatal error.
 pub struct FutureRoutine<InputType: Receivers, OutputType: Senders, F, Fut> {
-    /// Its receivers go to the future only, so a clean segment end reuses the queues.
+    /// Only the senders. The queues can be reused once the receivers of the last future are gone,
+    /// so we must not hold on to any here.
     pub(super) input: InputType::Senders,
     pub(super) output: OutputType::Receivers,
-    /// Those after `future`; `None` once there are no more.
+    /// Makes the next `future`. `None` when there won't be another one.
     pub(super) futures: Option<F>,
-    /// Boxed per segment: polled through `&mut self`, so it can't be pinned in place.
+    /// Boxed, since we poll it through `&mut self` and can't pin it in place.
     pub(super) future: Option<Pin<Box<Fut>>>,
 }
 
@@ -28,8 +37,8 @@ where
     InputType: Receivers,
     OutputType: Senders,
 {
-    /// Refuses an input that no future will read: the queue would keep data unread, and a Flush
-    /// would leave the node waiting for good.
+    /// An error if there is no future left to read the input. Otherwise data would stay in the
+    /// queue unread, and a Flush would leave the node waiting for good.
     fn refuse_if_exhausted(&self) -> Result<(), Error> {
         match (&self.futures, &self.future) {
             (None, None) => Err(any_err!(Box::new(once::Exhausted) as Box<dyn AnyErr>)),
@@ -45,8 +54,8 @@ where
     F: FnMut(InputType, OutputType) -> Fut,
     Fut: Future<Output = Result<(), Error>>,
 {
-    /// The [Factory] of an `async fn`, or of a closure returning a future, to set its options.
-    /// Without any, a node takes the async fn itself.
+    /// For when you want to set options, as in `FutureRoutine::factory(run).bounded(bound)`.
+    /// Otherwise pass `run` to the node as it is.
     pub fn factory(factory: F) -> Factory<InputType, OutputType, F, Fut> {
         Factory::new(factory)
     }
@@ -105,7 +114,8 @@ where
             self.future = Some(Box::pin(future));
             self.futures = rest;
         }
-        // Exhausted: nothing to drive. Never Flushing here, as `flush` refuses first.
+        // No future left to poll. We are not in the middle of a flush here, since `flush` would
+        // have refused it.
         let Some(future) = self.future.as_mut() else {
             return Ok(core::task::Poll::Pending);
         };
@@ -115,7 +125,8 @@ where
             core::task::Poll::Ready(result) => {
                 self.future = None;
                 result?;
-                // Before Input next sends: it resumes as soon as the node is back to Running.
+                // Do this before Input sends again, which it can as soon as the node is back to
+                // Running.
                 InputType::renew(&mut self.input)?;
                 Ok(core::task::Poll::Ready(()))
             }

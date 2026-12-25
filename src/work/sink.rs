@@ -1,11 +1,11 @@
 use crate::graph::{BoxAs, Closeable, Pushable, TryPushable};
 
-/// A work [`Sink`]: what a work node pushes into, with or without blocking, and closes. Nodes hold
-/// their outputs as [`Sink`]s and real terminal sinks inherit it.
+/// A work [`Sink`] is anything we can push into and close. If it is full we can choose to wait for
+/// room.
 pub trait Sink: TryPushable + Pushable + Closeable {}
 impl<T: TryPushable + Pushable + Closeable> Sink for T {}
 
-/// The `dyn` [`Sink`] a work edge is boxed as.
+/// The outputs of a node can all be of different types, so this is the one type we erase them to.
 pub type DynSink<'params, MessageType> = dyn Sink<Message = MessageType> + Send + Sync + 'params;
 
 impl<'params, T> BoxAs<DynSink<'params, T::Message>> for T

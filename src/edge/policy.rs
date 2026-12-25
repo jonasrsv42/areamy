@@ -1,22 +1,19 @@
-//! Signal policies: edges that decide which signals pass. [FollowData] is the one a `pushes`
-//! side path pushes through.
+//! Edges that decide which signals get through.
+
 use crate::error::Error;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::signal::Origin;
 use crate::wake;
 
-/// Wraps a sink so a signal passes only right behind data: a signal with no data before it, or
-/// right after another signal, is dropped. A `pushes` side path may be a back-edge into its own
-/// upstream, and this keeps a signal from circling the loop forever: it stops at the first round
-/// that puts no data before it.
+/// Lets a signal through only if it comes right after data.
 ///
-/// Each capability is forwarded only when the inner sink has it, so the same wrapper serves
-/// work and poll sinks.
+/// Our graphs can have cycles, and this is what stops a signal from going around one forever. A
+/// signal that comes back without new data in front of it has made an empty circuit and would just
+/// repeat itself, so we drop it. If every lap gives new data then it does keep going though.
 #[derive(Debug)]
 pub struct FollowData<SinkType> {
     inner: SinkType,
-    /// The last message passed was data, so a signal may follow it.
     last_was_data: bool,
 }
 
@@ -28,7 +25,7 @@ impl<SinkType> FollowData<SinkType> {
         }
     }
 
-    /// Whether `message` passes, advancing the follow state.
+    /// Not just a question, since it also remembers `message` for the next one.
     fn passes<DataType, SignalType: Origin>(
         &mut self,
         message: &Message<DataType, SignalType>,
@@ -65,10 +62,9 @@ where
     SinkType: TryPushable<Message = Message<DataType, SignalType>>,
     SignalType: Origin,
 {
-    /// Same rule as [FollowData::push], but the inner sink may hand the message back, so the
-    /// follow state must not advance for a message that wasn't delivered.
+    /// A refused message will be pushed again, so it must not count as passed. Otherwise a refused
+    /// Flush would be dropped on the retry, as a signal that follows a signal.
     fn try_push(&mut self, message: Self::Message) -> Result<TryPush<Self::Message>, Error> {
-        // `passes` updates `last_was_data`; keep the old value to undo it on a refusal.
         let last_was_data = self.last_was_data;
 
         // A dropped signal is consumed, same as `push` returning Ok.
@@ -78,9 +74,7 @@ where
 
         let result = self.inner.try_push(message)?;
 
-        // Full or Stuck: the message comes back for a retry, so restore the state it was judged
-        // under. Otherwise a refused Flush would be dropped on retry, because the edge would
-        // think the last message was a signal.
+        // Handed back, so forget that we saw it.
         if !matches!(result, TryPush::Pushed) {
             self.last_was_data = last_was_data;
         }
@@ -98,8 +92,6 @@ where
     }
 }
 
-/// Scheduling is the inner sink's: the edge only drops signals, it never holds messages, so it
-/// never refuses on its own.
 impl<SinkType: Schedule> Schedule for FollowData<SinkType> {
     fn schedule(&mut self, waker: wake::Waker) {
         self.inner.schedule(waker);

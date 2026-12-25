@@ -1,15 +1,27 @@
-//! A [FutureRoutine](crate::poll::FutureRoutine) of one segment, made by [factory]. An [FnMut]
-//! closure is called for every segment, so it can't move a capture into its future; this one is
-//! [FnOnce] and can (a connection, a lease). It runs at the routine's first poll; a node that
-//! closes before drops it.
+//! A [FutureRoutine](crate::poll::FutureRoutine) that runs a single future. Use it when the future
+//! needs to own something there is only one of, like a connection:
 //!
-//! After its segment the routine idles until close. Any later data or Flush is a wiring bug, raised
-//! as [Exhausted] so callers can match it with [Error::is](crate::Error::is).
+//! ```
+//! # use areamy::poll::future::{Receiver, Sender, once};
+//! # let connection = String::new();
+//! let routine = once::factory(move |input: Receiver<u8>, output: Sender<u8>| async move {
+//!     let connection = connection; // moved in, we only run once
+//!     // ...
+//! #   Ok::<(), areamy::Error>(())
+//! });
+//! ```
+//!
+//! It ends at the first Flush. Data or another Flush after that is an [Exhausted] error, since
+//! nobody would read it.
+//!
+//! The closure is called when the routine is first polled. If the node closes before that it never
+//! runs, and what it captured is dropped.
 
 use crate::node::poll::future::{Factory, Futures, Receivers, Senders};
 use alloc::fmt;
 
-/// A spent once routine was handed data or a Flush.
+/// Input arrived after a [once](self) routine had finished. You can tell it from other errors with
+/// `error.is::<Exhausted>()`.
 #[derive(Debug)]
 pub struct Exhausted;
 
@@ -24,7 +36,7 @@ impl fmt::Display for Exhausted {
 
 impl core::error::Error for Exhausted {}
 
-/// An [FnOnce] that makes a routine's one future.
+/// Makes one future and no next one, since an [FnOnce] can only be called once.
 pub struct Once<F>(F);
 
 impl<InputType, OutputType, F, Fut> Futures<InputType, OutputType, Fut> for Once<F>
@@ -36,8 +48,7 @@ where
     }
 }
 
-/// The [Factory] of a closure returning a future, for one segment. See `once_line` in
-/// `src/tests/poll/once.rs`.
+/// Makes a routine that runs `factory` a single time, see the [module docs](self).
 pub fn factory<InputType, OutputType, F, Fut>(
     factory: F,
 ) -> Factory<InputType, OutputType, Once<F>, Fut>

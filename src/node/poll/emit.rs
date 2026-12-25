@@ -15,32 +15,29 @@ use core::any::type_name;
 use core::mem;
 use core::num::NonZeroUsize;
 
-/// One output's borrow of a node's state: drains the routine's output as side `M` downstream,
-/// forwards Flush and Marker and wakes the inputs and Work on the return to Running, and closes
-/// downstream on CloseReady. Any error closes the node and wakes the inputs and Work to report it.
+/// The Output phase. It sends what the routine has made downstream, and then any signal waiting
+/// behind it.
 ///
-/// Never blocks: an edge refusing parks the Output with the message held in its [Rotate]
-/// output, whose edges are bound to the Output's waker; their wake retries it. While parked nothing new is
-/// drained, so nothing overtakes the held message. At most `budget` messages leave per poll.
+/// It never blocks. A refused message is held and nothing else is sent before it, so order is kept.
+/// The edge that refused it wakes Output to try again.
 pub(crate) struct Emit<'a, RoutineType, OutputType: Rotate> {
     pub(crate) routine: &'a mut RoutineType,
     pub(crate) output: &'a mut Phase<OutputType>,
-    /// The node's inputs, woken once a forwarded signal lets them resume.
+    /// Wakes the inputs of the node, which don't read anything while a signal is on its way out.
     pub(crate) inputs: &'a [&'a LocalWaker],
-    /// Work's waker.
     pub(crate) work: &'a LocalWaker,
     pub(crate) state: &'a mut NodeState<<OutputType::Message as graph::Message>::Signal>,
-    /// Messages delivered per poll before yielding.
+    /// How many messages to send per poll before the other nodes get a turn.
     pub(crate) budget: NonZeroUsize,
 }
 
-/// How a drain stopped.
+/// Why we stopped sending.
 enum Drained {
-    /// The routine has no more, and nothing is held.
+    /// The routine has nothing more, and no message is held.
     Done,
-    /// An edge refused; its wake retries.
+    /// An edge was full. It wakes Output when it has room.
     Parked,
-    /// Budget spent; the Output woke itself to go on.
+    /// The budget is spent. Output has woken itself to go on later.
     Yielded,
 }
 
@@ -56,7 +53,8 @@ where
     {
         let result = self.step::<M>();
         if result.is_err() {
-            // Output drops on an error: without this, a closed outlet strands the other phases.
+            // If the edge downstream has closed then only Output ends. So we tell the other phases,
+            // otherwise they could wait forever.
             self.close();
         }
         result
@@ -70,11 +68,11 @@ where
         match &self.state {
             NodeState::Closed => Err(crate::closed!()),
             NodeState::FlushReady(_) | NodeState::MarkerReady(_) => {
-                // The signal waits behind the data, in the state.
+                // What the routine has made goes out before the signal.
                 if !matches!(self.drain::<M>()?, Drained::Done) {
                     return Ok(core::task::Poll::Pending);
                 }
-                // Matched just above; the arm only moves the signal out of the state.
+                // We matched the state just above, so this only moves the signal out of it.
                 let signal = match mem::replace(self.state, NodeState::Forwarding) {
                     NodeState::FlushReady(signal) => Message::Flush(signal),
                     NodeState::MarkerReady(signal) => Message::Marker(signal),
@@ -92,15 +90,14 @@ where
                 Ok(core::task::Poll::Pending)
             }
             NodeState::CloseReady => {
-                // Fast close: the routine's buffered output goes out a budget at a time until an
-                // edge refuses; that message and everything after it are dropped.
+                // Closing is fast. What the routine has made goes out a budget at a time until an
+                // edge refuses, and then that message and everything after it are dropped.
                 if matches!(self.drain::<M>()?, Drained::Yielded) {
                     return Ok(core::task::Poll::Pending);
                 }
                 self.output.target.close()?;
                 Err(crate::closed!())
             }
-            // Running, Flushing — drain any available output
             NodeState::Running | NodeState::Flushing(_) => {
                 let _ = self.drain::<M>()?;
                 Ok(core::task::Poll::Pending)
@@ -108,7 +105,8 @@ where
         }
     }
 
-    /// Deliver a held message, then up to `budget` of the routine's side `M` output via [Next].
+    /// Send the held message if there is one, and then at most `budget` more from output `M` of the
+    /// routine.
     fn drain<M>(&mut self) -> Result<Drained, Error>
     where
         M: Multiplicity,
@@ -125,12 +123,13 @@ where
                 return Ok(Drained::Parked);
             }
         }
-        // Budget spent; the routine may hold more, so wake ourselves and let others run.
+        // The budget is spent but the routine may have more, so wake Output again and let the
+        // others run first.
         self.output.waker.wake();
         Ok(Drained::Yielded)
     }
 
-    /// Retry a held message; true once nothing is held.
+    /// Try the held message again. True if nothing is held after.
     fn settled(&mut self) -> Result<bool, Error> {
         let held = self.output.target.suspended();
         let rotation = self.output.target.retry()?;
@@ -138,15 +137,14 @@ where
         Ok(rotation == Rotation::Complete)
     }
 
-    /// Start a rotation; only called with nothing held.
+    /// Send a new message. It is an error to call this while one is held.
     fn start(&mut self, message: OutputType::Message) -> Result<Rotation, Error> {
         let rotation = self.output.target.rotate(message)?;
         self.log(None, rotation);
         Ok(rotation)
     }
 
-    /// Log parking and resuming, as the work side logs blocking: a "parked" with no matching
-    /// "resumed" is a stall.
+    /// Logs for finding stalls. A "parked" that never gets its "resumed" is one.
     fn log(&self, held: Option<usize>, rotation: Rotation) {
         let node = type_name::<RoutineType>();
         match (held, rotation) {
@@ -160,8 +158,8 @@ where
         }
     }
 
-    /// Back to Running: inputs resume draining, and Work replays a routine wake that Drive
-    /// swallowed while the signal waited.
+    /// The signal is out, so back to normal. We wake the inputs and Work, since a wake they got
+    /// while the signal waited did nothing.
     fn running(&mut self) {
         *self.state = NodeState::Running;
         self.wake_inputs();
@@ -174,7 +172,7 @@ where
         }
     }
 
-    /// Close the node and wake its other phases to report Closed.
+    /// Close the node, and wake the other phases so that they end too.
     fn close(&mut self) {
         *self.state = NodeState::Closed;
         self.wake_inputs();

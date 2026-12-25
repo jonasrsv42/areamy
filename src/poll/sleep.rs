@@ -1,9 +1,5 @@
-//! Wall-clock sleep for async routine bodies.
-//!
-//! [sleep] needs no handle: the poll loop publishes the current
-//! node's timer (`poll::thread::tls`) and the future captures it on
-//! first poll — a sleep belongs to the node that first polls it,
-//! which is the only node that will ever poll it again.
+//! Sleeping inside an async routine, without passing a timer around. A sleep belongs to the node
+//! that first polls it, so don't move it to another node after that.
 
 use crate::error::Error;
 use crate::poll::limit::deadline_after;
@@ -16,15 +12,15 @@ use core::task::Poll;
 use core::time::Duration;
 use std::time::Instant;
 
-/// Sleep for `duration`.
+/// Wait for `duration`, counted from this call.
 ///
-/// A *pending* sleep resolves to `Err` if polled outside an areamy
-/// poll thread — `poll::sleep(d).await?` propagates it like any
-/// routine error. An already-expired sleep resolves `Ok` anywhere
-/// (the clock check needs no waker). Huge durations (e.g.
-/// `Duration::MAX` as "never") saturate to a far-future deadline
-/// instead of panicking on `Instant` overflow. The deadline is fixed
-/// at call time.
+/// Only a poll thread can wake us up again, so anywhere else a sleep that has to wait errors
+/// instead of hanging.
+///
+/// It wakes the node, and not the future that sleeps. That is fine for a plain `.await`, for
+/// [race](fn@crate::poll::race) and for [try_join](fn@crate::poll::try_join). But a combinator that
+/// only polls the branches it saw woken, like `FuturesUnordered`, may never get back to the sleep
+/// unless something else wakes that branch.
 pub fn sleep(duration: Duration) -> SleepFut {
     SleepFut {
         deadline: deadline_after(duration),
@@ -32,10 +28,17 @@ pub fn sleep(duration: Duration) -> SleepFut {
     }
 }
 
-/// Sleep until `deadline`. Absolute-deadline variant of [sleep] —
-/// use for drift-free cadences (`next += period; sleep_until(next)`).
-/// Same contract as [sleep], resolving immediately if `deadline` has
-/// passed.
+/// [sleep] until an instant. This way we can keep a steady beat, since the time spent working in
+/// between doesn't add up.
+///
+/// ```
+/// # use areamy::{error::Error, poll::sleep_until};
+/// # async fn beat(mut next: std::time::Instant, period: std::time::Duration) -> Result<(), Error> {
+/// next += period;
+/// sleep_until(next).await?;
+/// # Ok(())
+/// # }
+/// ```
 pub fn sleep_until(deadline: Instant) -> SleepFut {
     SleepFut {
         deadline,
@@ -43,41 +46,33 @@ pub fn sleep_until(deadline: Instant) -> SleepFut {
     }
 }
 
-/// Future returned by [sleep]. Resolves once its deadline has passed.
-///
-/// The armed [TimerGuard] owns the timer captured at first poll and
-/// cancels on early drop (a lost [race](fn@crate::poll::race), a cancelled routine) so
-/// no dead deadline lingers in the heap.
+/// A sleep in progress. Dropping it cancels the timer, so a sleep that lost a
+/// [race](fn@crate::poll::race) doesn't wake the node later.
 pub struct SleepFut {
     deadline: Instant,
-    /// Armed timer, capturing the owning node's timer at first
-    /// pending poll — the sleep is frozen to that node.
+    /// Set by the first poll that has to wait.
     timer: Option<TimerGuard>,
 }
 
 impl Future for SleepFut {
     type Output = Result<(), Error>;
 
-    /// Ignores `cx` — the wake arrives as a node re-poll via the
-    /// deadline heap, not through the std waker.
+    /// Ignores `cx`, since the timer polls the whole node again.
     fn poll(self: Pin<&mut Self>, _cx: &mut core::task::Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
 
         if Instant::now() >= this.deadline {
-            // Guard drop cancels; a no-op for a fired key, real work
-            // only when the clock beats the timer.
+            // Dropping the guard cancels the timer. Usually it has fired already and this does
+            // nothing, but another wake can get us here before it does.
             this.timer = None;
             return Poll::Ready(Ok(()));
         }
 
         match &this.timer {
             Some(_guard) => {
-                // A pending re-poll under a different frame's timer
-                // means the future migrated nodes — its wake would
-                // never reach this frame, hanging the await. The
-                // misuse is deterministic, so debug builds catch it;
-                // release pays nothing. A TLS-less (manual) re-poll
-                // can't be judged.
+                // Another node is polling a sleep that will wake the first one, so it would hang.
+                // That is a bug in the caller which shows up every time, so it's enough that debug
+                // builds catch it. Outside of a poll thread we can't tell.
                 #[cfg(debug_assertions)]
                 if tls::current_same_target(_guard.timer()) == Some(false) {
                     return Poll::Ready(Err(crate::fatal!(

@@ -1,38 +1,31 @@
-//! Outcome of joining a thread spawned by [`ThreadStream`](crate::work::ThreadStream) or
-//! [`poll::Thread`](crate::poll::Thread).
-//!
-//! [`Join`] distinguishes clean exit, work-loop error, and OS-thread
-//! panic at the type level so callers don't have to pattern-match on
-//! `Result<Option<Error>, Error>`.
-//!
-//! [`BundleJoin`] wraps the per-thread `Vec<Join>` returned by a
-//! bundle and exposes [`errors`](BundleJoin::errors) for the common
-//! "did anything go wrong" case.
-
 use crate::error::Error;
 use crate::fatal;
+use crate::thread::isolate::isolate;
 use core::any::Any;
 use std::thread::ScopedJoinHandle;
 
-/// Outcome of joining a single thread.
+/// How a thread ended, once we have joined it.
 #[derive(Debug)]
 pub enum Join {
-    /// Thread exited cleanly — work loop returned `Ok(())` (typically
-    /// because all nodes closed naturally).
+    /// All nodes closed, so the thread ended cleanly.
     Ok,
-    /// Work loop returned `Err`. Carries the error.
+    /// The thread failed, or the OS refused to spawn it.
     Error(Error),
-    /// OS thread panicked. Carries the panic payload wrapped via
-    /// `fatal!("Thread panicked: {:?}", payload)`.
+    /// The thread panicked. The error has the thread's name and the panic's message.
     Panic(Error),
 }
 
-/// Outcome of joining a [`ThreadBundle`](crate::thread::ThreadBundle).
+/// One [Join] per thread, in the order they were added to the
+/// [`ThreadBundle`](crate::thread::ThreadBundle).
 ///
-/// Holds one [`Join`] per registered thread, in registration order.
-/// Iterate directly for full per-thread detail, or call
-/// [`errors`](Self::errors) to flatten both error and panic variants
-/// into a `Vec<Error>`.
+/// ```
+/// # let bundle = areamy::ThreadBundle::new();
+/// std::thread::scope(|s| {
+///     for error in bundle.start(s).join().errors() {
+///         eprintln!("{error}");
+///     }
+/// });
+/// ```
 #[derive(Debug)]
 pub struct BundleJoin {
     results: Vec<Join>,
@@ -43,9 +36,7 @@ impl BundleJoin {
         Self { results }
     }
 
-    /// All errors — both [`Join::Error`] and [`Join::Panic`] flatten
-    /// into the returned `Vec<Error>`. Consumes the bundle result; if
-    /// you also need per-thread detail, iterate first.
+    /// Only what went wrong, panics included.
     pub fn errors(self) -> Vec<Error> {
         self.results
             .into_iter()
@@ -66,8 +57,7 @@ impl IntoIterator for BundleJoin {
     }
 }
 
-/// Slice-like access to the per-thread results — `len`, `is_empty`,
-/// `iter`, indexing, `for j in &joins`, etc.
+/// Reads like a slice, e.g. `joins[0]` or `joins.iter()`.
 impl core::ops::Deref for BundleJoin {
     type Target = [Join];
 
@@ -76,11 +66,9 @@ impl core::ops::Deref for BundleJoin {
     }
 }
 
-/// One OS thread as a handle holds it: the thread, or why it couldn't be spawned, and its name
-/// for a panic label. Every handle's `join` is this one.
+/// A spawned OS thread, or why it couldn't be spawned.
 pub(crate) struct Spawned<'threads> {
     thread: Result<ScopedJoinHandle<'threads, Result<(), Error>>, Error>,
-    /// [ThreadId::name](crate::ThreadId::name).
     name: &'static str,
 }
 
@@ -92,24 +80,29 @@ impl<'threads> Spawned<'threads> {
         Self { thread, name }
     }
 
-    /// Wait for the thread. A spawn the OS refused is `Join::Error`, without waiting.
+    /// Waits for the thread to end. One that never started returns its error right away.
     pub(crate) fn join(self) -> Join {
         match self.thread.map(ScopedJoinHandle::join) {
             Err(never_started) => Join::Error(never_started),
             Ok(Ok(Ok(()))) => Join::Ok,
             Ok(Ok(Err(e))) => Join::Error(e),
-            Ok(Err(panic)) => Join::Panic(fatal!(
-                "Thread {} panicked: {}",
-                self.name,
-                // The payload, not its box: `Box<dyn Any>` is `Any` itself, so `&panic` would
-                // downcast the box and never find the message.
-                panic_message(&*panic)
-            )),
+            Ok(Err(panic)) => {
+                let error = fatal!(
+                    "Thread {} panicked: {}",
+                    self.name,
+                    // `Box<dyn Any>` is itself `Any`, so with `&panic` we would downcast the box
+                    // and never find the message inside it.
+                    panic_message(&*panic)
+                );
+                isolate(move || drop(panic));
+                Join::Panic(error)
+            }
         }
     }
 }
 
-/// The text of a panic payload: what `panic!` was given, as `&str` or `String`.
+/// The message of a panic. `panic!` leaves a `&str` or a `String`, but `panic_any` can leave
+/// anything.
 fn panic_message(payload: &(dyn Any + Send)) -> &str {
     payload
         .downcast_ref::<&str>()
@@ -121,8 +114,10 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 #[cfg(test)]
 mod tests {
     use super::Join;
-    use crate::thread::fixtures::{Panicker, ThreadA};
+    use crate::thread::SpawnOptions;
+    use crate::thread::fixtures::{Bomb, Panicker, ThreadA};
     use crate::work::Streams;
+    use std::panic::{catch_unwind, panic_any};
 
     /// A panic's label names the thread and keeps what `panic!` said.
     #[test]
@@ -134,5 +129,17 @@ mod tests {
         });
         assert!(label.contains("Thread ThreadA panicked"), "{label}");
         assert!(label.contains("intentional panic"), "{label}");
+    }
+
+    #[test]
+    fn a_payload_that_panics_on_drop_is_still_a_join_panic() {
+        // Caught, since the test harness hangs on a [Bomb].
+        let joined = catch_unwind(|| {
+            std::thread::scope(|s| {
+                let thread = SpawnOptions::default().spawn(s, "bomb", || panic_any(Bomb));
+                thread.join()
+            })
+        });
+        assert!(matches!(joined, Ok(Join::Panic(_))));
     }
 }

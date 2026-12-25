@@ -24,7 +24,6 @@ where
     /// scheduled.
     pub worker: LineRoutineType,
 
-    /// A parent [Pullable].
     pub pullable: PullableType,
 
     /// Buffer to maintain messages that will be forwarded to a child that pulls
@@ -74,9 +73,8 @@ where
     /// [Line::buffer]. If there's no data it'll try to create by processing
     /// [Line::pullable] input.
     fn pull(&mut self) -> Result<Self::Message, Error> {
-        // Push anything from our outstanding buffer.
+        // Hand out what we already have first.
         if let Some(message) = self.next_output()? {
-            // Push to any potential connected pushable
             return Ok(message);
         }
 
@@ -87,7 +85,6 @@ where
                     self.worker.send(data)?;
 
                     if let Some(message) = self.next_output()? {
-                        // Return to output connections.
                         return Ok(message);
                     }
                 }
@@ -122,8 +119,6 @@ where
     LineRoutineType: LineRoutine<InType, OutType>,
     PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
-    /// Create a new [Line] from a parent [Pullable] and a [LineRoutine] to operate
-    /// in this node. Public construction is [Pullable::then].
     pub(crate) fn new(worker: LineRoutineType, pullable: PullableType) -> Self {
         Line {
             worker,
@@ -132,16 +127,13 @@ where
         }
     }
 
-    /// [Line::next_output] yields the next buffered output provided on [Pullable::pull]
-    /// if there's none we'll create new output by working on the [LineRoutine] or
-    /// [Pullable::pull] parents.
+    /// The next output we can give without pulling our parent, from the routine first and then from
+    /// our buffer.
     fn next_output(&mut self) -> Result<Option<Message<OutType, SignalType>>, Error> {
-        // If we have output in our worker queue just immediately return it.
         if let Some(next_data) = self.worker.next()? {
             return Ok(Some(Message::Data(next_data)));
         }
 
-        // If we have messages left in the node buffer, return it.
         if let Some(next_msg) = self.buffer.pop_front() {
             return Ok(Some(next_msg));
         }

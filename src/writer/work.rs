@@ -7,27 +7,27 @@ use crate::work::DynSink;
 mod expects;
 pub use expects::Expects;
 
-/// A [`Writer`] pushes into a node's input from outside the graph. See [Writes].
+/// A [`Writer`] is a convenience type for pushing into the input of a node from outside of the
+/// graph.
 pub struct Writer<'params, MessageType> {
     inner: Box<DynSink<'params, MessageType>>,
 }
 
 impl<'params, MessageType> Writer<'params, MessageType> {
-    /// Write into `node` with a signal type other than [Trackable](crate::Trackable); otherwise
-    /// use [Writes::writer]. Name one of several inputs with [crate::At::at_ref].
+    /// Like [Writes::writer], but for any signal type and not just [Trackable](crate::Trackable).
     pub fn of(node: &impl Get<DynSink<'params, MessageType>, Unary>) -> Result<Self, Error> {
         let inner = node.get()?;
         Ok(Self { inner })
     }
 }
 
-/// [`Writes`] opens a [Writer] into a node's input: `let mut input = node.writer()?`.
+/// [`Writes`] lets us open a [Writer] into a node.
 ///
-/// Name one of several inputs with [crate::At::at_ref]: `node.at_ref(Left).writer()?`. The data
-/// type is an optional annotation: `node.writer::<Frame>()?`. The signal is
-/// [Trackable](crate::Trackable); for another, use [Writer::of].
+/// ```ignore
+/// let mut input = encoder.writer()?;
+/// let mut left = mixer.at_ref(Left).writer()?;
+/// ```
 pub trait Writes: Sized {
-    /// Opens a [Writer] into this node's input.
     fn writer<'params, DataType>(&self) -> Result<Writer<'params, Message<DataType>>, Error>
     where
         Self: Get<DynSink<'params, Message<DataType>>, Unary>,
@@ -49,12 +49,12 @@ impl<MessageType: graph::Message> TryPushable for Writer<'_, MessageType> {
 }
 
 impl<MessageType: graph::Message> Pushable for Writer<'_, MessageType> {
-    /// Blocks while the input is full, logged as "blocked" / "unblocked" so a writer that can
-    /// never be drained (say, on its reader's thread) shows up.
+    /// Blocks while the input is full. That is forever if we are also the thread that should drain
+    /// it. The `trace` feature logs when we block.
     fn push(&mut self, object: Self::Message) -> Result<(), Error> {
         match self.inner.try_push(object)? {
             TryPush::Pushed => Ok(()),
-            // Nothing else to do meanwhile, so no yield: block right away, but visibly.
+            // We have nothing else to run in the meantime, so we just block, and log it.
             TryPush::Full(object) | TryPush::Stuck(object) => {
                 deadlock("Writer", 0, || self.inner.push(object))
             }

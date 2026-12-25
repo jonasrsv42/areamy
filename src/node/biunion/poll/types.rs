@@ -1,7 +1,6 @@
-//! What a poll [`Biunion`](super::node::Biunion) is built from besides its kinds.
-//!
-//! The kinds stay direct parameters of the node: impls pick by them.
-//! The rest ride along unchanged through every transition, so they are one parameter.
+//! How a [`Biunion`](super::node::Biunion) is connected changes its type, but all its other types
+//! stay the same. So how it is connected stays generic on the node, and the rest goes into one
+//! `T: Types`.
 
 use crate::biunion::Inputs;
 use crate::node::biunion::poll::routine::BiunionRoutine;
@@ -11,7 +10,6 @@ use crate::thread::ThreadId;
 use crate::wake::LocalWaker;
 use core::marker::PhantomData;
 
-/// A poll biunion's data, signal, thread and routine factory. Bounds every build needs live here.
 pub trait Types<'params>: 'params {
     type Left;
     type Right;
@@ -25,7 +23,7 @@ pub trait Types<'params>: 'params {
         >;
 }
 
-/// [Types] from its parts, so `thread.biunion(factory)` infers them.
+/// [Types] made of plain generics, so that the compiler can infer them.
 pub struct BiunionConstraint<LeftType, RightType, OutType, Signal, ThreadIdType, Factory>(
     PhantomData<fn() -> (LeftType, RightType, OutType, Signal, ThreadIdType, Factory)>,
 );

@@ -1,5 +1,3 @@
-//! [BiunionBuilder], a poll biunion's options.
-
 use super::node::Biunion;
 use super::types::{BiunionConstraint, Types};
 use crate::node::biunion::{Inputs, Side};
@@ -10,17 +8,17 @@ use crate::thread::ThreadId;
 use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 
-/// A poll biunion's options, carried by the node until its edges exist.
+/// Kept in the node, because the edges they apply to are only created later.
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Options {
-    /// Messages each input edge of a side holds; `None` is unbounded.
     pub(crate) bound: Inputs<Option<NonZeroUsize>, Option<NonZeroUsize>>,
-    /// One input budget, shared by both sides.
+    /// Each side gets the whole input budget for itself.
     pub(crate) budget: Budget,
 }
 
-/// Options for a poll biunion, from `thread.builder().biunion()`; [BiunionBuilder::build] makes
-/// the node. Set before the node exists: each input mints its producers' senders at once.
+/// Options for a poll biunion, as in
+/// `thread.builder().biunion().bounded(Left, bound).build(routine)`. They come before the biunion
+/// itself, because `input()` creates its edge right away.
 #[must_use = "build the biunion with `.build(routine)`"]
 pub struct BiunionBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
@@ -37,9 +35,11 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages per input edge at `multiplicity`, as
-    /// [LineBuilder::bounded](crate::poll::LineBuilder::bounded). Each side is bounded
-    /// independently.
+    /// Keep at most `bound` messages waiting in each edge into this side, signals included. Whoever
+    /// pushes into a full one has to wait. Unbounded unless you set it.
+    ///
+    /// Closing does not wait for the routine to finish, so messages can get lost. Flush first if
+    /// you need all of them.
     pub fn bounded<S: Side>(
         mut self,
         multiplicity: S,
@@ -50,13 +50,12 @@ impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, 
         self
     }
 
-    /// Messages the node's Inputs take and its Output delivers per poll.
+    /// How much the node may do per poll before it lets the others on its thread run.
     pub fn budget(mut self, budget: Budget) -> Self {
         self.options.budget = budget;
         self
     }
 
-    /// The node, running `routine`; wire its edges as with `thread.biunion`.
     pub fn build<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         self,
         routine: RoutineType,

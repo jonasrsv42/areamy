@@ -1,4 +1,4 @@
-// Doc-test routines for `misuse.rs`, pulled in with `include!`; not a module.
+// Routines for the doctests in `misuse.rs`. They `include!` this file, so it is not a module.
 
 struct Pass(std::collections::VecDeque<usize>);
 impl areamy::Send<usize> for Pass {

@@ -1,9 +1,6 @@
-//! Helpers shared by the work nodes.
-
-/// What a work node's search for its next message found.
+/// What a work node gets when it looks for its next message.
 pub(crate) enum Incoming<T> {
-    /// A message to take.
     Message(T),
-    /// The node's own input closed: nothing more will come.
+    /// The input of the node closed, so nothing more will come.
     Closed,
 }

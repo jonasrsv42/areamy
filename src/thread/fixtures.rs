@@ -1,4 +1,5 @@
-//! Shared test fixtures for threads: workables that close, fail or panic, on any thread.
+//! Shared test fixtures for threads: workables that close, fail or panic, on any thread, and a
+//! panic payload that panics.
 
 use crate::Workable;
 use crate::error::Error;
@@ -6,8 +7,17 @@ use crate::graph;
 use crate::thread::{ThreadId, Threaded};
 use crate::{closed, fatal};
 use core::marker::PhantomData;
+use std::panic::panic_any;
 
 crate::thread_id!(pub ThreadA, pub ThreadB);
+
+/// A panic payload whose drop panics, with another.
+pub struct Bomb;
+impl Drop for Bomb {
+    fn drop(&mut self) {
+        panic_any(Bomb)
+    }
+}
 
 pub struct ImmediateClose<T>(PhantomData<T>);
 impl<T> ImmediateClose<T> {

@@ -2,8 +2,7 @@ use crate::error::Error;
 use crate::graph::{Get, Multiplicity, Node, Unary};
 use core::marker::PhantomData;
 
-/// [`SelectRef`] is a node borrowed at one [Multiplicity] to [Get] from, exposed as [Unary].
-/// See [crate::At::at_ref].
+/// What we get from [crate::At::at_ref]. It can't change the node, so we can only [Get] from it.
 pub struct SelectRef<'node, NodeType, MultiplicityType> {
     node: &'node NodeType,
     multiplicity: PhantomData<MultiplicityType>,

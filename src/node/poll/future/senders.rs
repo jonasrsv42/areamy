@@ -3,20 +3,19 @@ use crate::poll::future::output;
 use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 
-/// What an async fn sends its node's output through: a [Sender](output::Sender), or a bundle of
-/// them where the node has several outputs.
-///
-/// To implement it for a bundle, see [a node of a new shape](super::Receivers#new-shapes).
+/// What an `async fn` writes its output to. That is one [Sender](output::Sender), or a struct of
+/// them when the node has several outputs.
 pub trait Senders: Sized {
-    /// The wakers the node hands over in [Wakers::output](crate::poll::Wakers::output), one per
-    /// sender.
+    /// One waker for each sender, as the node has them in
+    /// [Wakers::output](crate::poll::Wakers::output).
     type Wakers;
-    /// The node's end, one receiver per sender.
+    /// Where the node reads the output.
     type Receivers;
-    /// One queue per sender, each as [output::channel] makes it.
+    /// Create the queues. The node keeps the receivers, and [Self::senders] gives the future
+    /// something to write to. `home` is the context the routine is polled with.
     fn channel(wakers: Self::Wakers, home: Context, bound: Option<NonZeroUsize>)
     -> Self::Receivers;
-    /// Senders into the queues, which every segment shares.
+    /// Senders for the next future. They feed the same queues as before.
     fn senders(receivers: &Self::Receivers) -> Self;
 }
 

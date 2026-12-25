@@ -1,4 +1,4 @@
-//! Building: minting order, forgotten nodes, and optional stages.
+//! Building a poll graph: nodes in any order, forgotten nodes, and optional stages.
 
 use crate::error::Error;
 use crate::poll;

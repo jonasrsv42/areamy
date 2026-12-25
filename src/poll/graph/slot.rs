@@ -1,4 +1,6 @@
-//! [Reserved] and [Slot]: a node's place in its graph, before and after it has a context.
+//! The place of a node in its graph. A [Slot] comes with the [Context] of the node. If we need the
+//! waker before the thread runs we get a [Reserved] first, and claim its slot when the graph is
+//! built.
 
 use super::NodeId;
 use crate::poll::Context;
@@ -7,10 +9,10 @@ use crate::thread::ThreadId;
 use core::marker::PhantomData;
 use core::task;
 
-/// A node reserved before its thread runs; [Self::waker] is its cross-thread waker. `Send`, not
-/// `Clone`: [Graph::claim](super::Graph::claim) takes it.
+/// A node to be, made before its thread runs. Its waker already works. Waking it early isn't lost,
+/// since every node is polled once at the start.
 ///
-/// Only its own thread type's graph takes it:
+/// Only a graph of the same thread type takes it, so this doesn't compile:
 ///
 /// ```compile_fail,E0308
 /// use areamy::error::Error;
@@ -42,15 +44,14 @@ impl<ThreadIdType: ThreadId> Reserved<ThreadIdType> {
         }
     }
 
-    /// The node's cross-thread waker: its context holds this very one, so they `will_wake` each
-    /// other.
+    /// Wakes the node, from any thread.
     pub fn waker(&self) -> &task::Waker {
         &self.waker
     }
 }
 
-/// A node's id and [Context] on the poll thread. Not `Clone`: [Graph::add](super::Graph::add)
-/// takes it.
+/// A place in the graph, and the [Context] its node will be polled with. Adding the node uses it
+/// up.
 pub struct Slot<ThreadIdType: ThreadId> {
     pub(super) id: NodeId,
     pub(super) cx: Context,
@@ -66,7 +67,6 @@ impl<ThreadIdType: ThreadId> Slot<ThreadIdType> {
         }
     }
 
-    /// The context the runtime polls the node with.
     pub fn cx(&self) -> &Context {
         &self.cx
     }

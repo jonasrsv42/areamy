@@ -1,47 +1,41 @@
-//! Futures parked on a [FutureRoutine](super::FutureRoutine) queue.
+//! Who to wake when a queue changes, because there is something to read or room to send again.
 //!
-//! A future parks while its queue can't serve it (`recv` on empty, `send` on full) and is woken
-//! by the next change (a send, a pop). Two kinds of parked future:
+//! Most futures are polled with the waker of the node, which we call `home`. We recognise it, so
+//! parking is just a flag, and we can wake through its cheaper same-thread waker.
 //!
-//! - **Home:** polled with the node's own waker (plain `.await`, or a combinator that passes `cx`
-//!   through, as [try_join](fn@crate::poll::try_join) does). Recognised by a pointer compare and
-//!   woken through the node's [LocalWaker](crate::wake::LocalWaker): no atomics, no clone.
-//! - **Other:** polled with a combinator's per-branch waker (e.g. `FuturesUnordered`). That waker
-//!   marks the branch ready, then wakes the node; waking the node alone would re-poll the
-//!   combinator but not the branch. Kept by clone, deduped by `will_wake`.
-//!
-//! The queue's wakes of the node's phases (Input after a refusal, Output after an empty pop) go
-//! to fixed wakers and live beside this, in the queue.
+//! But some combinators, like `FuturesUnordered`, give every branch a waker of its own to know
+//! which one to poll. If we only woke the node it would poll the combinator, but the combinator
+//! would not poll the branch. So those wakers we keep.
 
 use crate::wake;
 use core::mem;
 use core::task::Waker;
 
-/// Who waits on a queue. Lives under the queue's borrow: [Waiters::take] there, then
-/// [Awaking::wake] after releasing it.
+/// Who waits on a queue. We [take](Waiters::take) them while the queue is borrowed, and
+/// [wake](Awaking::wake) them after releasing it.
 #[derive(Default)]
 pub(crate) struct Waiters {
-    /// The home future waits. A flag, not a waker: the home waker is fixed (the queue's).
+    /// Someone waits with the waker of the node. The queue already has that waker, so a flag is
+    /// enough.
     home: bool,
-    /// Per-branch wakers, each once.
+    /// Wakers of branches inside combinators, without duplicates.
     others: Vec<Waker>,
 }
 
 impl Waiters {
-    /// Records `waker` once; clones only a new other. `home` is the node's waker, the one the
-    /// routine is polled with.
+    /// Remember `waker`, once. `home` is the waker of the node.
     pub(crate) fn park(&mut self, waker: &Waker, home: &wake::Waker) {
         if waker.will_wake(&home.sync) {
-            // A pointer compare: true for every clone of the node's waker.
+            // This only compares pointers, so it is true for every clone of the node's waker.
             self.home = true;
         } else if !self.others.iter().any(|other| other.will_wake(waker)) {
-            // Deduped: a re-poll of a parked branch must not record it twice.
+            // A branch can be polled again while it waits, and must not be recorded twice.
             self.others.push(waker.clone());
         }
     }
 
-    /// Takes every parked future, under the queue's borrow; nobody parked takes nothing. Taking
-    /// is what makes a wake one-shot: a future re-parks only when polled again.
+    /// Everyone parked, to be woken once the borrow is released. A future that still can't go on
+    /// parks again when it is polled.
     pub(crate) fn take(&mut self) -> Awaking {
         Awaking {
             home: mem::take(&mut self.home),
@@ -50,7 +44,8 @@ impl Waiters {
     }
 }
 
-/// Wakes taken from a queue, owed once its borrow is released: a wake may re-enter the queue.
+/// The wakers we took from a queue. Wake them after releasing its borrow, since a wake may use the
+/// queue again.
 #[must_use = "taken waiters are lost unless woken"]
 pub(crate) struct Awaking {
     home: bool,
@@ -58,7 +53,7 @@ pub(crate) struct Awaking {
 }
 
 impl Awaking {
-    /// `home` is the queue's, as passed to [Waiters::park].
+    /// `home` is the same waker as in [Waiters::park].
     pub(crate) fn wake(self, home: &wake::Waker) {
         if self.home {
             home.local.wake();

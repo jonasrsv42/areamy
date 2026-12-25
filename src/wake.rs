@@ -1,12 +1,5 @@
-//! Wakers: the currency every scheduling paradigm wakes with, as [Message](crate::message::Message)
-//! is the currency of dataflow. Outside its tests, depends on nothing else in the crate.
-//!
-//! [LocalWaker] is a `!Send` waker for same-thread wake.
-//!
-//! [Waker] bundles a sync waker (for I/O, standard futures) with a
-//! local waker (for cheap same-thread wake).
-//!
-//! `Parker` blocks a thread until woken, or until a deadline.
+//! Wakers are the currency of scheduling, as [Message](crate::message::Message) is the currency of
+//! dataflow.
 
 mod parker;
 
@@ -14,23 +7,15 @@ pub(crate) use parker::Parker;
 
 use alloc::rc::Rc;
 
-/// A same-thread wake. `!Send`, `!Sync`.
+/// [`LocalWake`] wakes something on our own thread.
 ///
-/// Wakes by reference: wakers are stored and woken many times, this makes us diverge
-/// a bit from Std's consuming wake but it is an optimization that saves a refcount on
-/// each wake for areamy's reusable wakers.
-///
-/// We can do this because areamy scheduling is a `Copy` of ID. Std's `Wake` makes the
-/// consuming `wake` the primitive because its run queues may take the task itself (the woken
-/// `Arc<Task>` moves in, saving a refcount); its default `wake_by_ref` clones to call it.
-/// Ours has nothing to hand over, so by reference is the primitive and no wake clones.
+/// We wake by reference because our wakers are stored and woken many times. This makes us diverge a
+/// bit from Std, where `wake` consumes the waker, but it saves a refcount on each wake.
 pub trait LocalWake {
     fn wake(&self);
 }
 
-/// A same-thread waker handle. `!Send`, `!Sync`, `Clone`.
-///
-/// Uses `Rc<dyn LocalWake>` — cheap clone, naturally `!Send`.
+/// Handle to a [LocalWake] that is cheap to clone.
 #[derive(Clone)]
 pub struct LocalWaker {
     inner: Rc<dyn LocalWake>,
@@ -47,27 +32,23 @@ impl LocalWaker {
         self.inner.wake();
     }
 
-    /// True iff `other` wakes the same target (same underlying wake
-    /// impl). Mirrors `std::task::Waker::will_wake`.
+    /// True if `other` is a clone of this waker. Two wakers that are made separately don't match,
+    /// even if they happen to do the same thing.
     pub fn will_wake(&self, other: &LocalWaker) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
     }
 }
 
-/// A sync and a local waker for the same target.
-///
-/// - `sync`: for I/O registration and polling standard futures
-/// - `local`: for cheap same-thread wake (no mutex, no syscall)
-///
-/// A clone wakes the same target: `will_wake` holds between them.
+/// Two ways to wake the same thing. `local` is the cheap one but it has to stay on our thread,
+/// `sync` can go anywhere so that is the one for I/O and standard futures.
 #[derive(Clone)]
 pub struct Waker {
     pub sync: core::task::Waker,
     pub local: LocalWaker,
 }
 
-/// Shared [LocalWake] mocks for tests — this crate's, and downstream crates' via the
-/// `testing` feature (enable from `[dev-dependencies]` only).
+/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
+/// in `[dev-dependencies]`.
 #[cfg(any(test, feature = "testing"))]
 pub mod mock {
     use super::{LocalWake, LocalWaker, Waker};
@@ -78,7 +59,6 @@ pub mod mock {
     use core::cell::Cell;
     use core::sync::atomic::{AtomicUsize, Ordering};
 
-    /// Test wake running a closure.
     struct MockWake<F>(F);
 
     impl<F: Fn()> LocalWake for MockWake<F> {
@@ -87,31 +67,28 @@ pub mod mock {
         }
     }
 
-    /// Waker running `on_wake`.
     pub fn local_waker(on_wake: impl Fn() + 'static) -> LocalWaker {
         LocalWaker::new(MockWake(on_wake))
     }
 
-    /// Waker whose `wake()` does nothing.
     pub fn noop_local_waker() -> LocalWaker {
         local_waker(|| {})
     }
 
-    /// Waker plus the flag its `wake()` sets.
+    /// The flag is set by `wake()`.
     pub fn tracking_local_waker() -> (LocalWaker, Rc<Cell<bool>>) {
         let woken = Rc::new(Cell::new(false));
         let flag = woken.clone();
         (local_waker(move || flag.set(true)), woken)
     }
 
-    /// Waker plus the counter its `wake()` increments.
+    /// The counter goes up on each `wake()`.
     pub fn counting_local_waker() -> (LocalWaker, Rc<Cell<usize>>) {
         let count = Rc::new(Cell::new(0));
         let counter = count.clone();
         (local_waker(move || counter.set(counter.get() + 1)), count)
     }
 
-    /// Sync wake counting into a shared counter.
     struct CountingWake(Arc<AtomicUsize>);
 
     impl Wake for CountingWake {
@@ -124,7 +101,7 @@ pub mod mock {
         }
     }
 
-    /// [Waker] whose sync half counts its wakes (the local half does nothing), plus the count.
+    /// The counter goes up on each wake of the sync half, waking the local half does nothing.
     pub fn counting_waker() -> (Waker, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
         let waker = Waker {
@@ -134,7 +111,6 @@ pub mod mock {
         (waker, count)
     }
 
-    /// [Waker] whose halves both do nothing.
     pub fn noop_waker() -> Waker {
         Waker {
             sync: core::task::Waker::noop().clone(),

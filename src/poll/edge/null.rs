@@ -1,14 +1,9 @@
-//! No-op sink. Discards all data pushed to it.
-//!
-//! Used as output for sink nodes (no downstream consumers): given to `.sink(..)`, and what a
-//! [`Deferred`](super::kind::Deferred) output pushes into.
-
 use crate::error::Error;
 use crate::graph::{self, Closeable, Outlet, Schedule, TryPush, TryPushable};
 use crate::wake;
 use core::marker::PhantomData;
 
-/// No-op sink. Discards all data pushed to it.
+/// The `/dev/null` of sinks. It takes everything and keeps nothing.
 pub struct Null<MessageType>(PhantomData<fn() -> MessageType>);
 
 impl<MessageType: graph::Message> Null<MessageType> {
@@ -33,7 +28,7 @@ impl<MessageType: graph::Message> TryPushable for Null<MessageType> {
     }
 }
 
-/// Never refuses, so it never owes a wake: the waker is dropped.
+/// Nothing is ever refused, so there is never a reason to wake anyone.
 impl<MessageType> Schedule for Null<MessageType> {
     fn schedule(&mut self, _waker: wake::Waker) {}
 }

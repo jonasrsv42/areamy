@@ -1,5 +1,4 @@
-//! Routines and payloads shared by every bench target.
-// Each bench uses a subset.
+//! Routines and payloads the benches share. Not every bench uses all of them.
 #![allow(dead_code)]
 
 use areamy::biunion::{Left, Right};

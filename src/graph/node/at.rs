@@ -8,26 +8,10 @@ pub use select::Select;
 pub use select_mut::SelectMut;
 pub use select_ref::SelectRef;
 
-/// [`At`] names one [Multiplicity] of a node, so a connection reaches that one.
-///
-/// - [At::at] moves the node, for a call that consumes it: an owning edge ([crate::Via::via],
-///   [crate::Reads::reader]), or a method the node gives there.
-/// - [At::at_mut] borrows it to add to: the upstream of [crate::Pushes::pushes], the downstream
-///   of [crate::Schedules::schedules], [crate::Tees::tee].
-/// - [At::at_ref] borrows it to get from: the downstream of [crate::Pushes::pushes],
-///   [crate::Writes::writer].
-///
-/// Single-sided nodes never need any of them. A verb on the wrong one doesn't compile, e.g.
-/// `node.at(Left).pushes(..)`, which needs `at_mut`.
-///
-/// ```ignore
-/// router.at_mut(Right).pushes(&noise)?;
-/// up.pushes(&merge.at_ref(Left))?;
-/// let speech = router.at(Left).via(encoder)?;
-/// let merge = text.via(merge.at(Right))?;
-/// ```
+/// [`At`] picks one of the inputs or outputs of a node that has several. What we get back looks
+/// like a node with only that one, so we can connect it as usual.
 pub trait At: Sized {
-    /// Moves the node, naming one [Multiplicity].
+    /// For when something else takes over the node, e.g. `router.at(Left).via(encoder)`.
     fn at<MultiplicityType: Multiplicity>(
         self,
         multiplicity: MultiplicityType,
@@ -35,7 +19,7 @@ pub trait At: Sized {
         Select::new(self, multiplicity)
     }
 
-    /// Borrows the node to add to one [Multiplicity].
+    /// For adding a connection to the node, e.g. `router.at_mut(Right).pushes(&noise)`.
     fn at_mut<MultiplicityType: Multiplicity>(
         &mut self,
         multiplicity: MultiplicityType,
@@ -43,7 +27,7 @@ pub trait At: Sized {
         SelectMut::new(self, multiplicity)
     }
 
-    /// Borrows the node to get from one [Multiplicity].
+    /// For getting a connection from the node, e.g. `speech.pushes(&merge.at_ref(Left))`.
     fn at_ref<MultiplicityType: Multiplicity>(
         &self,
         multiplicity: MultiplicityType,

@@ -5,6 +5,7 @@ use crate::poll::Context;
 use crate::poll::Pollable;
 use crate::thread::Threaded;
 
+/// Gives the routine time for its async work, and notices when it is done flushing.
 pub struct Work<T: Types> {
     shared: Shared<T>,
 }

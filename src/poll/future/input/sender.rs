@@ -5,11 +5,12 @@ use crate::fatal;
 use crate::node::routine::{Accept, TrySend};
 use alloc::rc::Rc;
 
-/// Sends into the queue. Held by the node.
+/// Where the node writes the input of its async fn.
 pub struct Sender<T>(pub(super) Rc<Shared<T>>);
 
 impl<T> Sender<T> {
-    /// `Full` at the bound, owing Input one wake once the future takes an item.
+    /// Never waits. If the queue is full the item comes back, and the node is woken once there is
+    /// room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let awaking = {
             let mut inner = self.0.borrow()?;
@@ -28,7 +29,7 @@ impl<T> Sender<T> {
         Ok(Accept::Accepted)
     }
 
-    /// May land one past the bound.
+    /// Always fits, also in a full queue, since a flush can't be refused.
     pub fn flush(&self) -> Result<(), Error> {
         let awaking = {
             let mut inner = self.0.borrow()?;
@@ -39,8 +40,8 @@ impl<T> Sender<T> {
         Ok(())
     }
 
-    /// Checks a segment ended cleanly: errors if the future didn't fully drain or didn't observe
-    /// the Flush — both are routine bugs.
+    /// Errors if the future returned without reading everything up to and including the flush. That
+    /// is a bug in the future.
     pub fn ended(&self) -> Result<(), Error> {
         let inner = self.0.borrow()?;
         if !inner.buffer.is_empty() {
@@ -56,17 +57,15 @@ impl<T> Sender<T> {
         Ok(())
     }
 
-    /// A receiver of the current segment's queue.
     pub fn receiver(&self) -> Receiver<T> {
         Receiver(self.0.clone())
     }
 
-    /// Ends a segment ([Self::ended]), then swaps in a fresh queue and returns its receiver, for
-    /// the next future. A receiver kept from the old segment stays closed and never sees the next
-    /// one's data; with none kept, the old queue is reset and reused instead.
+    /// Start over for the next future, if the last one [ended](Self::ended) well. A receiver kept
+    /// from before stays closed, so it can't take the new future's data.
     pub fn renew(&mut self) -> Result<Receiver<T>, Error> {
         self.ended()?;
-        // No old receiver left to see the reset: reuse the block and its buffer.
+        // If no old receiver is left to see the reset we can reuse the queue and its buffer.
         match Rc::get_mut(&mut self.0) {
             Some(shared) => shared.reset(),
             None => {

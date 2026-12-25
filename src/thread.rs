@@ -1,28 +1,17 @@
-//! Thread lifecycle management with compile-time state guarantees.
+//! The threads that run our graphs, and how they ended once we join them.
 //!
-//! Shared runtime glue. The runtimes themselves live in their paradigm:
-//! [`crate::work::ThreadStream`] (work) and [`crate::poll::Thread`] (poll).
-//! - [`ThreadBundle`] / [`ThreadBundleHandle`]: collections of threads of either kind
-//! - [`ThreadId`]: a thread's identity, as a type
-//! - [`Threaded`]: a node colored by its [`ThreadId`]
+//! Starting a thread consumes it and returns a handle, and joining consumes the handle. That
+//! way it doesn't compile to start a thread twice, or to join one we never started.
 //!
-//! State transitions are enforced at compile time — you cannot start a
-//! running thread or join an idle thread.
-//!
-//! # Example
-//!
-//! ```ignore
-//! thread_id!(MyThread);
-//!
-//! let thread = root.stream::<MyThread>();
+//! ```
+//! # use areamy::{DefaultThread, ThreadBundle, ThreadStream, poll};
+//! # let encoder = poll::Thread::<DefaultThread>::new();
+//! # let decoder = ThreadStream::<DefaultThread>::new();
+//! let mut bundle = ThreadBundle::new();
+//! bundle.add(encoder).add(decoder);
 //! std::thread::scope(|s| {
-//!     let handle = thread.start(s);   // ThreadStream -> ThreadStreamHandle
-//!     // Thread is now running...
-//!     match handle.join() {
-//!         Join::Ok => { /* clean exit */ }
-//!         Join::Error(e) => { /* work loop error */ }
-//!         Join::Panic(e) => { /* OS thread panicked */ }
-//!     }
+//!     let handle = bundle.start(s);
+//!     handle.join()
 //! });
 //! ```
 
@@ -31,6 +20,7 @@ pub(crate) mod callback;
 pub(crate) mod done;
 #[cfg(test)]
 pub(crate) mod fixtures;
+pub(crate) mod isolate;
 pub(crate) mod join;
 mod spawn;
 mod thread_id;

@@ -1,5 +1,3 @@
-//! Deadline re-polls: a [Timer] re-polls its node once a deadline passes.
-
 pub(crate) mod deadline;
 mod guard;
 mod key;
@@ -14,33 +12,31 @@ use alloc::rc::Rc;
 use core::cell::RefCell;
 use std::time::Instant;
 
-/// A poll thread's timers: one heap, shared by its [Timer]s and its consumer. `Clone`, `!Send`.
+/// All the timers of one poll thread, in one heap.
 ///
-/// Each borrow lasts one call and runs no user code, so borrows never overlap; `expire`'s `wake`
-/// must not touch the timers.
+/// It is borrowed for one call at a time and runs none of the user's code meanwhile, so borrows
+/// never overlap. For the same reason the `wake` given to [Self::expire] must not touch the timers.
 #[derive(Clone)]
 pub(crate) struct Timers {
     heap: Rc<RefCell<DeadlineHeap>>,
 }
 
 impl Timers {
-    /// O(1): an `Rc`; the heap allocates on its first timer.
     pub(crate) fn new() -> Self {
         Self {
             heap: Rc::new(RefCell::new(DeadlineHeap::new())),
         }
     }
 
-    /// The earliest live deadline. O(1), plus O(log h) per dead entry dropped off the top.
+    /// When the next timer is due.
     pub(crate) fn earliest(&self) -> Option<Instant> {
         self.heap.borrow_mut().peek()
     }
 
-    /// Hands `wake` each expired timer's node, earliest first. O(k log h), k expired; nothing
-    /// due: a peek, and a clock read while a timer is live.
+    /// Calls `wake` for the node of each expired timer, earliest first.
     pub(crate) fn expire(&self, mut wake: impl FnMut(NodeId)) {
         let mut heap = self.heap.borrow_mut();
-        // `peek` drops dead entries: only a live one is worth a clock read.
+        // `peek` throws away dead entries, so we only read the clock when there is a live one.
         if heap.peek().is_some() {
             let now = Instant::now();
             while let Some(id) = heap.pop(now) {
@@ -50,7 +46,7 @@ impl Timers {
     }
 }
 
-/// Re-polls one node at a deadline. `Clone`, `!Send`, `!Sync`.
+/// Gets one node polled again at a later time.
 #[derive(Clone)]
 pub struct Timer {
     id: NodeId,
@@ -58,7 +54,6 @@ pub struct Timer {
 }
 
 impl Timer {
-    /// O(1): an `Rc` clone.
     pub(crate) fn new(id: NodeId, timers: &Timers) -> Self {
         Self {
             id,
@@ -66,14 +61,12 @@ impl Timer {
         }
     }
 
-    /// Re-poll the node at `deadline`. O(log h), h timers on the thread's heap: a cell and a heap
-    /// push; no RMW.
+    /// Poll the node again at `deadline`.
     pub fn schedule_at(&self, deadline: Instant) {
         self.register(deadline);
     }
 
-    /// Re-poll the node at `deadline`, unless the guard drops first. O(log h): as
-    /// [Self::schedule_at].
+    /// Poll the node again at `deadline`, unless the guard is dropped before that.
     #[must_use = "dropping the guard cancels the timer"]
     pub fn arm(&self, deadline: Instant) -> TimerGuard {
         TimerGuard::new(self.clone(), self.register(deadline))
@@ -83,27 +76,26 @@ impl Timer {
         self.timers.heap.borrow_mut().register(self.id, deadline)
     }
 
-    /// Release a timer before it fires. Dead keys are a no-op.
-    /// O(1): its cell is freed, its heap entry discarded once it reaches the top.
+    /// Call off a timer. One that already fired is ignored.
     pub(crate) fn cancel(&self, key: TimerKey) {
         self.timers.heap.borrow_mut().cancel(key);
     }
 
-    /// True iff `other` re-polls the same node from the same heap. Ids alone don't identify a node
-    /// on a thread: a nested runtime numbers its nodes from 0 too. O(1): two compares.
+    /// True if both poll the same node. The id alone can't tell, since a poll thread that runs
+    /// inside another numbers its nodes from 0 too.
     #[cfg(any(test, debug_assertions))]
     pub(crate) fn same_target(&self, other: &Timer) -> bool {
         self.id == other.id && Rc::ptr_eq(&self.timers.heap, &other.timers.heap)
     }
 }
 
-/// Timer mocks for tests — this crate's, and downstream crates' via the `testing` feature
-/// (enable from `[dev-dependencies]` only).
+/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
+/// from `[dev-dependencies]`.
 #[cfg(any(test, feature = "testing"))]
 pub mod mock {
     use super::{Timer, Timers};
 
-    /// A timer on a heap nobody drains: deadlines register, nothing fires.
+    /// It takes deadlines but never fires.
     pub fn noop_timer() -> Timer {
         Timer::new(0, &Timers::new())
     }

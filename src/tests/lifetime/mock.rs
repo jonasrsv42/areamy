@@ -1,9 +1,4 @@
-//! Shared mock routines + thread markers for the lifetime test module.
-//!
-//! Most routines hold a non-`'static` borrow (`&'a usize`) — what makes
-//! it interesting is that the borrow is held by a graph node and must
-//! flow through the entire cascade (routine → node → thread → bundle).
-//! The last ones borrow nothing themselves: their messages do.
+//! Routines that borrow, and a few plain ones for messages that borrow.
 
 use crate::Accept;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;

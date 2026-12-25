@@ -1,10 +1,8 @@
-//! [Consumer] — hands out woken ids. `!Send`, `!Sync`.
+//! Hands the poll thread its woken nodes, a batch at a time.
 //!
-//! [Consumer::next] walks a batch taken from the [TreiberStack]; at each boundary it pushes expired
-//! timers, then takes again. A batch is every id pushed since the last take, newest first, each at
-//! most once: an id that wakes itself waits a batch.
-//!
-//! Costs: n graph ids, h timer heap entries (dead ones included).
+//! A batch is everything woken since the last one, newest first and each node at most once. Expired
+//! timers are added between batches. A node that wakes itself waits for the next batch, so nobody
+//! starves.
 
 use super::treiber::{Link, TreiberStack};
 use crate::poll::graph::NodeId;
@@ -13,7 +11,7 @@ use crate::wake::Parker;
 
 use alloc::sync::Arc;
 
-/// The consumer before its arena exists. Not `Clone`; [Self::init] makes the [Consumer], once.
+/// The consumer while we don't know how many nodes there are. We only do once the graph is built.
 pub(crate) struct Uninit {
     consumer: Consumer,
 }
@@ -30,8 +28,7 @@ impl Uninit {
         }
     }
 
-    /// The graph is ids `0..n`: makes the arena and pushes every id for its first poll, in id
-    /// order. O(n): one allocation.
+    /// Makes room for nodes `0..n` and wakes them all, so that each is polled once at the start.
     pub(crate) fn init(self, n: usize) -> Consumer {
         let consumer = self.consumer;
         consumer.stack.init(n);
@@ -44,31 +41,30 @@ impl Uninit {
 }
 
 pub(crate) struct Consumer {
-    /// Woken ids, pushed from any thread.
+    /// The ids of the woken nodes. Any thread can push here.
     stack: Arc<TreiberStack>,
-    /// The batch being walked.
+    /// What is left of the batch we are going through.
     batch: Link,
-    /// Expired ones are pushed at each batch boundary.
+    /// Expired ones are pushed between batches.
     timers: Timers,
-    /// Parked on while a take finds the stack empty; every remote push wakes it.
+    /// Where we sleep when no node is woken. Every push from another thread ends the sleep.
     ///
-    /// # Same-thread assumption
-    ///
-    /// Local pushes and timers never wake it. They run on this thread, inside polls, which only
-    /// run after `park` returns. `!Send` on [Local](super::Local), its wakers and timers, and the
-    /// consumer keeps them on one thread; a local push during a park would never be served.
+    /// Local pushes and timers don't. They run inside polls on this very thread, and we don't poll
+    /// while asleep. This is only sound because [Local](super::Local), its wakers and timers, and
+    /// the consumer are `!Send` and hence stay on one thread. A local push during a park would
+    /// never be served.
     parker: Parker,
 }
 
 impl Consumer {
-    /// The next id to poll; parks while none is pushed. O(1) per id.
+    /// The next id to poll. Sleeps while there is none.
     #[allow(clippy::should_implement_trait)]
     pub(crate) fn next(&mut self) -> NodeId {
         loop {
             if let Some(id) = self.try_next() {
                 return id;
             }
-            // The earliest timer bounds the park.
+            // Sleep until the next timer at most.
             match self.timers.earliest() {
                 Some(deadline) => self.parker.park_until(deadline),
                 None => self.parker.park(),
@@ -76,13 +72,12 @@ impl Consumer {
         }
     }
 
-    /// The next id to poll, or `None` where [Self::next] parks. O(1); a batch boundary adds the
-    /// expired timers' pushes and a take.
+    /// The next id to poll, or `None` when [Self::next] would sleep.
     fn try_next(&mut self) -> Option<NodeId> {
         if let Some(id) = self.stack.next(&mut self.batch) {
             return Some(id);
         }
-        // Pushed last before the take, so they lead the next batch.
+        // We push the expired ones right before we take, so they come first in the next batch.
         self.timers.expire(|id| self.stack.push(id));
         self.batch = self.stack.take();
         self.stack.next(&mut self.batch)
@@ -91,7 +86,7 @@ impl Consumer {
 
 #[cfg(test)]
 impl Consumer {
-    /// What [Self::next] hands out before it parks; fails if it never would.
+    /// All that [Self::next] gives before it would sleep. Panics if it keeps finding more.
     pub(crate) fn woken(&mut self) -> Vec<NodeId> {
         const ENDLESS: usize = 1 << 16;
         let ids: Vec<_> = core::iter::from_fn(|| self.try_next())

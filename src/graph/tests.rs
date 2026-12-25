@@ -168,7 +168,7 @@ impl Node {
     }
 }
 
-/// `at` and a runtime's verbs, such as `writer`, can be called on our node.
+/// Mark that our type is a node in a graph.
 impl graph::Node for Node {}
 
 impl Threaded for Node {
@@ -228,7 +228,7 @@ impl Add<DynSink<'static, Message<usize>>> for Node {
     }
 }
 
-/// The sink its push output takes.
+/// What our node pushes its output into.
 impl Outputs for Node {
     type Sink = DynSink<'static, Self::Message>;
 }
@@ -244,8 +244,8 @@ impl Add<dyn Workable<ThreadId = DefaultThread>> for Node {
     }
 }
 
-/// A custom node owns its upstream like areamy's nodes do: a forwarding edge into its input,
-/// then the upstream added as a workable. See [crate::graph::Downstream].
+/// Lets us write `up.via(our_node)`. We give the upstream our input to push into, and then keep it
+/// so that we can schedule it.
 impl<UpstreamType> Downstream<UpstreamType> for Node
 where
     UpstreamType:
@@ -317,11 +317,12 @@ fn via_chain_pushes_into_sink() {
     );
 }
 
-// Now we can make out Node usable in a `Pull` graph with a few additional methods.
+// Now we can make our Node usable in a `Pull` graph with a few additional methods.
 
 /// Such a variant of a graph can be used to connect `Workers` without
 /// synchronization such as condvars, arcs and mutexes
 ///
+/// ```bash
 ///   default thread
 ///       ↑
 ///      node
@@ -329,9 +330,10 @@ fn via_chain_pushes_into_sink() {
 ///      node
 ///       ↑
 ///      node
+/// ```
 ///
 /// A pull graph can easily be used without dynamic dispatch if all connection(s) are unary.
-/// See the node -> line -> nosync -> node for an example. This can be useful for hotpath(s) of
+/// See [crate::node::line::pull::Line] for an example. This can be useful for hotpath(s) of
 /// the graph if small messages are passed.
 impl Pullable for Node {
     type Message = Message<usize>;
@@ -351,7 +353,7 @@ impl Pullable for Node {
 }
 
 /// Graph building for `Pullable`
-/// Method adding something to output.
+/// Method for adding a node that we can pull from.
 impl Add<dyn Pullable<ThreadId = DefaultThread, Message = Message<usize>>> for Node {
     fn add(
         &mut self,

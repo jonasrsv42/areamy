@@ -1,28 +1,16 @@
-//! Injection logic for [`ThreadBundle::on_first_error`].
-//!
-//! [`ThreadBundle::on_first_error`]: super::ThreadBundle::on_first_error
-
 use crate::thread::done::Failure;
+use crate::thread::isolate::isolate;
 use crate::thread::type_erase::BundledThread;
 use alloc::sync::Arc;
-use core::panic::AssertUnwindSafe;
-use std::panic::catch_unwind;
 use std::sync::Mutex;
 
 pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'params>;
 
-/// Inject an `on_done` hook on every thread that races to drain
-/// `callbacks` on the first `Done::Error` / `Done::Panic`.
+/// Shares one list of callbacks between all threads. The first to fail takes the whole list and
+/// the rest find it empty, so each callback runs at most once.
 ///
-/// The mutex + `mem::take` pattern is the at-most-once latch: the
-/// first thread to lock and find a non-empty vec drains it and fires
-/// all callbacks; subsequent winners find the slot empty and do
-/// nothing.
-///
-/// Each user callback is dispatched inside [`catch_unwind`] so one
-/// misbehaving callback cannot prevent its siblings from running and
-/// cannot escape into the spawn closure (which would otherwise
-/// double-panic when fired from the panic path).
+/// Each callback runs in its own [`isolate`], since one that panics shouldn't cost the others
+/// their turn.
 pub(super) fn inject<'params>(
     threads: &mut [Box<dyn BundledThread<'params> + 'params>],
     callbacks: Vec<OnFirstError<'params>>,
@@ -50,9 +38,9 @@ pub(super) fn inject<'params>(
                 }
             };
             for cb in callbacks {
-                if catch_unwind(AssertUnwindSafe(|| cb(&failure))).is_err() {
+                if isolate(|| cb(&failure)) {
                     #[cfg(not(feature = "silent"))]
-                    eprintln!("on_first_error callback panicked, continuing");
+                    isolate(|| eprintln!("on_first_error callback panicked, continuing"));
                 }
             }
         }));
@@ -63,10 +51,11 @@ pub(super) fn inject<'params>(
 mod tests {
     use super::super::ThreadBundle;
     use crate::thread::Failure;
-    use crate::thread::fixtures::{ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
+    use crate::thread::fixtures::{Bomb, ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
     use crate::work::{Streams, ThreadStream};
     use alloc::sync::Arc;
     use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::panic::panic_any;
     use std::sync::Mutex;
 
     #[test]
@@ -183,9 +172,8 @@ mod tests {
         assert!(got.contains("work failed"));
     }
 
-    /// A panicking on_first_error callback must not propagate (would
-    /// double-panic when the failure path is `Done::Panic`) and must
-    /// not prevent its siblings from running.
+    /// A panicking on_first_error callback must not prevent its
+    /// siblings from running.
     #[test]
     fn panicking_callback_does_not_block_siblings() {
         let thread_a = Panicker::<ThreadA>::new().stream();
@@ -199,13 +187,11 @@ mod tests {
             .on_first_error(move |_| {
                 s1.lock().unwrap().push(1);
             })
-            .on_first_error(|_| panic!("on_first_error #2 panics"))
+            .on_first_error(|_| panic_any(Bomb))
             .on_first_error(move |_| {
                 s3.lock().unwrap().push(3);
             });
 
-        // If catch_unwind were missing in inject, the panic on the
-        // panic-path (Done::Panic) would double-panic and abort.
         std::thread::scope(|s| {
             let _ = bundle.start(s).join();
         });

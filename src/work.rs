@@ -1,33 +1,28 @@
-//! Work graphs: blocking nodes scheduled by their owner (downstream) through [Workable].
+//! Work graphs. A node runs when the node downstream of it needs data, so scheduling is a walk up
+//! the call stack towards the input.
 //!
-//! A work thread follows one call stack, so it waits on one thing at a time: while a node
-//! blocks (say a [Line] with no upstream waiting on its [Writer]), its siblings under the same owner
-//! don't run, even if they have data. Merge independent sources with [crate::Pushes] side paths
-//! into one input, a [Biunion] (its two inputs wait together), or the poll paradigm.
+//! A call stack waits in one node at a time. While a node blocks on an empty input the other
+//! upstreams of the same owner don't run, even if they have data. If that hurts, let the sources
+//! run on other threads and push into one input, or into the two inputs of a [Biunion], which waits
+//! for both. Or use [crate::poll].
 //!
-//! A [Biunion] takes left input before right, so a left side that never empties starves the
-//! right. Fair scheduling between sources is what the poll paradigm is for.
+//! An upstream that only gets its data from another upstream of the same owner isn't supported,
+//! since it blocks waiting for a node that can't run until it returns.
 //!
-//! A diamond whose side branch has no upstream of its own (P feeds C by [crate::Via] and D by
-//! [crate::Pushes]; D feeds C by [crate::Via]) isn't supported: D blocks waiting for P, which only runs
-//! when C schedules it, on the same stack.
+//! A [Biunion] takes from its left input first, so a left that never runs empty starves the right.
 //!
 //! # Bounded inputs
 //!
-//! Bound an input only when its producers are the node's own [crate::Via] upstreams or run on
-//! other threads. An upstream refused by such an input yields and finds room when rescheduled,
-//! because the node drains its input before scheduling its upstreams again. Keep an input unbounded when a producer on the same thread would push into
-//! it without its consumer getting to run first: a [crate::Pushes] side path into a node that the
-//! same owner schedules, an upstream shared by two owners, a back-edge, or a [Writer] on the
-//! reader's thread. Such a push blocks forever, logged (`trace` feature) as "blocked" with no "unblocked".
+//! Bound an input when its producers are on other threads. They block when it is full, but this
+//! thread keeps running and makes room. The node's own [crate::Via] upstreams are fine too, since
+//! they yield and get another turn once there is room. Any other producer on the same thread can
+//! end up waiting forever for room that only its own call stack can make. This includes a node
+//! further down that pushes back into an earlier input.
 //!
-//! A "blocked" with no "unblocked" can also be a producer starved by others refilling the edge
-//! first; the logs can't tell the two apart.
+//! Between two threads, bound one direction only. If both are bounded each can block on the other.
 //!
-//! Scheduling can't cycle: [crate::Via] and [crate::Schedules] move an upstream into its owner.
-//! Data can, through a [crate::Pushes] back-edge into an upstream input; that isn't detected, so keep such an input
-//! unbounded (above). Between two threads, bound edges in one direction only: bounded both ways,
-//! each can block on the other.
+//! With the `trace` feature such a deadlock shows up as a "blocked" without an "unblocked". It can
+//! also be a producer that others keep getting ahead of.
 
 pub(crate) mod multiedge;
 mod pulled;
@@ -50,25 +45,23 @@ pub use crate::node::bifurcation::work::{Bifurcation, BifurcationBuilder, Bifurc
 pub use crate::node::biunion::work::{Biunion, BiunionBuilder, BiunionConstraint};
 pub use crate::node::line::work::{Line, LineBuilder, LineConstraint};
 
-/// What a [Line] is generic over.
+/// All the types of a [Line] in one trait, for writing functions over any line.
 ///
 /// ```
 /// use areamy::work;
 ///
-/// fn name<T: work::line::Types>(_line: &work::Line<'_, T>) -> &'static str {
-///     core::any::type_name::<T::Out>()
-/// }
+/// fn inspect<T: work::line::Types>(line: &work::Line<'_, T>) {}
 /// ```
 pub mod line {
     pub use crate::node::line::work::Types;
 }
 
-/// What a [Biunion] is generic over.
+/// All the types of a [Biunion] in one trait, for writing functions over any biunion.
 pub mod biunion {
     pub use crate::node::biunion::work::Types;
 }
 
-/// What a [Bifurcation] is generic over.
+/// All the types of a [Bifurcation] in one trait, for writing functions over any bifurcation.
 pub mod bifurcation {
     pub use crate::node::bifurcation::work::Types;
 }

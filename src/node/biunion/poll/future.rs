@@ -1,9 +1,10 @@
-//! [Inputs] as the [Receivers] of a biunion's async fn, which uses
-//! [race](fn@crate::poll::race) to await either input, or [try_join](fn@crate::poll::try_join) to
+//! Lets an `async fn` take both inputs of a biunion as one [Inputs]. Use
+//! [race](fn@crate::poll::race) to wait for either, or [try_join](fn@crate::poll::try_join) to
 //! serve both.
 //!
-//! A Flush on either side flushes both inputs. With `race`, after one side's Flush, only drain the
-//! other side up to its Flush before returning: the side that read its Flush is closed.
+//! A Flush on either side reaches both receivers, and both have to read it before the function
+//! returns. So with `race`, once one side has read its Flush keep reading only the other until it
+//! has too. Reading the flushed one again returns `Closed`, and passing that on is a fatal error.
 
 use crate::error::Error;
 use crate::node::biunion::{self, Inputs};

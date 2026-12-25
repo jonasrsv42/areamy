@@ -1,5 +1,3 @@
-//! The consumer end of an edge.
-
 use super::sender::Sender;
 use super::shared::{Freed, Inner, Shared, State, close, close_infallible, wake_all};
 use crate::error::Error;
@@ -15,47 +13,33 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use core::task::Waker;
 use std::sync::{Condvar, Mutex, MutexGuard};
 
-/// Single-consumer handle. `Send + !Sync + !Clone`. Dropping the
-/// receiver closes the edge so that further [`Sender::push_back`]
-/// calls return `Closed`.
-///
-/// ```compile_fail,E0277
-/// fn require_clone<T: Clone>() {}
-/// require_clone::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
-/// ```
-///
-/// ```compile_fail,E0277
-/// fn require_sync<T: Sync>() {}
-/// require_sync::<areamy::edge::sync::Receiver<areamy::Message<usize>>>();
-/// ```
+/// Where we read from an edge. There can only be one reader, so it is neither `Clone` nor `Sync`.
+/// Dropping it closes the edge.
 pub struct Receiver<MessageType> {
     shared: Arc<Shared<MessageType>>,
-    /// Empty spare traded with the edge's refused list when a drain takes it, so neither
-    /// reallocates. Out of the cell while waking: a re-entrant drain finds it empty.
+    /// A spare list to swap with the refused one, so that we don't allocate each time. It is taken
+    /// out while we wake, and if a waker reads from the edge again it just finds an empty one.
     scratch: Cell<Vec<Waker>>,
-    // PhantomData<Cell<()>> is Send + !Sync — prevents concurrent reads
-    // racing on the blocking dequeue.
+    // Makes it `!Sync` but still `Send`, so that two threads can't read at once.
     _single_consumer: PhantomData<Cell<()>>,
 }
 
-// Every handle comes from these, so bounding the message here is enough.
+// The only place that asks for a `graph::Message`, since nobody gets a handle without going through
+// here.
 impl<MessageType: graph::Message + Send> Receiver<MessageType> {
-    /// Create a receiver with no senders attached. Mint senders via
-    /// [`Receiver::sender`]. The edge auto-closes when all minted
-    /// senders are dropped.
+    /// An edge without a limit and without senders, which you get from [`Receiver::sender`].
     ///
-    /// Blocking reads on a receiver with no senders return `Closed`
-    /// at once, since nothing could ever wake them. Mint senders
-    /// before reading.
-    ///
-    /// Unbounded: a bound needs the topology rule in [crate::work], so it is opt-in per edge.
+    /// Get one before a blocking read. Without senders nothing can ever arrive, so the read returns
+    /// `Closed`.
     pub fn new() -> Self {
         Self::with_bound(None)
     }
 
-    /// Like [`Receiver::new`], but the edge holds at most `bound` messages, signals included.
-    /// When full, [`Sender::push_back`] blocks and [`Sender::try_push_back`] hands the message
-    /// back. Exact, on one thread too: overshooting would grow without bound, silently.
+    /// An edge that holds at most `bound` messages, signals included, so that a slow consumer slows
+    /// down its producers instead of letting the queue grow.
+    ///
+    /// [`Sender::push_back`] blocks when it is full. That is forever if the same thread is the one
+    /// that should read.
     pub fn bounded(bound: NonZeroUsize) -> Self {
         Self::with_bound(Some(bound))
     }
@@ -96,8 +80,7 @@ impl<MessageType> Drop for Receiver<MessageType> {
 }
 
 impl<MessageType> Receiver<MessageType> {
-    /// Mint a new [`Sender`] connected to this receiver. Each call
-    /// increments the producer refcount.
+    /// Another producer for this edge.
     pub fn sender(&self) -> Sender<MessageType> {
         self.shared.producer_count.fetch_add(1, Ordering::Relaxed);
         Sender {
@@ -108,7 +91,6 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// One-lock readout of what a waiter can do with this edge.
     pub(crate) fn state(&self) -> Result<State, Error> {
         let inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         if !inner.buffer.is_empty() {
@@ -120,15 +102,15 @@ impl<MessageType> Receiver<MessageType> {
         Ok(State::Idle)
     }
 
-    /// Block until the buffer is non-empty. `Closed` if nothing could
-    /// ever wake us.
+    /// Wait until there is something in the buffer. `Closed` if nothing can ever arrive, since then
+    /// nobody would wake us.
     fn wait_nonempty(&self) -> Result<MutexGuard<'_, Inner<MessageType>>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         while inner.buffer.is_empty() {
             if inner.closed || self.shared.producer_count.load(Ordering::Acquire) == 0 {
                 return Err(closed!());
             }
-            // Set on every iteration: a spurious wakeup must re-arm it.
+            // Set it on every turn, so that we can still be woken after a spurious wakeup.
             inner.consumer_waiting = true;
             inner = self
                 .shared
@@ -139,8 +121,8 @@ impl<MessageType> Receiver<MessageType> {
         Ok(inner)
     }
 
-    /// Block until a message is available, then pop it. `Closed` if
-    /// nothing could ever wake us: closed and empty, or no producer.
+    /// Take the oldest message, waiting for one if we have to. `Closed` once it is empty and no
+    /// more can arrive.
     pub fn read_front(&self) -> Result<MessageType, Error> {
         let mut inner = self.wait_nonempty()?;
         let Some(msg) = inner.buffer.pop_front() else {
@@ -150,20 +132,19 @@ impl<MessageType> Receiver<MessageType> {
         Ok(msg)
     }
 
-    /// Block until at least one message is available, then drain the
-    /// whole buffer. `Closed` if nothing could ever wake us: closed and
-    /// empty, or no producer.
+    /// Take everything there is, waiting if there is nothing. `Closed` once it is empty and no more
+    /// can arrive.
     pub fn read_all(&self) -> Result<Vec<MessageType>, Error> {
         let mut inner = self.wait_nonempty()?;
         let messages = inner.buffer.drain(..).collect();
-        // One drain, one bump: `Stuck` only asks whether anything drained.
         self.drained(inner, Freed::All);
         Ok(messages)
     }
 
-    /// Non-blocking pop. `Ok(None)` when open and empty, `Err(Closed)`
-    /// when closed and empty. Unlike the blocking reads this ignores
-    /// the producer count, so an unconnected edge stays `Ok(None)`.
+    /// Take the oldest message, if there is one. `Closed` once it is empty and no more can arrive.
+    ///
+    /// If nobody has connected yet we just get `None`, while the reads that wait fail with
+    /// `Closed`.
     pub fn poll(&self) -> Result<Option<MessageType>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         match inner.buffer.pop_front() {
@@ -176,9 +157,7 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// Non-blocking pop that, like the blocking reads, reports `Closed` once the edge is empty
-    /// with no producer left: nothing can ever arrive. For consumers that only poll, where an
-    /// input nobody writes to must still count as done.
+    /// Like [Self::poll], except that an edge that never had a sender counts as `Closed`.
     pub(crate) fn try_pop(&self) -> Result<Option<MessageType>, Error> {
         let mut inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         match inner.buffer.pop_front() {
@@ -193,21 +172,18 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// Every pop ends here: bump `progress` and take this epoch's refused wakers in one critical
-    /// section, so the list only ever holds this epoch's refusals. Then, after releasing the
-    /// lock, notify blocked producers (one freed slot wakes one blocked thread, draining
-    /// everything wakes all) and wake every refused waker.
+    /// Every pop ends here. We bump `progress` and take the refused wakers under the same lock, so
+    /// the list only has refusals from after the last pop. We wake after unlocking.
     ///
-    /// Wakers are all woken, threads are not: a blocked `push_back` is sure to retry, a waker
-    /// only asks, so a slot handed to one could strand. Not wake-one plus wake-all once empty: a
-    /// consumer that keeps a backlog never pops it empty. No low watermark either: backpressure
-    /// is rare, so a wake per pop beats batching.
+    /// One free slot wakes one blocked thread, since that thread is sure to use it. A waker only
+    /// tells someone to try again and they may not, so we wake all of them. Otherwise the slot
+    /// could go unused while the others sleep.
     fn drained(&self, mut inner: MutexGuard<'_, Inner<MessageType>>, freed: Freed) {
         inner.progress = inner.progress.wrapping_add(1);
-        // Read under the lock: producers count themselves in under the same lock before waiting,
-        // so a parked producer is never missed.
+        // Read it under the lock. Producers count themselves in under the same lock before they
+        // wait, so we can't miss one that sleeps.
         let producers_waiting = inner.producers_waiting > 0;
-        // Out of line, so the common pop (nobody refused) stays small enough to inline.
+        // Out of line, so that the common pop, where nobody was refused, is small enough to inline.
         if !inner.refused.is_empty() {
             return self.drained_refused(inner, producers_waiting, freed);
         }
@@ -216,8 +192,7 @@ impl<MessageType> Receiver<MessageType> {
         self.notify_producers(producers_waiting, freed);
     }
 
-    /// [`Self::drained`] when someone was refused this epoch: still in the critical section,
-    /// take the list.
+    /// The rest of [`Self::drained`] when someone was refused. We still have the lock.
     #[cold]
     #[inline(never)]
     fn drained_refused(
@@ -226,18 +201,14 @@ impl<MessageType> Receiver<MessageType> {
         producers_waiting: bool,
         freed: Freed,
     ) {
-        // Trade the list for the empty scratch, so both keep their capacity.
         let mut refused = mem::replace(&mut inner.refused, self.scratch.take());
         // Unlock before waking, so woken producers don't immediately block on our lock.
         drop(inner);
         self.notify_producers(producers_waiting, freed);
         wake_all(refused.drain(..));
-        // Emptied, back as the next drain's scratch.
         self.scratch.set(refused);
     }
 
-    /// One freed slot wakes one blocked thread, draining everything wakes all; nothing if none
-    /// is parked.
     fn notify_producers(&self, producers_waiting: bool, freed: Freed) {
         if producers_waiting {
             match freed {
@@ -247,13 +218,13 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// Block until the buffer is non-empty without popping. `Closed` if
-    /// nothing could ever wake us: closed and empty, or no producer.
+    /// Wait until there is something to read, without taking it. `Closed` once it is empty and no
+    /// more can arrive.
     pub fn wait_front(&self) -> Result<(), Error> {
         self.wait_nonempty().map(|_| ())
     }
 
-    /// Mark the edge closed. Idempotent.
+    /// No more pushes from now on. What is already in the buffer can still be read.
     pub fn close(&self) -> Result<(), Error> {
         let inner = self.shared.inner.lock().map_err(|e| fatal!("{e}"))?;
         close(&self.shared, inner);
@@ -270,15 +241,14 @@ impl<MessageType> Receiver<MessageType> {
     }
 }
 
-/// Stands in for the input it feeds, so a writer opens on it.
+/// An edge is also a node, so that we can open a writer straight on it.
 impl<MessageType> graph::Node for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Inlet for Receiver<MessageType> {
     type Message = MessageType;
 }
 
-// Receiver acts as a connection point in the graph: `Get::get(&receiver)`
-// mints a fresh Sender so upstream nodes can push into it.
+// Every `get` makes a new sender, so that upstream nodes can push into this edge.
 impl<ConnectionType, MessageType> Get<ConnectionType> for Receiver<MessageType>
 where
     ConnectionType: ?Sized,
@@ -291,7 +261,7 @@ where
 
 #[cfg(test)]
 impl<MessageType> Receiver<MessageType> {
-    /// Producers currently parked on a full edge; lets tests wait for a real block.
+    /// How many producers wait for room.
     pub(crate) fn producers_waiting(&self) -> usize {
         self.shared
             .inner

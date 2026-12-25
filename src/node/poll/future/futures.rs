@@ -1,7 +1,7 @@
-/// The futures of a [FutureRoutine](super::FutureRoutine), one per segment: endless from an [FnMut],
-/// a single one from [once::factory](super::once::factory).
+/// Where a [FutureRoutine](super::FutureRoutine) gets its next future from, since one future only
+/// lasts until the next Flush. An [FnMut] can make a new one every time.
 pub trait Futures<InputType, OutputType, Fut>: Sized {
-    /// The next segment's future, given its ends, and the futures after it, if any.
+    /// Makes the next future. Also gives `self` back if it can make another one after that.
     fn next(self, input: InputType, output: OutputType) -> (Fut, Option<Self>);
 }
 

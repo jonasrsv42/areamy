@@ -1,16 +1,13 @@
-//! [Rotate]: a node's output, delivering one message at a time and holding a refusal.
-
 use crate::error::Error;
 use crate::graph::{Closeable, Outlet, Schedule};
 
-/// Outcome of pushing one message through an output: any [Rotate].
+/// How far a message got through an output.
 #[must_use = "a suspended output must be resumed before anything new is pushed"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rotation {
     /// Every edge took the message.
     Complete,
-    /// This edge refused; the output holds the message until a retry (or [Fanout::resume](crate::edge::fanout::Fanout::resume))
-    /// delivers it.
+    /// The edge at this index was full. The message is held until a retry delivers it.
     Suspended(usize),
 }
 
@@ -20,16 +17,15 @@ impl Rotation {
     }
 }
 
-/// Delivers each message to a node's output edges without blocking: a refusal holds the message
-/// until [Rotate::retry] delivers it, and nothing new may be rotated while one is held.
+/// The output of a node, delivered without ever blocking.
 ///
-/// [Fanout](crate::edge::fanout::Fanout) serves several edges and so clones;
-/// [Single](crate::edge::single::Single) serves one and never does.
+/// When an edge is full the message is held, and no new one is taken until a [Rotate::retry] has
+/// delivered it. That way messages can't overtake each other.
 pub trait Rotate: Outlet + Schedule + Closeable {
-    /// The edge holding a message, if any.
+    /// The edge that refused the held message, if there is one.
     fn suspended(&self) -> Option<usize>;
-    /// Deliver the held message; `Complete` once nothing is held.
+    /// Try again to deliver the held message. If there is none this is `Complete` too.
     fn retry(&mut self) -> Result<Rotation, Error>;
-    /// Deliver a new message. An error while one is held.
+    /// Deliver a new message. It is an error to call this while one is held.
     fn rotate(&mut self, message: Self::Message) -> Result<Rotation, Error>;
 }

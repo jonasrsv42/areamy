@@ -2,15 +2,11 @@ use crate::wake;
 
 mod default;
 
-/// A [`Schedule`] connection takes a waker to wake at some future point. When is up to the
-/// implementation, which states it. Not the wiring
-/// verb [crate::Schedules].
+/// [`Schedule`] is a connection we can leave a waker with, to be woken when it is worth trying
+/// again. When exactly that is depends on the implementation.
 ///
-/// Bound once, not passed per refusal: there is no try-then-register race, and a wake only means
-/// "retry". A concrete [wake::Waker]: not generic over the waker (a node behind a dyn sink
-/// can't pick one), not a poll `Context` (no timers in `graph`).
+/// We leave the waker once up front instead of after each refusal, otherwise the wake could slip by
+/// just before we have registered.
 pub trait Schedule {
-    /// Schedule `waker`. By value: the connection keeps it, so the caller decides whether to
-    /// clone.
     fn schedule(&mut self, waker: wake::Waker);
 }

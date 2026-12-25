@@ -15,8 +15,7 @@ pub fn audio_frame() -> AudioFrame {
     vec![0; FRAME_SAMPLES]
 }
 
-/// A synchronous stage on a poll thread, forwarding each frame unchanged. Wakes Output after
-/// every send, as downstream's sync-to-poll bridge does, so the bench sees the same wakes.
+/// Forwards each frame unchanged without any async, and wakes the output after every send.
 pub struct SyncHop<T> {
     output: VecDeque<T>,
     output_waker: LocalWaker,

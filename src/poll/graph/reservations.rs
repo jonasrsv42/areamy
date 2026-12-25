@@ -1,5 +1,3 @@
-//! [Reservations] — reserves nodes before the poll thread runs.
-
 use super::{Graph, Reserved};
 use crate::poll::scheduler::Scheduler;
 use crate::thread::ThreadId;
@@ -7,10 +5,10 @@ use crate::thread::ThreadId;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 
-/// Reserves nodes before the poll thread runs, for producers on other threads to wake. `Send`.
+/// Hands out nodes before their thread runs, so that other threads can already get their wakers.
 pub(crate) struct Reservations<ThreadIdType: ThreadId> {
     scheduler: Scheduler,
-    /// Ids reserved.
+    /// How many nodes are reserved. The next one gets this as its id.
     len: usize,
     _thread: PhantomData<fn() -> ThreadIdType>,
 }
@@ -24,15 +22,14 @@ impl<ThreadIdType: ThreadId> Reservations<ThreadIdType> {
         }
     }
 
-    /// Reserve the next node. O(1): an `Arc` for its waker, and two `Arc` clones.
     pub(crate) fn reserve(&mut self) -> Reserved<ThreadIdType> {
         let id = self.len;
         self.len += 1;
         Reserved::new(id, self.scheduler.producer().waker(id))
     }
 
-    /// The graph, holding the nodes reserved so far. On the poll thread: it's `!Send`. O(n): a
-    /// place per reserved node, and [Scheduler::local].
+    /// Start building, with a place kept for every reserved node. Call it on the poll thread, since
+    /// the graph can't move to another one.
     pub(crate) fn local<'params>(self) -> Graph<'params, ThreadIdType> {
         let (uninit, local) = self.scheduler.local();
         let mut nodes = Vec::new();

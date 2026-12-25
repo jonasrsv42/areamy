@@ -1,14 +1,16 @@
-//! [BiunionRoutine], the poll counterpart of the sync
-//! [BiunionRoutine](crate::node::biunion::routine::BiunionRoutine).
+//! A [BiunionRoutine] for poll nodes, which can refuse a message instead of blocking. Work nodes
+//! have [one of their own](crate::node::biunion::routine::BiunionRoutine).
 
 use crate::node::biunion::Inputs;
 use crate::node::{biunion, routine};
 use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
-/// The routine of a poll [Biunion](crate::poll::Biunion). Implementing it promises the
-/// [contract](crate::poll::RoutineFactory#contract), per side: each holds its own refused message
-/// and drains independently, so one side holding never stops the other. A routine with one budget
-/// for both sides wakes every side it refused.
+/// What a poll [Biunion](crate::poll::Biunion) runs. Usually that is an `async fn`. If you write
+/// one by hand you promise to keep the [contract](crate::poll::RoutineFactory#contract) for each
+/// side.
+///
+/// Refusing one side does not stop the other. If they share a buffer, wake every side you refused
+/// when it has room.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll biunion routine from (`{LeftType}`, `{RightType}`) to `{OutType}`",
     note = "needs the supertraits of `poll::BiunionRoutine` and an explicit `impl poll::BiunionRoutine<{LeftType}, {RightType}, {OutType}> for {Self}`"

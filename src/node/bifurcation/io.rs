@@ -8,6 +8,8 @@ use crate::work::Sink;
 use crate::work::Workable;
 use core::fmt::Debug;
 
+/// The input and both outputs of a bifurcation in one place, and the node too, since reading a side
+/// has to run it.
 pub struct BifurcationIo<
     'params,
     WriterType,
@@ -33,8 +35,7 @@ where
     LeftReaderType: Reader,
     RightReaderType: Reader,
 {
-    /// `workable` is the node the readers tee from; [BifurcationIo::left_read] /
-    /// [BifurcationIo::right_read] drive it.
+    /// `workable` is what we run to give the readers something to read.
     pub fn new(
         input: WriterType,
         left: LeftReaderType,
@@ -58,16 +59,16 @@ where
     RightReaderType: Reader,
     ThreadIdType: ThreadId,
 {
-    /// Works the node until its left side has a message, blocking while its input is open and
-    /// has nothing for it. What the right side gets meanwhile stays buffered.
+    /// Run the node until the left side has something to read, waiting for input if we have to.
+    /// What the right side gets meanwhile stays there for [BifurcationIo::right_read].
     ///
-    /// It takes the message by [Reader::poll], so it never gets one from a
-    /// [pull::Reader](crate::pull::Reader).
+    /// The readers have to buffer, since one like [pull::Reader](crate::pull::Reader) never has
+    /// anything waiting for us.
     pub fn left_read(&mut self) -> Result<LeftReaderType::Message, Error> {
         work_until_read(&mut self.left, &mut self.workable)
     }
 
-    /// [BifurcationIo::left_read] for the right side.
+    /// [BifurcationIo::left_read], but for the right side.
     pub fn right_read(&mut self) -> Result<RightReaderType::Message, Error> {
         work_until_read(&mut self.right, &mut self.workable)
     }
@@ -77,7 +78,10 @@ where
         Ok(())
     }
 
-    /// Close the input writer.
+    /// No more input. You can read what still comes out, and after that reads return `Closed`.
+    ///
+    /// Closing does not flush, so what a routine still holds on to is lost. Push a Flush first if
+    /// you need it.
     pub fn close(&mut self) -> Result<(), Error> {
         self.input.close()
     }
@@ -130,7 +134,7 @@ where
     }
 }
 
-/// Works the node until `side` has a message: a round may give output only to the other side.
+/// One run of the node may only feed the other side, so we keep going until ours has something.
 fn work_until_read<ReaderType: Reader>(
     side: &mut ReaderType,
     workable: &mut impl Workable,

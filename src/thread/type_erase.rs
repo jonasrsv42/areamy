@@ -1,42 +1,24 @@
-//! Internal type-erasure for [`ThreadBundle`].
-//!
-//! Lets the bundle store a mixed bag of [`ThreadStream`] (sync) and
-//! [`poll::Thread`] (async)
-//! behind a uniform `Box<dyn ...>` interface.
-//!
-//! Each erased thread exposes a `run()` that drives its work loop
-//! synchronously. The bundle's [`start`](crate::thread::ThreadBundle::start)
-//! spawns each `run()` into the user-provided scope.
-//!
-//! [`ThreadBundle`]: crate::thread::ThreadBundle
-//! [`ThreadStream`]: crate::work::ThreadStream
-
 use super::callback::OnDone;
 use super::{Spawn, SpawnOptions};
 use crate::error::Error;
 
-/// The bundle's task, run on its own OS thread.
+/// Everything a thread does, as one call.
 pub type Task<'params> = Box<dyn FnOnce() -> Result<(), Error> + Send + 'params>;
 
-/// Trait for type-erased idle threads. Bundle owns these and spawns each one's
-/// [`into_task`](Self::into_task) at start time.
+/// An idle thread with its type erased, so that a bundle can hold any mix of them.
 pub trait BundledThread<'params>: Send + 'params {
-    /// Register a callback to fire when this thread exits. See
-    /// [`ThreadStream::on_done`] for the contract.
     fn on_done(&mut self, callback: OnDone<'params>);
 
-    /// The thread's work loop as a task: `Ok(())` on clean exit, `Err` on failure. Its exit
-    /// guard already holds the `on_done` callbacks, so a task dropped unrun still fires them.
+    /// The task owns the `on_done` callbacks, so dropping it before it ran still calls them.
     fn into_task(self: Box<Self>) -> Task<'params>;
 
-    /// [ThreadId::name], carried past the erasure: names the OS thread and labels a panic.
+    /// [ThreadId::name](crate::ThreadId::name), since the type itself is erased.
     fn thread_name(&self) -> &'static str;
 
-    /// How the bundle spawns its OS thread: set through a [Spawn], the defaults otherwise.
+    /// The defaults, unless set through a [Spawn].
     fn spawn_options(&self) -> SpawnOptions;
 }
 
-/// A configured thread: the bundle runs the thread inside with its options.
 impl<'params, ThreadType> BundledThread<'params> for Spawn<ThreadType>
 where
     ThreadType: BundledThread<'params>,

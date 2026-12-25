@@ -1,8 +1,5 @@
-//! Integration test: biunion node with audio data (left) + config updates (right).
-//!
-//! Demonstrates the core use case for biunion: a node that processes audio
-//! frames while receiving config updates on a separate input. Config changes
-//! the processing behavior (multiplier) without interrupting the data flow.
+//! What we want a biunion for: audio comes in on the left while config updates on the right change how
+//! we process it.
 
 use crate::biunion;
 use crate::biunion::Inputs;

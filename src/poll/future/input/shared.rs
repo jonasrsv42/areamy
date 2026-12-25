@@ -10,23 +10,24 @@ use core::num::NonZeroUsize;
 
 pub(super) struct Inner<T> {
     pub(super) buffer: VecDeque<Input<T>>,
-    /// A Flush was received; the segment's queue is done.
+    /// The Flush was read, so nothing more will come.
     pub(super) closed: bool,
-    /// A send was refused; the next pop wakes Input.
+    /// The node was refused, so the next pop has to wake it.
     pub(super) refused: bool,
-    /// Parked `recv`s.
+    /// The futures that wait in `recv`.
     pub(super) waiters: Waiters,
 }
 
-/// The state both ends share. Only `inner` is a `RefCell`, never borrowed across a wake.
+/// What the two sides share. Only `inner` is a `RefCell`, and we always release its borrow before
+/// we wake anyone, since the waker may use the queue.
 pub(super) struct Shared<T> {
     inner: RefCell<Inner<T>>,
     pub(super) bound: Option<NonZeroUsize>,
-    /// The node's Input phase, woken once room frees after a refusal.
+    /// Woken when a full queue gets room.
     pub(super) input: LocalWaker,
-    /// The node's waker, the one the routine is polled with.
+    /// What the future is polled with.
     pub(super) home: wake::Waker,
-    /// Re-polls the routine at a [recv_with_timeout](super::Receiver::recv_with_timeout) deadline.
+    /// For timeouts.
     pub(super) timer: Timer,
 }
 
@@ -51,7 +52,7 @@ impl<T> Shared<T> {
         }
     }
 
-    /// As [Self::new] left it, keeping the buffer's capacity.
+    /// Make it as good as new, but keep the memory of the buffer.
     pub(super) fn reset(&mut self) {
         let Inner {
             buffer,

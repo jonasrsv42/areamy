@@ -1,5 +1,5 @@
-//! [Local] — the scheduler's half for building the graph on the poll thread: it mints each
-//! node's context. `!Send`, `!Sync`.
+//! Makes the [Context] of every node while the graph is built. It stays on the poll thread, since
+//! the local wakers can't leave it.
 
 use super::Producer;
 use super::treiber::TreiberStack;
@@ -17,14 +17,11 @@ pub(crate) struct Local {
 }
 
 impl Local {
-    /// A new node's context. O(1): an `Arc` for its sync waker, two `Arc` clones, and
-    /// [Self::context_with]'s.
     pub(crate) fn context(&self, id: NodeId) -> Context {
         self.context_with(id, self.producer.waker(id))
     }
 
-    /// A reserved node's context, holding `sync`, the waker handed out at reserve. O(1): an `Rc`
-    /// for its local waker, and an `Arc` and an `Rc` clone.
+    /// The context of a node that was reserved earlier. `sync` is the waker we handed out then.
     pub(crate) fn context_with(&self, id: NodeId, sync: task::Waker) -> Context {
         Context {
             wake: wake::Waker {
@@ -39,17 +36,16 @@ impl Local {
     }
 }
 
-/// A node's same-thread waker.
+/// Wakes a node from the thread that polls it.
 struct Waker {
     id: NodeId,
     stack: Arc<TreiberStack>,
 }
 
 impl LocalWake for Waker {
-    /// O(1): a [TreiberStack::push].
     #[inline]
     fn wake(&self) {
-        // No parker wake: the consumer runs on this thread.
+        // The consumer runs on this thread, so it isn't asleep and we need not wake its parker.
         self.stack.push(self.id);
     }
 }

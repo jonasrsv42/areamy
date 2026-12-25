@@ -1,5 +1,7 @@
 use crate::node::{bifurcation, routine};
 
+/// A [LineRoutine](crate::LineRoutine) with two outputs. New input only comes after [routine::Next]
+/// has given [Option::None] for both.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a bifurcation routine from `{InType}` to (`{LeftType}`, `{RightType}`)",
     note = "needs the supertraits of `BifurcationRoutine` and an explicit `impl BifurcationRoutine<{InType}, {LeftType}, {RightType}> for {Self}`"

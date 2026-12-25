@@ -1,16 +1,15 @@
-//! The deadline of a `*_with_timeout` wait on a [FutureRoutine](super::FutureRoutine) queue.
-
 use crate::poll::limit::deadline_after;
 use crate::poll::timer::{Timer, TimerGuard};
 use core::task::Poll;
 use core::time::Duration;
 use std::time::Instant;
 
-/// Ends a wait at a fixed instant, re-polling the routine then through its [Timer].
+/// A time limit on a wait. When it runs out the [Timer] polls the node again, so that the wait can
+/// end.
 pub(crate) struct Deadline {
-    /// Fixed at the call, not the first poll; saturates (see [deadline_after]).
+    /// Counted from the call, so a late first poll doesn't make the wait longer.
     at: Instant,
-    /// Armed by the first pending poll; dropping it cancels the timer.
+    /// Set by the first poll that has to wait. Dropping it cancels the timer.
     armed: Option<TimerGuard>,
 }
 
@@ -22,8 +21,8 @@ impl Deadline {
         }
     }
 
-    /// Wraps one poll of the wait: `Some` once it resolves, `None` once `at` passes first. A
-    /// resolved wait beats an expired deadline.
+    /// Give it what one poll of the wait returned. We get `None` if time ran out first. If both
+    /// have happened the wait wins.
     pub(crate) fn poll<R>(&mut self, wait: Poll<R>, timer: &Timer) -> Poll<Option<R>> {
         let poll = match wait {
             Poll::Ready(result) => Poll::Ready(Some(result)),
@@ -31,7 +30,7 @@ impl Deadline {
             Poll::Pending => Poll::Pending,
         };
         match &poll {
-            // Resolving releases the timer at once; a fired key cancels as a no-op.
+            // The wait is over, so let go of the timer now. If it has fired this does nothing.
             Poll::Ready(_) => self.armed = None,
             Poll::Pending => {
                 if self.armed.is_none() {

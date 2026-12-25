@@ -1,16 +1,11 @@
-//! The poll graph, built on its thread by [GraphBuilder]s.
+//! A poll graph is built on the thread that runs it, so its nodes need not be [Send].
 //!
-//! Two stages, so wakers exist before their thread runs:
+//! But producers on other threads want a waker before that. So a node can be [Reserved] early,
+//! which gives us its waker, and get its [Slot] when the graph is built. Both carry the type of
+//! their thread and are used up, so a node can't land in the wrong graph or land twice.
 //!
-//! - [Thread::reserve](crate::poll::Thread::reserve), before the thread runs: reserves a node and
-//!   hands out its cross-thread waker.
-//! - [Graph], on the poll thread: [Graph::slot] makes a new node's [Slot], [Graph::claim] a
-//!   reserved node's, and [Graph::add] places a pollable in it.
-//!
-//! [Reserved] and [Slot] carry their thread's type and move into their node, so one from another
-//! thread type's graph doesn't compile, and none is placed twice. One poll thread per type, so its
-//! graph is the only one of that type; a slot of another thread of the same type breaks that
-//! contract, and lands unchecked.
+//! This only holds with one poll thread per [ThreadId] type. Two threads that share a type have
+//! graphs of the same type, and nothing checks that a slot goes back to the right one.
 
 mod reservations;
 mod slot;
@@ -31,45 +26,43 @@ use alloc::vec::Vec;
 /// A node's index in its thread's graph.
 pub(crate) type NodeId = usize;
 
-/// A pollable placed in its slot, and the context it's polled with.
+/// A pollable and the context it's polled with.
 pub(crate) struct Placed<'params, ThreadIdType: ThreadId> {
     pub(crate) pollable: Box<dyn Pollable<ThreadId = ThreadIdType> + 'params>,
     pub(crate) cx: Context,
 }
 
-/// The poll loop's nodes, each at its id; a finished one is `None`.
+/// The nodes while the thread runs, each at its id. One that is done is `None`.
 pub(crate) struct Runtime<'params, ThreadIdType: ThreadId> {
     pub(crate) nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
 
-/// The graph being built on the poll thread. `!Send`.
+/// The graph while it is being built, on the thread that will run it.
 pub struct Graph<'params, ThreadIdType: ThreadId> {
-    /// Mints each node's context.
+    /// Makes each node's context.
     local: Local,
-    /// Made the consumer of this graph's wakes by [Self::finish].
+    /// Becomes the consumer once we know how many nodes there are.
     uninit: Uninit,
-    /// A place per id handed out, reserved ones included; `None` until added.
+    /// One place per id, also for the reserved ones. `None` until its node is added.
     nodes: Vec<Option<Placed<'params, ThreadIdType>>>,
 }
 
 impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
-    /// A new node's slot. O(1) amortized: an `Arc` for its sync waker, two `Arc` clones, and
-    /// [Self::claim]'s.
+    /// A place for a new node. It comes with the [Context] of the node before there is a node, so
+    /// we can make the node with its own wakers.
     pub fn slot(&mut self) -> Slot<ThreadIdType> {
         let id = self.nodes.len();
         self.nodes.push(None);
         Slot::new(id, self.local.context(id))
     }
 
-    /// A reserved node's slot, its context holding the waker handed out at reserve. O(1): an `Rc`
-    /// for its local waker, and an `Arc` and an `Rc` clone.
+    /// The place of a node that was reserved earlier. The waker it was reserved with wakes it.
     pub fn claim(&self, reserved: Reserved<ThreadIdType>) -> Slot<ThreadIdType> {
         let cx = self.local.context_with(reserved.id, reserved.waker);
         Slot::new(reserved.id, cx)
     }
 
-    /// Places `pollable` in `slot`: the runtime polls it with the slot's context. A slot past the
-    /// graph drops it. O(1): a box.
+    /// Put `pollable` in its place. The thread will poll it with the slot's [Context].
     pub fn add(
         &mut self,
         slot: Slot<ThreadIdType>,
@@ -79,9 +72,9 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
             pollable: Box::new(pollable),
             cx: slot.cx,
         };
-        // In range and unplaced: the thread type's one graph hands out each id once, and slots
-        // move. Out of range only for another thread's slot of this type, which breaks the one
-        // thread per type contract: a guard, printed and dropped.
+        // The slots of this graph are always in range, and still empty since adding uses the slot
+        // up. Only a slot from another thread of the same type can miss, and there should be no
+        // such thread. Print and drop it.
         let Some(place) = self.nodes.get_mut(slot.id) else {
             #[cfg(not(feature = "silent"))]
             added_past_the_graph(slot.id, self.nodes.len());
@@ -90,9 +83,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
         *place = Some(placed);
     }
 
-    /// The runtime, each node at its id, and the consumer of their wakes. O(n).
-    ///
-    /// Fails for a slot never added, reserved or made.
+    /// Done building. Errors if a slot was never filled.
     pub(crate) fn finish(self) -> Result<(Runtime<'params, ThreadIdType>, Consumer), Error> {
         if let Some(id) = self.nodes.iter().position(Option::is_none) {
             return Err(fatal!("graph: slot {} is empty", id));
@@ -102,20 +93,16 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
     }
 }
 
-/// Prints a slot added past the graph: one of another thread's of the same type. Cold and out of
-/// line, so the add itself needs no stack frame.
+/// Out of line, so that the add itself needs no stack frame.
 #[cfg(not(feature = "silent"))]
 #[cold]
 #[inline(never)]
 fn added_past_the_graph(id: NodeId, n: usize) {
-    eprintln!("added slot {id}, past the graph of {n} ids");
+    crate::thread::isolate::isolate(|| eprintln!("added slot {id}, past the graph of {n} ids"));
 }
 
-/// One-shot builder for poll graph nodes.
-///
-/// Made on any thread ([Send]); [GraphBuilder::build] runs once on the poll thread and adds its
-/// nodes to the [Graph]. `'params` bounds how long the pollables it adds may hold borrows captured
-/// from the surrounding scope.
+/// Adds nodes to a [Graph]. We make it on any thread and move it to the poll thread, where it
+/// builds once. That is why it must be [Send] while the nodes it adds need not be.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be added to a `{ThreadIdType}` poll thread",
     note = "a poll thread runs whole poll nodes, not a side of one; another kind runs its own way, e.g. a work node on a thread of its own by `stream`"

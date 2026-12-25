@@ -3,16 +3,16 @@ use crate::graph::{Add, Edge, Multiplicity, Out, Select, Unary};
 use crate::thread::Threaded;
 use crate::work::{DynSink, Workable};
 
-/// [`Upstream`] is a work node something can own: a single-sided node, or a node moved
-/// at a side with [crate::At::at]. Owning edges ([crate::Via]) and readers
-/// ([crate::Reads]) take it through here.
+/// An [`Upstream`] is a work node that can be moved into the one that will schedule it.
+///
+/// If it has several outputs we first pick one with `router.at(Left)`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "only a work node with an output can be owned here; if it has several, move one with `at`: `at_mut` / `at_ref` only borrow",
     note = "to connect without owning, use `pushes`, or `tee` to read, from an open output, e.g. after `.output()`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {
-    /// Feeds `sink` (from the node's side) and hands the node over to be owned.
+    /// Connect the output of the node to `sink`, then hand over the node to its new owner.
     fn feed(
         self,
         sink: Box<DynSink<'params, Self::Message>>,

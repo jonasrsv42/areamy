@@ -1,27 +1,21 @@
 #!/usr/bin/env bash
-# Check how many errors the compiler prints for each wrong graph.
+# Check how many errors the compiler prints for each wrong graph in tests/diagnostics/cases, and
+# their codes, against tests/diagnostics/expected.txt. A `compile_fail` doctest can check the code
+# but not that one mistake prints one error.
 #
-# The `compile_fail` doctests in src/graph/misuse.rs pin which error a wrong graph gives, not
-# how many. This builds the library, compiles every tests/diagnostics/cases/*.rs against it
-# (one wrong graph each), and compares the error count and the sorted error codes of each
-# with tests/diagnostics/expected.txt. Any difference fails.
+# A `// hint: words` line in a case also requires those words in its first error. Use our own words
+# there, since rustc's change between versions.
 #
-# Counts and codes are compared. Of the wording, only what a case asks for: a line
-# `// hint: words` in a case means its first error must contain those words. Pin the crate's
-# own words there, such as a note's `at(Multiplicity)`, not rustc's, which change between versions.
-#
-# The counts belong to the compiler as much as to the crate, and a new rustc can change them.
-# A failure after a toolchain change means: read the full output this leaves under
-# target/diagnostics/output/, and re-bless if it still reads well. expected.txt records the
-# rustc it was written with.
+# A new rustc can change the counts too. Then read target/diagnostics/output/ and re-bless if it
+# still reads well.
 #
 # Usage, from any directory:
 #   scripts/diagnostics-check.sh            # check
 #   scripts/diagnostics-check.sh --bless    # rewrite expected.txt (alias: --update)
 #   cargo test -- --ignored diagnostics     # the same check as a test
 #
-# Builds into target/diagnostics (override: DIAGNOSTICS_TARGET_DIR), a target directory of
-# its own, so it can run while another cargo holds the main one.
+# Builds into target/diagnostics (override: DIAGNOSTICS_TARGET_DIR), so that it can run while
+# another cargo holds the main target directory.
 set -euo pipefail
 
 bless=false

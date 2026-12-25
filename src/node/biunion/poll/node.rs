@@ -175,7 +175,7 @@ where
     /// must be `Clone`. Data that isn't leaves by one edge: `node.via(consumer)`.
     pub fn output(self) -> Biunion<'params, LeftKind, RightKind, Sync, T>
     where
-        T::Out: Clone + Send + core::marker::Sync,
+        T::Out: Clone + Send,
     {
         Biunion {
             factory: self.factory,
@@ -229,7 +229,7 @@ where
     LeftKind: InputKind,
     RightKind: InputKind,
     T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
+    T::Out: Clone + Send,
 {
     fn add(&mut self, connection: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.output.add(connection);
@@ -242,7 +242,7 @@ where
     LeftKind: InputKind,
     RightKind: InputKind,
     T: Types<'params>,
-    T::Out: Clone + Send + core::marker::Sync,
+    T::Out: Clone + Send,
 {
     type Sink = DynSink<'params, Self::Message>;
 }

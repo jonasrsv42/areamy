@@ -21,7 +21,7 @@ pub trait Tees: Outputs<Unary> {
     /// Adds a buffered output to this node and returns its reader.
     fn tee<DataType>(&mut self) -> Result<Reader<Self::Message>, Error>
     where
-        Self::Message: Message<Data = DataType> + Send + Sync,
+        Self::Message: Message<Data = DataType> + Send,
         Sender<Self::Message>: BoxAs<Self::Sink>,
     {
         let buffer = Receiver::new();
@@ -40,7 +40,7 @@ impl<MessageType> Reader<MessageType> {
     }
 }
 
-impl<MessageType: Message + Send + Sync> crate::reader::Reader for Reader<MessageType> {
+impl<MessageType: Message + Send> crate::reader::Reader for Reader<MessageType> {
     type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {

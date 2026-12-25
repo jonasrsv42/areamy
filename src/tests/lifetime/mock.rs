@@ -18,6 +18,7 @@ use crate::{
     bifurcation, biunion,
 };
 use alloc::collections::VecDeque;
+use core::cell::Cell;
 
 // ---- Thread markers -------------------------------------------------------
 
@@ -268,19 +269,22 @@ pub(super) fn box_borrowing_sink<'a>(s: BorrowingSink<'a>) -> Box<DynSink<'a, Me
 // Routines whose messages borrow (sync)
 // ============================================================
 
-/// Trims each `&str`: the output is a slice of the input's text.
-#[derive(Default)]
-pub(super) struct Trim<'a>(VecDeque<&'a str>);
+/// Data that borrows and is not [Sync]: a message is moved between threads, never shared.
+pub(super) type Word<'a> = Cell<&'a str>;
 
-impl<'a> crate::Send<&'a str> for Trim<'a> {
-    fn send(&mut self, message: &'a str) -> Result<(), Error> {
-        self.0.push_back(message.trim());
+/// Trims each [Word]: the output is a slice of the input's text.
+#[derive(Default)]
+pub(super) struct Trim<'a>(VecDeque<Word<'a>>);
+
+impl<'a> crate::Send<Word<'a>> for Trim<'a> {
+    fn send(&mut self, message: Word<'a>) -> Result<(), Error> {
+        self.0.push_back(Cell::new(message.get().trim()));
         Ok(())
     }
 }
 
-impl<'a> crate::Next<&'a str> for Trim<'a> {
-    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+impl<'a> crate::Next<Word<'a>> for Trim<'a> {
+    fn next(&mut self) -> Result<Option<Word<'a>>, Error> {
         Ok(self.0.pop_front())
     }
 }
@@ -291,34 +295,35 @@ impl crate::Flush for Trim<'_> {
     }
 }
 
-impl<'a> LineRoutine<&'a str, &'a str> for Trim<'a> {}
+impl<'a> LineRoutine<Word<'a>, Word<'a>> for Trim<'a> {}
 
 /// Splits `key=value` at the first `=`: the trimmed key goes left, the value right.
 #[derive(Default)]
 pub(super) struct SplitKey<'a> {
-    left: VecDeque<&'a str>,
-    right: VecDeque<&'a str>,
+    left: VecDeque<Word<'a>>,
+    right: VecDeque<Word<'a>>,
 }
 
-impl<'a> crate::Send<&'a str> for SplitKey<'a> {
-    fn send(&mut self, message: &'a str) -> Result<(), Error> {
-        let (key, value) = message
+impl<'a> crate::Send<Word<'a>> for SplitKey<'a> {
+    fn send(&mut self, message: Word<'a>) -> Result<(), Error> {
+        let text = message.get();
+        let (key, value) = text
             .split_once('=')
-            .ok_or_else(|| crate::fatal!("no key in {message}"))?;
-        self.left.push_back(key.trim());
-        self.right.push_back(value.trim());
+            .ok_or_else(|| crate::fatal!("no key in {text}"))?;
+        self.left.push_back(Cell::new(key.trim()));
+        self.right.push_back(Cell::new(value.trim()));
         Ok(())
     }
 }
 
-impl<'a> crate::Next<&'a str, bifurcation::Left> for SplitKey<'a> {
-    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+impl<'a> crate::Next<Word<'a>, bifurcation::Left> for SplitKey<'a> {
+    fn next(&mut self) -> Result<Option<Word<'a>>, Error> {
         Ok(self.left.pop_front())
     }
 }
 
-impl<'a> crate::Next<&'a str, bifurcation::Right> for SplitKey<'a> {
-    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+impl<'a> crate::Next<Word<'a>, bifurcation::Right> for SplitKey<'a> {
+    fn next(&mut self) -> Result<Option<Word<'a>>, Error> {
         Ok(self.right.pop_front())
     }
 }
@@ -329,28 +334,28 @@ impl crate::Flush for SplitKey<'_> {
     }
 }
 
-impl<'a> BifurcationRoutine<&'a str, &'a str, &'a str> for SplitKey<'a> {}
+impl<'a> BifurcationRoutine<Word<'a>, Word<'a>, Word<'a>> for SplitKey<'a> {}
 
 /// Passes both sides on unchanged.
 #[derive(Default)]
-pub(super) struct Merge<'a>(VecDeque<&'a str>);
+pub(super) struct Merge<'a>(VecDeque<Word<'a>>);
 
-impl<'a> crate::Send<&'a str, biunion::Left> for Merge<'a> {
-    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+impl<'a> crate::Send<Word<'a>, biunion::Left> for Merge<'a> {
+    fn send(&mut self, message: Word<'a>) -> Result<(), Error> {
         self.0.push_back(message);
         Ok(())
     }
 }
 
-impl<'a> crate::Send<&'a str, biunion::Right> for Merge<'a> {
-    fn send(&mut self, message: &'a str) -> Result<(), Error> {
+impl<'a> crate::Send<Word<'a>, biunion::Right> for Merge<'a> {
+    fn send(&mut self, message: Word<'a>) -> Result<(), Error> {
         self.0.push_back(message);
         Ok(())
     }
 }
 
-impl<'a> crate::Next<&'a str> for Merge<'a> {
-    fn next(&mut self) -> Result<Option<&'a str>, Error> {
+impl<'a> crate::Next<Word<'a>> for Merge<'a> {
+    fn next(&mut self) -> Result<Option<Word<'a>>, Error> {
         Ok(self.0.pop_front())
     }
 }
@@ -361,7 +366,7 @@ impl crate::Flush for Merge<'_> {
     }
 }
 
-impl<'a> BiunionRoutine<&'a str, &'a str, &'a str> for Merge<'a> {}
+impl<'a> BiunionRoutine<Word<'a>, Word<'a>, Word<'a>> for Merge<'a> {}
 
 /// A signal that borrows.
 #[derive(Debug, Clone, PartialEq, Eq)]

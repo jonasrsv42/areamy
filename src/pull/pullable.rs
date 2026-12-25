@@ -18,7 +18,7 @@ mod default;
 /// TL;DR it lets us skip a few mutexes, condvars and moves.
 pub trait Pullable: Threaded + Send {
     /// The [graph::Message] this [Pullable] yields
-    type Message: graph::Message + Send + Sync;
+    type Message: graph::Message + Send;
 
     fn pull(&mut self) -> Result<Self::Message, Error>;
 
@@ -36,8 +36,8 @@ pub trait Pullable: Threaded + Send {
     ) -> Line<InType, OutType, SignalType, Self::ThreadId, RoutineType, Self>
     where
         Self: Sized + Pullable<Message = Message<InType, SignalType>>,
-        InType: Send + Sync,
-        OutType: Send + Sync,
+        InType: Send,
+        OutType: Send,
         SignalType: Origin + Send + Sync,
         RoutineType: LineRoutine<InType, OutType>,
     {

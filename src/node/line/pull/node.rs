@@ -12,8 +12,8 @@ use alloc::collections::VecDeque;
 /// and process its [LineRoutine] until it produces some output.
 pub struct Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
-    InType: Send + Sync,
-    OutType: Send + Sync,
+    InType: Send,
+    OutType: Send,
     SignalType: Origin + Send + Sync,
     ThreadIdType: ThreadId,
     LineRoutineType: LineRoutine<InType, OutType>,
@@ -35,8 +35,8 @@ impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> T
     for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    InType: Send + Sync,
-    OutType: Send + Sync,
+    InType: Send,
+    OutType: Send,
     SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<InType, OutType>,
     PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
@@ -48,8 +48,8 @@ impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> P
     for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    InType: Send + Sync,
-    OutType: Send + Sync,
+    InType: Send,
+    OutType: Send,
     SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<InType, OutType>,
     PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
@@ -103,8 +103,8 @@ impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
     Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
 where
     ThreadIdType: ThreadId,
-    InType: Send + Sync,
-    OutType: Send + Sync,
+    InType: Send,
+    OutType: Send,
     SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<InType, OutType>,
     PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,

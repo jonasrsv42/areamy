@@ -80,7 +80,7 @@ where
     /// Resolve the left input to [`Sync`]: a sync→poll bridge woken by its reserved node.
     pub fn input(self) -> Biunion<'params, Sync, RightKind, OutKind, T>
     where
-        T::Left: Send + core::marker::Sync,
+        T::Left: Send,
     {
         let node = self.into_node();
         let reserved = node.input.left;
@@ -111,7 +111,7 @@ where
     /// Resolve the right input to [`Sync`]: a sync→poll bridge woken by its reserved node.
     pub fn input(self) -> Biunion<'params, LeftKind, Sync, OutKind, T>
     where
-        T::Right: Send + core::marker::Sync,
+        T::Right: Send,
     {
         let node = self.into_node();
         let reserved = node.input.right;

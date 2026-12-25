@@ -58,7 +58,7 @@ pub struct WriterBuffer<MessageType, ThreadIdType> {
 
 impl<MessageType, ThreadIdType> WriterBuffer<MessageType, ThreadIdType>
 where
-    MessageType: graph::Message + Send + Sync,
+    MessageType: graph::Message + Send,
     ThreadIdType: ThreadId,
 {
     pub fn new() -> Self {
@@ -81,7 +81,7 @@ where
 
 impl<MessageType, ThreadIdType> Default for WriterBuffer<MessageType, ThreadIdType>
 where
-    MessageType: graph::Message + Send + Sync,
+    MessageType: graph::Message + Send,
     ThreadIdType: ThreadId,
 {
     fn default() -> Self {
@@ -109,7 +109,7 @@ impl<MessageType, ThreadIdType: ThreadId> Threaded for WriterBuffer<MessageType,
 /// [WriterBuffer] is [Pullable] - it serves as the root node of a [Pullable] subgraph.
 impl<MessageType, ThreadIdType> Pullable for WriterBuffer<MessageType, ThreadIdType>
 where
-    MessageType: graph::Message + Send + Sync,
+    MessageType: graph::Message + Send,
     ThreadIdType: ThreadId,
 {
     type Message = MessageType;

@@ -19,9 +19,9 @@ use core::marker::PhantomData;
 /// The types a [Bifurcation] is built from. Bounds live here once, so impls take a single
 /// `T: Types`.
 pub trait Types {
-    type In: Send + Sync;
-    type Left: Clone + Send + Sync;
-    type Right: Clone + Send + Sync;
+    type In: Send;
+    type Left: Clone + Send;
+    type Right: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
     type Routine: BifurcationRoutine<Self::In, Self::Left, Self::Right>;
@@ -44,9 +44,9 @@ pub struct BifurcationConstraint<InType, LeftType, RightType, SignalType, Thread
 impl<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType> Types
     for BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>
 where
-    InType: Send + Sync,
-    LeftType: Clone + Send + Sync,
-    RightType: Clone + Send + Sync,
+    InType: Send,
+    LeftType: Clone + Send,
+    RightType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BifurcationRoutine<InType, LeftType, RightType>,
@@ -168,9 +168,9 @@ impl<'params, InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType
         BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
     >
 where
-    InType: Send + Sync,
-    LeftType: Clone + Send + Sync,
-    RightType: Clone + Send + Sync,
+    InType: Send,
+    LeftType: Clone + Send,
+    RightType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
     RoutineType: BifurcationRoutine<InType, LeftType, RightType>,

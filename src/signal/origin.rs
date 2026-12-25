@@ -1,4 +1,4 @@
-//! Track the [Origin] and path of signals passing through the graph.
+//! [Origin] tells one signal from another.
 use core::fmt::Debug;
 
 /// [`Origin`] is what makes a signal recognisable. We send a signal in, and when one comes out the

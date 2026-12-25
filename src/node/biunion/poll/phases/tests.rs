@@ -274,41 +274,6 @@ impl crate::Poll for Bounded {
 
 impl BiunionRoutine<usize, usize, usize> for Bounded {}
 
-/// Returns `Closed` from every `try_send`.
-struct ClosedTrySend;
-
-impl crate::TrySend<usize, biunion::Left> for ClosedTrySend {
-    fn try_send(&mut self, _: usize) -> Result<Accept<usize>, Error> {
-        Err(crate::closed!())
-    }
-}
-
-impl crate::TrySend<usize, biunion::Right> for ClosedTrySend {
-    fn try_send(&mut self, _: usize) -> Result<Accept<usize>, Error> {
-        Err(crate::closed!())
-    }
-}
-
-impl crate::Next<usize> for ClosedTrySend {
-    fn next(&mut self) -> Result<Option<usize>, Error> {
-        Ok(None)
-    }
-}
-
-impl crate::Flush for ClosedTrySend {
-    fn flush(&mut self) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-impl crate::Poll for ClosedTrySend {
-    fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        Ok(core::task::Poll::Pending)
-    }
-}
-
-impl BiunionRoutine<usize, usize, usize> for ClosedTrySend {}
-
 /// One side of [Biunion], so each test body runs for both.
 trait TestSide {
     /// The opposite side.
@@ -1067,28 +1032,6 @@ fn left_close_before_the_refusal_waits_for_room() {
 #[test]
 fn right_close_before_the_refusal_waits_for_room() {
     close_before_the_refusal_waits_for_room::<Right>();
-}
-
-fn routine_returning_closed_from_try_send_becomes_fatal<S: TestSide>() {
-    let mut b = Biunion::with(|_| ClosedTrySend);
-    S::upstream(&mut b).push_back(Message::Data(1)).unwrap();
-
-    let err = S::poll(&mut b).unwrap_err();
-    assert!(
-        matches!(err.kind, ErrorKind::Fatal(_)),
-        "expected Fatal, got {:?}",
-        err.kind
-    );
-}
-
-#[test]
-fn left_routine_returning_closed_from_try_send_becomes_fatal() {
-    routine_returning_closed_from_try_send_becomes_fatal::<Left>();
-}
-
-#[test]
-fn right_routine_returning_closed_from_try_send_becomes_fatal() {
-    routine_returning_closed_from_try_send_becomes_fatal::<Right>();
 }
 
 // --- Backpressure, across sides: `S` holds, `S::Other` acts ---

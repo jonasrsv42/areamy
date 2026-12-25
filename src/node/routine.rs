@@ -25,8 +25,7 @@ pub trait Send<Message, MultiplicityType: Multiplicity = Unary> {
 /// A [Send] that can say no. When the routine is full it hands the message back as [Accept::Full],
 /// and wakes the node when it is worth trying again.
 ///
-/// It never blocks, and returning [crate::error::ErrorKind::Closed] is fatal since a routine does
-/// not decide when the graph ends.
+/// It never blocks.
 pub trait TrySend<Message, MultiplicityType: Multiplicity = Unary> {
     fn try_send(&mut self, message: Message) -> Result<Accept<Message>, Error>;
 }

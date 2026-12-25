@@ -18,12 +18,14 @@ use crate::error::Error;
 use crate::graph::{self, Add, Edge, Get, In, Out, Outputs};
 use crate::message::Message;
 use crate::node::biunion::{self, Inputs};
+use crate::node::poll::factory::{IntoRoutineFactory, Wakers};
 use crate::poll::DynSink;
 use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
 use crate::poll::input;
 use crate::poll::thread::Thread;
 use crate::thread::{ThreadId, Threaded};
+use crate::wake::LocalWaker;
 use core::marker::PhantomData;
 
 pub mod build;
@@ -108,15 +110,16 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Biunion] with no end wired.
+    /// Create a [Biunion] with no end wired, running `routine`: an async fn, or a
+    /// [RoutineFactory](crate::poll::RoutineFactory).
     ///
     /// Resolve inputs and output via wiring methods:
     /// - `.at(Left).input()` / `.at(Right).input()` → Sync input
     /// - `up.via(node.at(Left))` / `up.via(node.at(Right))` → Async input
     /// - `.output()` → Sync output
-    pub fn biunion<LeftType, RightType, OutType, SignalType, FactoryType>(
+    pub fn biunion<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
-        factory: FactoryType,
+        routine: RoutineType,
     ) -> Biunion<
         'params,
         Deferred,
@@ -125,10 +128,12 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
+        RoutineType:
+            IntoRoutineFactory<'params, Wakers<Inputs<LocalWaker>>, Marker, Factory = FactoryType>,
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Biunion::deferred(factory, self.reservations())
+        Biunion::deferred(routine.into_factory(), self.reservations())
     }
 }
 

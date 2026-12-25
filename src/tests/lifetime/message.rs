@@ -186,15 +186,10 @@ fn poll_nodes_carry_borrowed_messages() {
     let cue = String::from("end");
 
     let mut thread = poll::Thread::<PollThread>::new();
-    let head = thread.line(poll::FutureRoutine::factory(trim)).input();
+    let head = thread.line(trim).input();
     let mut left = work::Writer::of(&head).unwrap();
-    let tail = head
-        .via(thread.line(poll::FutureRoutine::factory(trim)))
-        .unwrap();
-    let merge = thread
-        .biunion(poll::FutureRoutine::factory(alternate))
-        .at(biunion::Right)
-        .input();
+    let tail = head.via(thread.line(trim)).unwrap();
+    let merge = thread.biunion(alternate).at(biunion::Right).input();
     let mut right = work::Writer::of(&merge.at_ref(biunion::Right)).unwrap();
     let mut merge = tail.via(merge.at(biunion::Left)).unwrap().output();
     let mut seen = merge.tee().unwrap();
@@ -232,15 +227,9 @@ fn borrowed_messages_bridge_work_and_poll() {
     let mut writer = work::Writer::of(&router).unwrap();
 
     let mut thread = poll::Thread::<PollThread>::new();
-    let mut bridge = thread
-        .line(poll::FutureRoutine::factory(trim))
-        .input()
-        .output();
+    let mut bridge = thread.line(trim).input().output();
     let values = Receiver::new();
-    let direct = thread
-        .line(poll::FutureRoutine::factory(trim))
-        .input()
-        .sink(values.sender());
+    let direct = thread.line(trim).input().sink(values.sender());
     router.at_mut(bifurcation::Left).pushes(&bridge).unwrap();
     router.at_mut(bifurcation::Right).pushes(&direct).unwrap();
 

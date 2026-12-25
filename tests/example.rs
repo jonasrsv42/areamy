@@ -1,5 +1,4 @@
 use areamy::error::Error;
-use areamy::poll::future::FutureRoutine;
 use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::thread::Join;
 use areamy::work::Line;
@@ -150,13 +149,10 @@ async fn double(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Err
 fn poll_chain() -> Result<(), Error> {
     let mut io = poll::Thread::<IoThread>::new();
 
-    let inputs = io.line(FutureRoutine::factory(double)).input();
+    let inputs = io.line(double).input();
     let mut writer = inputs.writer()?;
 
-    let mut outputs = inputs
-        .via(io.line(FutureRoutine::factory(double)))?
-        .via(io.line(FutureRoutine::factory(double)))?
-        .output();
+    let mut outputs = inputs.via(io.line(double))?.via(io.line(double))?.output();
     let mut reader = outputs.tee()?;
     io.add(outputs);
 

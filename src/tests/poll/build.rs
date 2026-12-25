@@ -44,7 +44,7 @@ fn forgotten_deferred_node_fails_at_build() -> Result<(), Error> {
     let mut writer = head.writer::<usize>()?;
     let tail = head.via(thread.line(PollDouble::new))?;
     thread.add(tail);
-    let _orphan = thread.line::<usize, usize, Trackable<&'static str>, _>(PollDouble::new);
+    let _orphan = thread.line::<usize, usize, Trackable<&'static str>, _, _, _>(PollDouble::new);
 
     std::thread::scope(|s| {
         let handle = thread.start(s);

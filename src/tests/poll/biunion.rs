@@ -251,10 +251,8 @@ fn double(input: input::Receiver<usize>, output: output::Sender<usize>) -> BoxFu
 fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
     let mut thread = poll::Thread::<IoThread>::new();
-    let merge = thread
-        .biunion(future::FutureRoutine::factory(left_plus_hundred))
-        .output();
-    let parent = thread.line(future::FutureRoutine::factory(double)).input();
+    let merge = thread.biunion(left_plus_hundred).output();
+    let parent = thread.line(double).input();
     let mut writer = parent.writer()?;
     let mut merge = parent
         .via(merge.at(biunion::Left))?
@@ -281,10 +279,9 @@ fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
 #[test]
 fn forgotten_biunion_fails_at_build() -> Result<(), Error> {
     let mut thread = poll::Thread::<IoThread>::new();
-    let _orphan = thread.biunion::<usize, usize, usize, Trackable<&'static str>, _>(
-        future::FutureRoutine::factory(left_plus_hundred),
-    );
-    let node = thread.line(future::FutureRoutine::factory(double)).input();
+    let _orphan =
+        thread.biunion::<usize, usize, usize, Trackable<&'static str>, _, _, _>(left_plus_hundred);
+    let node = thread.line(double).input();
     let mut writer = node.writer::<usize>()?;
     thread.add(node);
 

@@ -1,7 +1,7 @@
 // A work node `via` a poll node on another thread: the thread mismatch prints too, and first.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, FutureRoutine};
+use areamy::poll;
 use areamy::work::{Line, LineConstraint};
 use areamy::{DefaultThread, Trackable, Via, Writes};
 
@@ -12,7 +12,7 @@ fn main() -> Result<(), areamy::error::Error> {
     let head: Line<'_, LineConstraint<usize, usize, Trackable<&'static str>, DefaultThread, Pass>> =
         Line::of(pass());
     let _input = head.writer()?;
-    let tail = other.line::<_, _, Trackable<&'static str>, _>(FutureRoutine::factory(forward));
+    let tail = other.line::<_, _, Trackable<&'static str>, _, _, _>(forward);
     let _node = head.via(tail)?;
     Ok(())
 }

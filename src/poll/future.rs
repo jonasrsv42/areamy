@@ -7,7 +7,7 @@
 //! ```
 //! use areamy::Error;
 //! use areamy::biunion::Inputs;
-//! use areamy::poll::future::{FutureRoutine, Input, Receiver, Sender};
+//! use areamy::poll::future::{Input, Receiver, Sender};
 //! use areamy::poll::try_join;
 //!
 //! async fn triple(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
@@ -28,17 +28,18 @@
 //! # use areamy::{At, DefaultThread, Writes, poll, biunion::{Left, Right}};
 //! # fn main() -> Result<(), Error> {
 //! # let mut thread = poll::Thread::<DefaultThread>::new();
-//! let line = thread.line(FutureRoutine::factory(triple));
-//! let merge = thread.biunion(FutureRoutine::factory(merge));
+//! let line = thread.line(triple);
+//! let merge = thread.biunion(merge);
 //! # let _writer = line.input().writer::<usize>()?;
 //! # let _writer = merge.at(Left).input().at(Right).input().at_ref(Left).writer::<usize>()?;
 //! # Ok(())
 //! # }
 //! ```
 //!
-//! A closure needs its parameters' types written,
-//! `|input: Receiver<_>, output: Sender<_>| async move { .. }`. [once::factory] runs one
-//! segment, from an [FnOnce]. For concurrent sub-tasks, use
+//! A closure is passed the same way with its parameters' types written,
+//! `|input: Receiver<_>, output: Sender<_>| async move { .. }`. The async fn runs once per segment,
+//! so a closure can't move a capture into its future: [once::factory] runs one segment, from an
+//! [FnOnce]. For concurrent sub-tasks, use
 //! [try_join](fn@super::try_join) or [race](fn@super::race).
 //!
 //! # New shapes
@@ -54,8 +55,8 @@
 //!
 //! ```
 //! use areamy::graph::Multiplicity;
-//! use areamy::poll::future::{FutureRoutine, Input, Receiver, Receivers, Sender, Senders, input, output};
-//! use areamy::poll::{Context, RoutineFactory, Wakers};
+//! use areamy::poll::future::{Input, Receiver, Receivers, Sender, Senders, input, output};
+//! use areamy::poll::{Context, IntoRoutineFactory, RoutineFactory, Wakers};
 //! use areamy::{Accept, Error, Next, TrySend, wake::LocalWaker};
 //! use std::num::NonZeroUsize;
 //!
@@ -120,11 +121,16 @@
 //! }
 //!
 //! type DuoWakers = Wakers<Duo<LocalWaker>, Duo<LocalWaker>>;
-//! fn node<'params>(
-//!     factory: impl RoutineFactory<'params, DuoWakers, Routine: TrySend<u8, First> + Next<u8, First>>,
+//! fn node<'params, Marker>(
+//!     routine: impl IntoRoutineFactory<
+//!         'params,
+//!         DuoWakers,
+//!         Marker,
+//!         Factory: RoutineFactory<'params, DuoWakers, Routine: TrySend<u8, First> + Next<u8, First>>,
+//!     >,
 //! ) {
 //! }
-//! node(FutureRoutine::factory(relay));
+//! node(relay);
 //! ```
 
 mod deadline;

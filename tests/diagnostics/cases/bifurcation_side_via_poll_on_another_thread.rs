@@ -1,7 +1,7 @@
 // A bifurcation side `via` a poll node on another thread: the thread mismatch prints first.
 #![allow(unused)]
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::poll::{self, FutureRoutine};
+use areamy::poll;
 use areamy::work::{Bifurcation, BifurcationConstraint};
 use areamy::{At, DefaultThread, Trackable, Via, bifurcation};
 
@@ -13,7 +13,7 @@ fn main() -> Result<(), areamy::error::Error> {
         '_,
         BifurcationConstraint<usize, usize, usize, Trackable<&'static str>, DefaultThread, Split>,
     > = Bifurcation::of(split());
-    let tail = other.line::<_, _, Trackable<&'static str>, _>(FutureRoutine::factory(forward));
+    let tail = other.line::<_, _, Trackable<&'static str>, _, _, _>(forward);
     let _node = router.at(bifurcation::Left).via(tail)?;
     Ok(())
 }

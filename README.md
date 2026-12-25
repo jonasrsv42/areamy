@@ -76,7 +76,8 @@ std::thread::scope(|s| -> Result<(), areamy::Error> {
 
 ## Async stages
 
-A routine is a plain `async fn`. A `Flush` ends its loop, and the next segment starts it again:
+A routine is a plain `async fn`, or a closure with its parameter types written. A `Flush` ends its
+loop, and the next segment starts it again:
 
 ```rust
 use areamy::poll::future::{Input, Receiver, Sender};
@@ -93,16 +94,16 @@ Nodes are minted by their thread and wired with the same verbs. `.input()` and `
 where the async part meets the rest of the program:
 
 ```rust
-use areamy::poll::{self, FutureRoutine};
+use areamy::poll;
 use areamy::{Tees, Via, Writes};
 
 let mut io = poll::Thread::<IoThread>::new();
 
-let inputs = io.line(FutureRoutine::factory(double)).input();
+let inputs = io.line(double).input();
 let writer = inputs.writer()?;
 
 let mut outputs = inputs
-    .via(io.line(FutureRoutine::factory(double)))?
+    .via(io.line(double))?
     .output();
 let reader = outputs.tee()?;
 io.add(outputs);

@@ -1,4 +1,4 @@
-//! Bidi streaming integration test using [FutureRoutine].
+//! Bidi streaming integration test using an async closure as a routine.
 //!
 //! Demonstrates async connect → concurrent writer + reader via
 //! [areamy::poll::try_join], with flush triggering half-close and
@@ -6,7 +6,6 @@
 
 use areamy::error::Error;
 use areamy::poll;
-use areamy::poll::future::FutureRoutine;
 use areamy::poll::future::{Input, input, output};
 use areamy::poll::try_join;
 use areamy::sync::Receiver;
@@ -155,7 +154,6 @@ impl areamy::LineRoutine<usize, usize> for Double {}
 // ============================================================
 
 /// Bidi streaming: connect → writer + reader via try_join → half-close on flush.
-/// Uses FutureRoutine::factory().
 /// Multi-segment: flush resets the future, reconnects.
 #[test]
 fn bidi_with_join() -> Result<(), Error> {
@@ -164,42 +162,38 @@ fn bidi_with_join() -> Result<(), Error> {
 
     let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let routine = FutureRoutine::factory(
-        |input: input::Receiver<usize>, output: output::Sender<usize>| {
-            Box::pin(async move {
-                let socket = FakeSocket::connect("fake://server").await;
+    let routine = |input: input::Receiver<usize>, output: output::Sender<usize>| {
+        Box::pin(async move {
+            let socket = FakeSocket::connect("fake://server").await;
 
-                let writer_input = input.clone();
-                let writer_socket = socket.clone();
-                let writer: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        loop {
-                            match writer_input.recv().await? {
-                                Input::Data(val) => writer_socket.write(val * 3).await,
-                                Input::Flush => {
-                                    writer_socket.half_close().await;
-                                    break;
-                                }
-                            }
+            let writer_input = input.clone();
+            let writer_socket = socket.clone();
+            let writer: Pin<Box<dyn Future<Output = Result<(), Error>>>> = Box::pin(async move {
+                loop {
+                    match writer_input.recv().await? {
+                        Input::Data(val) => writer_socket.write(val * 3).await,
+                        Input::Flush => {
+                            writer_socket.half_close().await;
+                            break;
                         }
-                        Ok(())
-                    });
-
-                let reader_socket = socket;
-                let reader_output = output.clone();
-                let reader: Pin<Box<dyn Future<Output = Result<(), Error>>>> =
-                    Box::pin(async move {
-                        while let Some(val) = reader_socket.read().await {
-                            reader_output.send(val + 1).await?;
-                        }
-                        Ok(())
-                    });
-
-                try_join(writer, reader).await?;
+                    }
+                }
                 Ok(())
-            })
-        },
-    );
+            });
+
+            let reader_socket = socket;
+            let reader_output = output.clone();
+            let reader: Pin<Box<dyn Future<Output = Result<(), Error>>>> = Box::pin(async move {
+                while let Some(val) = reader_socket.read().await {
+                    reader_output.send(val + 1).await?;
+                }
+                Ok(())
+            });
+
+            try_join(writer, reader).await?;
+            Ok(())
+        })
+    };
 
     let mut session = async_thread.line(routine).input().output();
     inputs.pushes(&session)?;

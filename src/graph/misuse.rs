@@ -158,14 +158,14 @@ pub struct DataMismatch;
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
-/// # use areamy::poll::{self, FutureRoutine};
+/// # use areamy::poll;
 /// # use areamy::work::Line;
 /// # use areamy::{DefaultThread, Via, Writes};
 /// # fn main() -> Result<(), areamy::error::Error> {
 /// let mut thread = poll::Thread::<DefaultThread>::new();
 /// let head = Line::of(pass());
 /// let _input = head.writer()?;
-/// let _node = head.via(thread.line(FutureRoutine::factory(forward)))?;
+/// let _node = head.via(thread.line(forward))?;
 /// # Ok(())
 /// # }
 /// ```
@@ -175,12 +175,12 @@ pub struct WorkIntoPoll;
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
-/// # use areamy::poll::{self, FutureRoutine};
+/// # use areamy::poll;
 /// # use areamy::work::Line;
 /// # use areamy::{DefaultThread, Reads, Via, Writes};
 /// # fn main() -> Result<(), areamy::error::Error> {
 /// let mut thread = poll::Thread::<DefaultThread>::new();
-/// let head = thread.line(FutureRoutine::factory(forward)).input();
+/// let head = thread.line(forward).input();
 /// let _input = head.writer()?;
 /// let _out = head.via(Line::of(pass()))?.reader()?;
 /// # Ok(())

@@ -33,7 +33,7 @@ use crate::error::Error;
 use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
 use crate::node::line::poll::phases;
-use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::factory::{IntoRoutineFactory, RoutineFactory, Wakers};
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready, Wired};
@@ -104,16 +104,17 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Line] with neither end wired.
+    /// Create a [Line] with neither end wired, running `routine`: an async fn, or a
+    /// [RoutineFactory].
     ///
     /// Resolve input and output via wiring methods:
     /// - `.input()` → resolve input to Sync
     /// - `.output()` → resolve output to Sync
     /// - `up.via(node)` → Async input (adds parent `up`)
     /// - consumed by `node.via(down)` → Deferred output (Upstream)
-    pub fn line<InType, OutType, SignalType, FactoryType>(
+    pub fn line<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
-        factory: FactoryType,
+        routine: RoutineType,
     ) -> Line<
         'params,
         Deferred,
@@ -121,10 +122,11 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
+        RoutineType: IntoRoutineFactory<'params, Wakers, Marker, Factory = FactoryType>,
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Line::deferred(factory, self.reservations())
+        Line::deferred(routine.into_factory(), self.reservations())
     }
 }
 
@@ -183,23 +185,19 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
     ///
     /// ```compile_fail,E0277
-    /// use areamy::poll::future::{Input, input, FutureRoutine, output};
+    /// use areamy::poll::future::{Input, input, output};
     /// use areamy::{DefaultThread, Message, Pushes, poll, sync::Receiver};
     ///
     /// struct NotClone;
     ///
     /// let mut thread = poll::Thread::<DefaultThread>::new();
     /// let mut node = thread
-    ///     .line(FutureRoutine::factory(
-    ///         |input: input::Receiver<usize>, output: output::Sender<NotClone>| {
-    ///             Box::pin(async move {
-    ///                 while let Input::Data(_) = input.recv().await? {
-    ///                     output.send(NotClone).await?;
-    ///                 }
-    ///                 Ok(())
-    ///             })
-    ///         },
-    ///     ))
+    ///     .line(|input: input::Receiver<usize>, output: output::Sender<NotClone>| async move {
+    ///         while let Input::Data(_) = input.recv().await? {
+    ///             output.send(NotClone).await?;
+    ///         }
+    ///         Ok(())
+    ///     })
     ///     .input()
     ///     .output();
     /// let downstream = Receiver::<Message<NotClone>>::new();

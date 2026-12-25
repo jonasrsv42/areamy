@@ -9,6 +9,19 @@
 //!
 //! A wake polls only its own node, at any graph size; a poll still means "may have work": a wake
 //! that lands while its node is being polled polls it once more.
+//!
+//! # Routines
+//!
+//! A node takes its routine in one of two ways, whatever its inputs and outputs:
+//!
+//! - An async fn from the node's input to its output, such as
+//!   `async fn(Receiver<In>, Sender<Out>) -> Result<(), Error>`. Several inputs are one parameter,
+//!   the node's bundle, e.g. a biunion's `Inputs<Receiver<L>, Receiver<R>>`, and so are several
+//!   outputs. See [future].
+//! - A [RoutineFactory], for all else: an async fn with options,
+//!   `FutureRoutine::factory(run).bounded(n)`; a closure that moves a capture into its future, for
+//!   one segment, [`once::factory(run)`](future::once::factory); or a closure from the node's
+//!   [Wakers] to a routine written by hand.
 
 mod budget;
 mod builder;
@@ -53,7 +66,7 @@ pub use crate::node::line::poll::builder::LineBuilder;
 pub use crate::node::line::poll::node::Line;
 pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
-pub use crate::node::poll::factory::{RoutineFactory, Wakers};
+pub use crate::node::poll::factory::{IntoRoutineFactory, RoutineFactory, Wakers};
 
 /// What a [Line] is generic over.
 ///

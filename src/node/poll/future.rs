@@ -3,7 +3,7 @@
 use crate::any_err;
 use crate::error::{AnyErr, Error};
 use crate::graph::Multiplicity;
-use crate::node::poll::factory::{RoutineFactory, Wakers};
+use crate::node::poll::factory::{IntoRoutineFactory, RoutineFactory, Wakers};
 use crate::node::routine;
 use crate::poll::Context;
 use crate::poll::future::{input, output};
@@ -145,7 +145,8 @@ where
 {
     /// Create a [RoutineFactory] from an `async fn` or a closure returning a future, unbounded
     /// until [Factory::bounded]. The future may borrow from the enclosing scope (`'params`).
-    /// Examples: [poll::future](crate::poll::future).
+    /// Without options, a node takes the async fn itself: `thread.line(triple)`. Examples:
+    /// [poll::future](crate::poll::future).
     pub fn factory(factory: F) -> Factory<InputType, OutputType, F, Fut> {
         Factory::new(factory)
     }
@@ -198,6 +199,25 @@ where
             factory: self.factory,
             future: None,
         }
+    }
+}
+
+impl<'params, InputType, OutputType, F, Fut>
+    IntoRoutineFactory<
+        'params,
+        Wakers<InputType::Wakers, OutputType::Wakers>,
+        (InputType, OutputType),
+    > for F
+where
+    InputType: Receivers + 'params,
+    OutputType: Senders + 'params,
+    F: FnMut(InputType, OutputType) -> Fut + Send + 'params,
+    Fut: Future<Output = Result<(), Error>> + 'params,
+{
+    type Factory = Factory<InputType, OutputType, F, Fut>;
+
+    fn into_factory(self) -> Self::Factory {
+        FutureRoutine::factory(self)
     }
 }
 

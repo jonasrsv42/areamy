@@ -71,10 +71,11 @@ where
 {
 }
 
-/// Only the states that can be owned: a thread checks the ones it takes by [GraphBuilder].
+/// In every state its owner may take: an [output](Line::output) of its own can't be owned, and
+/// naming its thread would put a thread mismatch ahead of that.
 impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
 where
-    InKind: Wired,
+    InKind: InputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

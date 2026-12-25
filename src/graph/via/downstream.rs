@@ -28,10 +28,8 @@ use crate::error::Error;
 /// Poll nodes take an [crate::poll::Upstream] instead.
 #[diagnostic::on_unimplemented(
     message = "`{UpstreamType}` cannot be an owning upstream of `{Self}`",
-    label = "no owning edge from `{UpstreamType}` into this",
-    note = "a node with several sides needs one named: `up.at::<Side>().via(down.at::<Side>())`",
-    note = "an owning edge moves its ends: `at` moves a side, `at_mut` / `at_ref` only borrow",
-    note = "a work node cannot own a poll node and a poll node cannot own a work node: bridge with a Sync input (`.input()` + `pushes`)"
+    label = "no owning edge here",
+    note = "a node with several sides needs one named by `at`, which moves it: `up.at::<Side>().via(down.at::<Side>())`; `at_mut` / `at_ref` only borrow"
 )]
 pub trait Downstream<UpstreamType> {
     /// What `via` returns: this node, or a poll node with that input wired.

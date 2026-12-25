@@ -1,6 +1,6 @@
 // A poll node `via` a work node: a poll node can't own a work node.
 #![allow(unused)]
-// hint: bridge with a Sync output
+// hint: to connect without owning
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::poll::{self, future::line::FutureRoutine};
 use areamy::work::Line;

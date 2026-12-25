@@ -1,6 +1,6 @@
 // `via` into a borrowed side (`at_ref`): owning needs the side moved (`at`).
 #![allow(unused)]
-// hint: `at` moves a side
+// hint: named by `at`
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::work::{Biunion, Line};
 use areamy::{At, Via, Writes, biunion};

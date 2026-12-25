@@ -6,11 +6,9 @@ use crate::graph::{Add, Edge, Multiplicity, Out, Outlet, Unary};
 ///
 /// One impl per output [Multiplicity]: a node with two outputs names a sink per side.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` has no single push output here",
-    label = "no `Outputs<{MultiplicityType}>`",
-    note = "a node with several outputs needs a borrowed side: `node.at_mut::<Left>().pushes(..)`",
-    note = "`at` moves the node; `pushes` only borrows it: use `at_mut`",
-    note = "a poll node has an output after `.output()`"
+    message = "`{Self}` can't be pushed from here",
+    label = "no such open output",
+    note = "pushing needs one open output: name one of several by `node.at_mut::<Side>()` (`at` moves the node), or open it, e.g. by `.output()`"
 )]
 pub trait Outputs<MultiplicityType: Multiplicity = Unary>:
     Edge<Out<MultiplicityType>> + Add<Self::Sink, MultiplicityType>

@@ -8,7 +8,7 @@ mod default;
 /// this.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a work node",
-    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"
+    note = "only a whole work node runs here, not a side of one; another kind runs its own way, e.g. a poll node by `poll::Thread::add`, a pull chain as `work::Pulled::of(chain)`"
 )]
 pub trait Workable: Threaded + Send + graph::Node {
     fn work(&mut self) -> Result<(), Error>;

@@ -21,7 +21,7 @@ use crate::node::biunion::{self, Inputs};
 use crate::poll::DynSink;
 use crate::poll::edge::{Deferred, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::Reservations;
-use crate::poll::input::{self, Wired};
+use crate::poll::input;
 use crate::poll::thread::Thread;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
@@ -59,13 +59,14 @@ where
 {
 }
 
-/// Only the states that can be owned: a thread checks the ones it takes by
+/// Only with an output an owner can take. That its inputs are wired is asked where it is owned, by
+/// [Upstream](crate::poll::Upstream); a thread checks the nodes it takes by
 /// [GraphBuilder](crate::poll::graph::GraphBuilder).
 impl<'params, LeftKind, RightKind, T> Threaded
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
-    LeftKind: Wired,
-    RightKind: Wired,
+    LeftKind: InputKind,
+    RightKind: InputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

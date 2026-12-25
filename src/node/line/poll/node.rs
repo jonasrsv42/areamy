@@ -71,10 +71,11 @@ where
 {
 }
 
-/// Only the states that can be owned: a thread checks the ones it takes by [GraphBuilder].
+/// Only with an output an owner can take. That its input is wired is asked where it is owned, by
+/// [Upstream]; a thread checks the nodes it takes by [GraphBuilder].
 impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
 where
-    InKind: Wired,
+    InKind: InputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

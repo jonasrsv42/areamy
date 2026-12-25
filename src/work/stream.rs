@@ -280,7 +280,7 @@ mod tests {
     use super::*;
     use crate::closed;
     use crate::thread::Threaded;
-    use crate::thread::fixtures::{ImmediateClose, Panicker, WorkError};
+    use crate::thread::fixtures::{Bomb, ImmediateClose, Panicker, WorkError};
 
     crate::thread_id!(TestThread);
 
@@ -501,11 +501,11 @@ mod tests {
         let s1 = seen.clone();
         let s3 = seen.clone();
         thread.on_done(move |_| s1.lock().unwrap().push(1));
-        thread.on_done(|_| panic!("callback 2 panics during panic"));
+        thread.on_done(|_| std::panic::panic_any(Bomb));
         thread.on_done(move |_| s3.lock().unwrap().push(3));
 
-        // If the catch_unwind in `callback::invoke` were missing, the
-        // double-panic would abort and this assert would never run.
+        // If `callback::invoke` let the callback's panic or its payload's
+        // out, it would abort and this assert would never run.
         std::thread::scope(|sc| match thread.start(sc).join() {
             Join::Panic(_) => {}
             other => panic!("expected Join::Panic, got {:?}", other),

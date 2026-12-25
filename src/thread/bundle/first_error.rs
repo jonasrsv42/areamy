@@ -3,10 +3,9 @@
 //! [`ThreadBundle::on_first_error`]: super::ThreadBundle::on_first_error
 
 use crate::thread::done::Failure;
+use crate::thread::isolate::isolate;
 use crate::thread::type_erase::BundledThread;
 use alloc::sync::Arc;
-use core::panic::AssertUnwindSafe;
-use std::panic::catch_unwind;
 use std::sync::Mutex;
 
 pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'params>;
@@ -19,7 +18,7 @@ pub(super) type OnFirstError<'params> = Box<dyn FnOnce(&Failure) + Send + 'param
 /// all callbacks; subsequent winners find the slot empty and do
 /// nothing.
 ///
-/// Each user callback is dispatched inside [`catch_unwind`] so one
+/// Each user callback is dispatched inside [`isolate`] so one
 /// misbehaving callback cannot prevent its siblings from running and
 /// cannot escape into the spawn closure (which would otherwise
 /// double-panic when fired from the panic path).
@@ -50,7 +49,7 @@ pub(super) fn inject<'params>(
                 }
             };
             for cb in callbacks {
-                if catch_unwind(AssertUnwindSafe(|| cb(&failure))).is_err() {
+                if isolate(|| cb(&failure)) {
                     #[cfg(not(feature = "silent"))]
                     eprintln!("on_first_error callback panicked, continuing");
                 }
@@ -63,10 +62,11 @@ pub(super) fn inject<'params>(
 mod tests {
     use super::super::ThreadBundle;
     use crate::thread::Failure;
-    use crate::thread::fixtures::{ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
+    use crate::thread::fixtures::{Bomb, ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
     use crate::work::{Streams, ThreadStream};
     use alloc::sync::Arc;
     use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::panic::panic_any;
     use std::sync::Mutex;
 
     #[test]
@@ -199,13 +199,11 @@ mod tests {
             .on_first_error(move |_| {
                 s1.lock().unwrap().push(1);
             })
-            .on_first_error(|_| panic!("on_first_error #2 panics"))
+            .on_first_error(|_| panic_any(Bomb))
             .on_first_error(move |_| {
                 s3.lock().unwrap().push(3);
             });
 
-        // If catch_unwind were missing in inject, the panic on the
-        // panic-path (Done::Panic) would double-panic and abort.
         std::thread::scope(|s| {
             let _ = bundle.start(s).join();
         });

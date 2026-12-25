@@ -8,7 +8,7 @@
 //! [`Drop`] covers the rest: a panic, or a spawn the OS refused.
 //!
 //! User callbacks are dispatched through [`invoke`], which wraps each
-//! call in [`catch_unwind`] so that a misbehaving callback can never
+//! call in [`isolate`] so that a misbehaving callback can never
 //! abort the process. This matters most on the panic path: without
 //! the guard, a callback that panics while the thread is already
 //! unwinding would double-panic and abort. With the guard, the
@@ -20,8 +20,7 @@
 
 use super::NeverStarted;
 use super::done::Done;
-use core::panic::AssertUnwindSafe;
-use std::panic::catch_unwind;
+use super::isolate::isolate;
 
 pub type OnDone<'params> = Box<dyn FnOnce(&Done) + Send + 'params>;
 
@@ -95,7 +94,7 @@ impl Drop for RunGuard<'_> {
 }
 
 /// Invoke every callback with the same `&Done` value, in order.
-/// Each callback is isolated via [`catch_unwind`].
+/// Each callback is isolated via [`isolate`].
 pub fn fire(callbacks: Vec<OnDone<'_>>, done: &Done) {
     for cb in callbacks {
         invoke(cb, done);
@@ -107,7 +106,7 @@ pub fn fire(callbacks: Vec<OnDone<'_>>, done: &Done) {
 /// `InitGuard::drop`) and so it cannot stop later callbacks in
 /// [`fire`] / `InitGuard::drop` from running.
 fn invoke(cb: OnDone<'_>, done: &Done) {
-    if catch_unwind(AssertUnwindSafe(move || cb(done))).is_err() {
+    if isolate(move || cb(done)) {
         #[cfg(not(feature = "silent"))]
         eprintln!("on_done callback panicked, ignoring");
     }

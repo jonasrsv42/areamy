@@ -11,6 +11,7 @@
 
 use crate::error::Error;
 use crate::fatal;
+use crate::thread::isolate::isolate;
 use core::any::Any;
 use std::thread::ScopedJoinHandle;
 
@@ -98,13 +99,17 @@ impl<'threads> Spawned<'threads> {
             Err(never_started) => Join::Error(never_started),
             Ok(Ok(Ok(()))) => Join::Ok,
             Ok(Ok(Err(e))) => Join::Error(e),
-            Ok(Err(panic)) => Join::Panic(fatal!(
-                "Thread {} panicked: {}",
-                self.name,
-                // The payload, not its box: `Box<dyn Any>` is `Any` itself, so `&panic` would
-                // downcast the box and never find the message.
-                panic_message(&*panic)
-            )),
+            Ok(Err(panic)) => {
+                let error = fatal!(
+                    "Thread {} panicked: {}",
+                    self.name,
+                    // The payload, not its box: `Box<dyn Any>` is `Any` itself, so `&panic` would
+                    // downcast the box and never find the message.
+                    panic_message(&*panic)
+                );
+                isolate(move || drop(panic));
+                Join::Panic(error)
+            }
         }
     }
 }
@@ -121,8 +126,10 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 #[cfg(test)]
 mod tests {
     use super::Join;
-    use crate::thread::fixtures::{Panicker, ThreadA};
+    use crate::thread::SpawnOptions;
+    use crate::thread::fixtures::{Bomb, Panicker, ThreadA};
     use crate::work::Streams;
+    use std::panic::{catch_unwind, panic_any};
 
     /// A panic's label names the thread and keeps what `panic!` said.
     #[test]
@@ -134,5 +141,17 @@ mod tests {
         });
         assert!(label.contains("Thread ThreadA panicked"), "{label}");
         assert!(label.contains("intentional panic"), "{label}");
+    }
+
+    #[test]
+    fn a_payload_that_panics_on_drop_is_still_a_join_panic() {
+        // Caught, since the test harness hangs on a [Bomb].
+        let joined = catch_unwind(|| {
+            std::thread::scope(|s| {
+                let thread = SpawnOptions::default().spawn(s, "bomb", || panic_any(Bomb));
+                thread.join()
+            })
+        });
+        assert!(matches!(joined, Ok(Join::Panic(_))));
     }
 }

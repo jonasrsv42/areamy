@@ -31,6 +31,7 @@ pub(crate) mod callback;
 pub(crate) mod done;
 #[cfg(test)]
 pub(crate) mod fixtures;
+mod isolate;
 pub(crate) mod join;
 mod spawn;
 mod thread_id;

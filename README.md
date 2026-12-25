@@ -66,7 +66,7 @@ let helper_thread = middle.stream::<HelperThread>();
 
 let mut io = areamy::LineIo::new(writer, outputs.reader()?);
 
-std::thread::scope(|s| -> Result<(), areamy::error::Error> {
+std::thread::scope(|s| -> Result<(), areamy::Error> {
     let _handle = helper_thread.start(s);
     io.push(areamy::Message::Data(1))?;
     assert_eq!(io.read()?, areamy::Message::Data(4));

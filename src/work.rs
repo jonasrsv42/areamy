@@ -49,5 +49,28 @@ pub use workable::Workable;
 pub use crate::node::bifurcation::work::{Bifurcation, BifurcationBuilder, BifurcationConstraint};
 pub use crate::node::biunion::work::{Biunion, BiunionBuilder, BiunionConstraint};
 pub use crate::node::line::work::{Line, LineBuilder, LineConstraint};
+
+/// What a [Line] is generic over.
+///
+/// ```
+/// use areamy::work;
+///
+/// fn name<T: work::line::Types>(_line: &work::Line<'_, T>) -> &'static str {
+///     core::any::type_name::<T::Out>()
+/// }
+/// ```
+pub mod line {
+    pub use crate::node::line::work::Types;
+}
+
+/// What a [Biunion] is generic over.
+pub mod biunion {
+    pub use crate::node::biunion::work::Types;
+}
+
+/// What a [Bifurcation] is generic over.
+pub mod bifurcation {
+    pub use crate::node::bifurcation::work::Types;
+}
 pub use crate::reader::work::{Reader, Reads, Tees, tee};
 pub use crate::writer::work::{Expects, Writer, Writes};

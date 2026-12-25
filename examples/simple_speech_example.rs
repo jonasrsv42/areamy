@@ -28,7 +28,7 @@
 //!
 //! Run with `cargo run --example simple_speech_example`. `cargo test` runs it too.
 
-use areamy::error::Error;
+use areamy::Error;
 use areamy::thread::Join;
 use areamy::work::Line;
 use areamy::{

@@ -25,7 +25,7 @@ impl<MessageType> Threaded for Reader<'_, MessageType> {
     type ThreadId = DefaultThread;
 }
 
-impl<MessageType: graph::Message + Send + Sync> Pullable for Reader<'_, MessageType> {
+impl<MessageType: graph::Message + Send> Pullable for Reader<'_, MessageType> {
     type Message = MessageType;
 
     fn pull(&mut self) -> Result<Self::Message, Error> {
@@ -33,7 +33,7 @@ impl<MessageType: graph::Message + Send + Sync> Pullable for Reader<'_, MessageT
     }
 }
 
-impl<MessageType: graph::Message + Send + Sync> reader::Reader for Reader<'_, MessageType> {
+impl<MessageType: graph::Message + Send> reader::Reader for Reader<'_, MessageType> {
     type Message = MessageType;
 
     fn read(&mut self) -> Result<Self::Message, Error> {

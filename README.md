@@ -66,7 +66,7 @@ let helper_thread = middle.stream::<HelperThread>();
 
 let mut io = areamy::LineIo::new(writer, outputs.reader()?);
 
-std::thread::scope(|s| -> Result<(), areamy::error::Error> {
+std::thread::scope(|s| -> Result<(), areamy::Error> {
     let _handle = helper_thread.start(s);
     io.push(areamy::Message::Data(1))?;
     assert_eq!(io.read()?, areamy::Message::Data(4));
@@ -114,8 +114,10 @@ More: [`tests/example.rs`](tests/example.rs), and a networking-shaped one (socke
 ## Diagnostics
 
 The errors a wrong graph prints are part of the API. `compile_fail` doctests in
-[`src/graph/misuse.rs`](src/graph/misuse.rs) pin which error each gives; how many print is
-checked against [`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt):
+[`src/graph/misuse.rs`](src/graph/misuse.rs) show the wrong graphs. How many errors each prints,
+and with which codes, is checked against
+[`tests/diagnostics/expected.txt`](tests/diagnostics/expected.txt); a `// hint:` line in a case
+names words its first error must say:
 
 ```bash
 ./scripts/diagnostics-check.sh            # or: cargo test -- --ignored diagnostics

@@ -44,7 +44,7 @@ pub struct Receiver<MessageType> {
 }
 
 // Every handle comes from here, so bounding the message here is enough.
-impl<MessageType: graph::Message + Send + Sync> Receiver<MessageType> {
+impl<MessageType: graph::Message + Send> Receiver<MessageType> {
     /// `bound` caps the buffer, signals included; `None` is unbounded.
     pub(crate) fn new(waker: Waker, bound: Option<NonZeroUsize>) -> Self {
         let inner = match bound {

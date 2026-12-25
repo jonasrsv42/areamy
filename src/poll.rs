@@ -57,3 +57,23 @@ pub use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 pub use crate::node::line::poll::node::Line;
 pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
+
+/// What a [Line] is generic over.
+///
+/// ```
+/// use areamy::poll;
+///
+/// fn name<'p, T: poll::line::Types<'p>>(
+///     _line: &poll::Line<'p, poll::Deferred, poll::Deferred, T>,
+/// ) -> &'static str {
+///     core::any::type_name::<T::Out>()
+/// }
+/// ```
+pub mod line {
+    pub use crate::node::line::poll::types::Types;
+}
+
+/// What a [Biunion] is generic over.
+pub mod biunion {
+    pub use crate::node::biunion::poll::types::Types;
+}

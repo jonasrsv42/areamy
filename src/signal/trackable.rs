@@ -3,7 +3,6 @@ use crate::signal::Origin;
 use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::ops::Deref;
-use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// [`Trackable`] is a signal type that encapsulates the usual
 /// user provided [`Origin`] signal.
@@ -44,35 +43,19 @@ pub struct Trackable<OriginType>
 where
     OriginType: Origin,
 {
+    /// Cloned only with the [Trackable], so its strong count is [Trackable::active].
     origin: Arc<OriginType>,
-    active: Arc<AtomicUsize>,
 }
 
-/// Implement reference incrementing for [Trackable]
+/// By hand, since a derive would require a [Clone] origin.
 impl<OriginType> Clone for Trackable<OriginType>
-where
-    OriginType: Origin + Clone,
-{
-    fn clone(&self) -> Self {
-        self.active.fetch_add(1, Ordering::Relaxed);
-        Trackable {
-            origin: self.origin.clone(),
-            active: self.active.clone(),
-        }
-    }
-
-    fn clone_from(&mut self, source: &Self) {
-        *self = source.clone()
-    }
-}
-
-/// Implement reference decrementing for [Trackable]
-impl<OriginType> Drop for Trackable<OriginType>
 where
     OriginType: Origin,
 {
-    fn drop(&mut self) {
-        self.active.fetch_sub(1, Ordering::Relaxed);
+    fn clone(&self) -> Self {
+        Trackable {
+            origin: self.origin.clone(),
+        }
     }
 }
 
@@ -83,12 +66,12 @@ where
     pub fn new(origin: OriginType) -> Self {
         Trackable {
             origin: Arc::new(origin),
-            active: Arc::new(AtomicUsize::new(1)),
         }
     }
 
+    /// How many handles to this signal are alive, this one included.
     pub fn active(&self) -> usize {
-        self.active.load(Ordering::Relaxed)
+        Arc::strong_count(&self.origin)
     }
 }
 

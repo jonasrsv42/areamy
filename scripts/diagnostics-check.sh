@@ -6,7 +6,9 @@
 # (one wrong graph each), and compares the error count and the sorted error codes of each
 # with tests/diagnostics/expected.txt. Any difference fails.
 #
-# Only counts and codes are compared. Wording, notes and spans are not checked.
+# Counts and codes are compared. Of the wording, only what a case asks for: a line
+# `// hint: words` in a case means its first error must contain those words. Pin the crate's
+# own words there, such as a note's `at::<Side>()`, not rustc's, which change between versions.
 #
 # The counts belong to the compiler as much as to the crate, and a new rustc can change them.
 # A failure after a toolchain change means: read the full output this leaves under
@@ -78,6 +80,12 @@ for case in "$cases"/*.rs; do
         echo "error: $name printed no error: see $output/$name.stderr" >&2
         exit 1
     fi
+    # `// hint: words` in a case: its first error must contain them.
+    while read -r hint; do
+        if ! sed -n '/^error/,/^$/p;/^$/q' "$output/$name.stderr" | grep -qF -- "$hint"; then
+            codes="$codes, first error lacks: $hint"
+        fi
+    done < <(sed -n 's|^// hint: ||p' "$case")
     printf '%-48s %s %s\n' "$name" "$count" "${codes:--}"
 done >"$actual"
 

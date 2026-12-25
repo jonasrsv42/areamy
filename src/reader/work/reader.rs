@@ -23,7 +23,7 @@ pub trait Reads: Edge<Out> + Sized {
     /// Owns this node and reads its output.
     fn reader<'params, DataType>(self) -> Result<Reader<'params, Self::Message>, Error>
     where
-        Self::Message: Message<Data = DataType> + Send + Sync + 'params,
+        Self::Message: Message<Data = DataType> + Send + 'params,
         Self: Upstream<'params, ThreadId = DefaultThread>,
     {
         Reader::of(self)
@@ -34,7 +34,7 @@ impl<NodeType: Edge<Out>> Reads for NodeType {}
 
 impl<'params, MessageType, ThreadIdType> Reader<'params, MessageType, ThreadIdType>
 where
-    MessageType: Message + Send + Sync + 'params,
+    MessageType: Message + Send + 'params,
     ThreadIdType: ThreadId,
 {
     /// Own and read `node` (or a side moved with [crate::At::at]) on a thread other than
@@ -65,7 +65,7 @@ impl<MessageType, ThreadIdType: ThreadId> Reader<'_, MessageType, ThreadIdType> 
 
 impl<MessageType, ThreadIdType> crate::reader::Reader for Reader<'_, MessageType, ThreadIdType>
 where
-    MessageType: Message + Send + Sync,
+    MessageType: Message + Send,
     ThreadIdType: ThreadId,
 {
     type Message = MessageType;

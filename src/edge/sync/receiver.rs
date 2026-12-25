@@ -39,7 +39,7 @@ pub struct Receiver<MessageType> {
 }
 
 // Every handle comes from these, so bounding the message here is enough.
-impl<MessageType: graph::Message + Send + Sync> Receiver<MessageType> {
+impl<MessageType: graph::Message + Send> Receiver<MessageType> {
     /// Create a receiver with no senders attached. Mint senders via
     /// [`Receiver::sender`]. The edge auto-closes when all minted
     /// senders are dropped.
@@ -83,7 +83,7 @@ impl<MessageType: graph::Message + Send + Sync> Receiver<MessageType> {
     }
 }
 
-impl<MessageType: graph::Message + Send + Sync> Default for Receiver<MessageType> {
+impl<MessageType: graph::Message + Send> Default for Receiver<MessageType> {
     fn default() -> Self {
         Self::new()
     }

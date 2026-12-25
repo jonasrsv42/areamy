@@ -10,7 +10,7 @@ use crate::graph;
 /// Concrete implementations like `work::Reader` and `pull::Reader` provide
 /// specific behaviors for different graph types.
 pub trait Reader {
-    type Message: graph::Message + Send + Sync;
+    type Message: graph::Message + Send;
 
     /// [`Reader::read`] will [Reader::poll] and if there's no result it will schedule work until
     /// there is.

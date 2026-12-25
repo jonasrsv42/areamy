@@ -3,6 +3,7 @@
 use super::builder::Options;
 use super::node::Biunion;
 use super::types::{BiunionConstraint, Types};
+use crate::biunion::Inputs;
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
@@ -16,6 +17,7 @@ use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::traits::Upstream;
 use crate::thread::{ThreadId, Threaded};
+use crate::wake::LocalWaker;
 use crate::wake::mock::noop_local_waker;
 use crate::{At, Pushable, Pushes, Trackable, Via, work};
 use core::num::NonZeroUsize;
@@ -24,7 +26,7 @@ crate::thread_id!(TestThread);
 
 type WorkSink = work::DynSink<'static, Message<usize>>;
 
-fn mock_factory() -> impl FnOnce(crate::poll::BiunionWakers) -> MockBiunion + Send {
+fn mock_factory() -> impl FnOnce(crate::poll::Wakers<Inputs<LocalWaker>>) -> MockBiunion + Send {
     |wakers| MockBiunion::new(wakers)
 }
 

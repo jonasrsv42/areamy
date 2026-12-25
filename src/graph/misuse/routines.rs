@@ -99,17 +99,12 @@ fn join() -> Join {
     Join(std::collections::VecDeque::new())
 }
 
-type BoxFuture = std::pin::Pin<
-    Box<dyn std::future::Future<Output = Result<(), areamy::error::Error>>>,
->;
-fn forward(
-    input: areamy::poll::future::input::Receiver<usize>,
-    output: areamy::poll::future::output::Sender<usize>,
-) -> BoxFuture {
-    Box::pin(async move {
-        while let areamy::poll::future::Input::Data(value) = input.recv().await? {
-            output.send(value).await?;
-        }
-        Ok(())
-    })
+async fn forward(
+    input: areamy::poll::future::Receiver<usize>,
+    output: areamy::poll::future::Sender<usize>,
+) -> Result<(), areamy::error::Error> {
+    while let areamy::poll::future::Input::Data(value) = input.recv().await? {
+        output.send(value).await?;
+    }
+    Ok(())
 }

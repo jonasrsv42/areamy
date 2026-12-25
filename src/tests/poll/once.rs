@@ -1,4 +1,4 @@
-//! [once::FutureRoutine] through the real poll loop: one segment is delivered and its Flush
+//! A [once] routine through the real poll loop: one segment is delivered and its Flush
 //! forwarded, the spent node closes cleanly, and input after the segment ends the thread with
 //! [once::Exhausted].
 //!
@@ -7,14 +7,11 @@
 use crate::edge::sync::Receiver;
 use crate::error::{Error, ErrorKind};
 use crate::message::Message;
-use crate::poll::future::line::once;
-use crate::poll::future::{Input, input, output};
+use crate::poll::future::{self, Input, once};
 use crate::signal::Trackable;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::work::Writer;
 use crate::{Closeable, Pushable, Pushes, ThreadBundle, Writes, poll};
-use core::future::Future;
-use core::pin::Pin;
 use core::time::Duration;
 use std::thread;
 use std::time::Instant;
@@ -23,7 +20,6 @@ crate::thread_id!(OnceThread);
 
 type Signal = Trackable<&'static str>;
 type Msg = Message<usize, Signal>;
-type BoxFut<'params> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'params>>;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -43,17 +39,13 @@ fn once_line<'params>(
 ) {
     let mut thread = poll::Thread::<OnceThread>::new();
     let mut node = thread
-        .line(once::FutureRoutine::factory(
-            move |input: input::Receiver<usize>,
-                  output: output::Sender<usize>|
-                  -> BoxFut<'params> {
-                Box::pin(async move {
-                    let session = session;
-                    while let Input::Data(value) = input.recv().await? {
-                        output.send(value * session.factor * *scale).await?;
-                    }
-                    Ok(())
-                })
+        .line(once::factory(
+            move |input: future::Receiver<_>, output: future::Sender<_>| async move {
+                let session = session;
+                while let Input::Data(value) = input.recv().await? {
+                    output.send(value * session.factor * scale).await?;
+                }
+                Ok(())
             },
         ))
         .input()

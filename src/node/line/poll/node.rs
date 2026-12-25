@@ -19,10 +19,6 @@
 //!
 //! The input's node is reserved at mint, so nodes mint in any order and a node never added
 //! leaves its slot empty at build.
-//!
-//! Stores a [LineRoutineFactory] instead of the routine. The factory is [Send]
-//! (crosses threads during spawn). The routine is created on the async
-//! thread and does NOT need to be [Send].
 
 use super::builder::Options;
 use super::types::{LineConstraint, Types};
@@ -32,8 +28,8 @@ use crate::edge::single::Single;
 use crate::error::Error;
 use crate::graph::{self, Add, Downstream, Edge, Get, In, Out, Outputs, Receivable};
 use crate::message::Message;
-use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 use crate::node::line::poll::phases;
+use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::input::{self, Ready, Wired};
@@ -104,16 +100,11 @@ where
 // ============================================================
 
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Line] with neither end wired.
-    ///
-    /// Resolve input and output via wiring methods:
-    /// - `.input()` → resolve input to Sync
-    /// - `.output()` → resolve output to Sync
-    /// - `up.via(node)` → Async input (adds parent `up`)
-    /// - consumed by `node.via(down)` → Deferred output (Upstream)
-    pub fn line<InType, OutType, SignalType, FactoryType>(
+    /// Create a [Line] with neither end [wired](crate::node::line::poll::node), running
+    /// [`routine`](crate::poll#routines).
+    pub fn line<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
-        factory: FactoryType,
+        routine: RoutineType,
     ) -> Line<
         'params,
         Deferred,
@@ -121,10 +112,11 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
+        RoutineType: IntoRoutineFactory<'params, Wakers, Marker, Factory = FactoryType>,
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Line::deferred(factory, self.reservations())
+        Line::deferred(routine.into_factory(), self.reservations())
     }
 }
 
@@ -145,7 +137,6 @@ impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     ) -> Self {
         Self {
             factory,
-            // Reserved at mint: a node never added leaves its slot empty at build.
             input: reservations.reserve(),
             output: Null::new(),
             options,
@@ -183,23 +174,19 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
     ///
     /// ```compile_fail,E0277
-    /// use areamy::poll::future::{Input, input, line::FutureRoutine, output};
+    /// use areamy::poll::future::{Input, input, output};
     /// use areamy::{DefaultThread, Message, Pushes, poll, sync::Receiver};
     ///
     /// struct NotClone;
     ///
     /// let mut thread = poll::Thread::<DefaultThread>::new();
     /// let mut node = thread
-    ///     .line(FutureRoutine::factory(
-    ///         |input: input::Receiver<usize>, output: output::Sender<NotClone>| {
-    ///             Box::pin(async move {
-    ///                 while let Input::Data(_) = input.recv().await? {
-    ///                     output.send(NotClone).await?;
-    ///                 }
-    ///                 Ok(())
-    ///             })
-    ///         },
-    ///     ))
+    ///     .line(|input: input::Receiver<usize>, output: output::Sender<NotClone>| async move {
+    ///         while let Input::Data(_) = input.recv().await? {
+    ///             output.send(NotClone).await?;
+    ///         }
+    ///         Ok(())
+    ///     })
     ///     .input()
     ///     .output();
     /// let downstream = Receiver::<Message<NotClone>>::new();
@@ -341,7 +328,7 @@ fn assemble<'params, T, TargetType, OutputType>(
     let work = graph.slot();
     let output_slot = graph.slot();
     let input_waker = input.slot.cx().wake.local.clone();
-    let routine = factory.create(LineWakers {
+    let routine = factory.create(Wakers {
         input: input_waker.clone(),
         work: work.cx().clone(),
         output: output_slot.cx().wake.local.clone(),

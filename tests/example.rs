@@ -1,10 +1,10 @@
 use areamy::error::Error;
-use areamy::poll::future::line::FutureRoutine;
 use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::thread::Join;
 use areamy::work::Line;
 use areamy::{
-    Closeable, Message, Pullable, Pushable, Pushes, Reads, Streams, Tees, Via, Writes, poll,
+    Accept, Closeable, Message, Pullable, Pushable, Pushes, Reads, Streams, Tees, TrySend, Via,
+    Writes, poll,
 };
 use std::collections::VecDeque;
 
@@ -146,16 +146,76 @@ async fn double(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Err
     Ok(())
 }
 
+/// `double` as a routine written by hand: it holds one value, and refuses the next until that is
+/// taken.
+struct Double {
+    value: Option<usize>,
+    refused: bool,
+    flushing: bool,
+    wakers: poll::Wakers,
+}
+
+impl Double {
+    fn new(wakers: poll::Wakers) -> Self {
+        Self {
+            value: None,
+            refused: false,
+            flushing: false,
+            wakers,
+        }
+    }
+}
+
+impl TrySend<usize> for Double {
+    fn try_send(&mut self, value: usize) -> Result<Accept<usize>, Error> {
+        if self.value.is_some() {
+            self.refused = true;
+            return Ok(Accept::Full(value));
+        }
+        self.value = Some(value * 2);
+        self.wakers.output.wake();
+        Ok(Accept::Accepted)
+    }
+}
+
+impl areamy::Next<usize> for Double {
+    fn next(&mut self) -> Result<Option<usize>, Error> {
+        if std::mem::take(&mut self.refused) {
+            self.wakers.input.wake();
+        }
+        Ok(self.value.take())
+    }
+}
+
+impl areamy::Flush for Double {
+    fn flush(&mut self) -> Result<(), Error> {
+        self.flushing = true;
+        Ok(())
+    }
+}
+
+impl areamy::Poll for Double {
+    fn poll(&mut self, _: &mut poll::Context) -> Result<core::task::Poll<()>, Error> {
+        Ok(match std::mem::take(&mut self.flushing) {
+            true => core::task::Poll::Ready(()),
+            false => core::task::Poll::Pending,
+        })
+    }
+}
+
+impl poll::LineRoutine<usize, usize> for Double {}
+
+/// Async fns and a routine written by hand, in one chain.
 #[test]
 fn poll_chain() -> Result<(), Error> {
     let mut io = poll::Thread::<IoThread>::new();
 
-    let inputs = io.line(FutureRoutine::factory(double)).input();
+    let inputs = io.line(double).input();
     let mut writer = inputs.writer()?;
 
     let mut outputs = inputs
-        .via(io.line(FutureRoutine::factory(double)))?
-        .via(io.line(FutureRoutine::factory(double)))?
+        .via(io.line(Double::new))?
+        .via(io.line(double))?
         .output();
     let mut reader = outputs.tee()?;
     io.add(outputs);
@@ -163,8 +223,14 @@ fn poll_chain() -> Result<(), Error> {
     std::thread::scope(|s| -> Result<(), Error> {
         let handle = io.start(s);
 
-        writer.push(Message::Data(1))?;
-        assert_eq!(reader.read()?, Message::Data(8));
+        for segment in ["first", "second"] {
+            writer.push(Message::Data(1))?;
+            writer.push(Message::Data(2))?;
+            writer.push(Message::Flush(segment.into()))?;
+            assert_eq!(reader.read()?, Message::Data(8));
+            assert_eq!(reader.read()?, Message::Data(16));
+            assert_eq!(reader.read()?, Message::Flush(segment.into()));
+        }
 
         writer.close()?;
         assert!(matches!(handle.join(), Join::Ok));

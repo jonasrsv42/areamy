@@ -1,7 +1,7 @@
 //! Poll-only bench helpers: the audio frame payload and a synchronous hop.
 
 use areamy::error::Error;
-use areamy::poll::{Context, LineWakers};
+use areamy::poll::{Context, Wakers};
 use areamy::wake::LocalWaker;
 use areamy::{Accept, Flush, Next, Poll, TrySend, poll};
 use std::collections::VecDeque;
@@ -24,7 +24,7 @@ pub struct SyncHop<T> {
 }
 
 impl<T> SyncHop<T> {
-    pub fn new(wakers: LineWakers) -> Self {
+    pub fn new(wakers: Wakers) -> Self {
         Self {
             output: VecDeque::new(),
             output_waker: wakers.output,

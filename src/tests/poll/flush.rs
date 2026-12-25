@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use super::mock::{Double, IoThread, PollDouble};
 use crate::poll::future::{Input, input};
-use crate::poll::{Context, LineWakers};
+use crate::poll::{Context, Wakers};
 use crate::tests::mock::WakingOutput;
 
 /// Simulates an I/O routine with a half-close handshake on flush.
@@ -33,7 +33,7 @@ struct HalfCloseRoutine {
 }
 
 impl HalfCloseRoutine {
-    fn new(wakers: LineWakers, flush_cycles: usize, flush_count: Arc<Mutex<usize>>) -> Self {
+    fn new(wakers: Wakers, flush_cycles: usize, flush_count: Arc<Mutex<usize>>) -> Self {
         let (input, receiver) = input::channel(wakers.input, wakers.work, None);
         Self {
             input,
@@ -178,7 +178,7 @@ struct BatchRoutine {
 }
 
 impl BatchRoutine {
-    fn new(wakers: LineWakers, flush_cycles: usize) -> Self {
+    fn new(wakers: Wakers, flush_cycles: usize) -> Self {
         Self {
             accumulator: 0,
             output: WakingOutput::new(wakers.output),

@@ -1,4 +1,4 @@
-//! Futures parked on a [FutureRoutine](super::line::FutureRoutine) queue.
+//! Futures parked on a [FutureRoutine](super::FutureRoutine) queue.
 //!
 //! A future parks while its queue can't serve it (`recv` on empty, `send` on full) and is woken
 //! by the next change (a send, a pop). Two kinds of parked future:

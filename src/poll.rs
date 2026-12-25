@@ -9,6 +9,17 @@
 //!
 //! A wake polls only its own node, at any graph size; a poll still means "may have work": a wake
 //! that lands while its node is being polled polls it once more.
+//!
+//! # Routines
+//!
+//! A node takes its routine in one of two ways:
+//!
+//! - An async fn from the node's input to its output, such as
+//!   `async fn(Receiver<In>, Sender<Out>) -> Result<(), Error>`. See [future].
+//! - A [RoutineFactory], for all else: an async fn with options,
+//!   `FutureRoutine::factory(run).bounded(n)`; a closure that moves a capture into its future,
+//!   [`once::factory(run)`](future::once::factory); or a closure from the node's [Wakers] to a
+//!   routine written by hand, which keeps a [contract](RoutineFactory#contract).
 
 mod budget;
 mod builder;
@@ -33,7 +44,7 @@ pub use budget::{BUDGET, Budget};
 pub use builder::Builder;
 pub use context::Context;
 pub use edge::{Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
-pub use future::line::FutureRoutine;
+pub use future::FutureRoutine;
 pub use graph::{Graph, GraphBuilder, Reserved, Slot};
 pub use phase::Phase;
 pub use pollable::Pollable;
@@ -46,17 +57,14 @@ pub use traits::Upstream;
 pub use try_join::try_join;
 
 pub use crate::node::biunion::poll::builder::BiunionBuilder;
-pub use crate::node::biunion::poll::factory::{
-    BiunionInputs, BiunionRoutineFactory, BiunionWakers,
-};
 pub use crate::node::biunion::poll::node::Biunion;
 pub use crate::node::biunion::poll::routine::BiunionRoutine;
 pub use crate::node::biunion::poll::types::BiunionConstraint;
 pub use crate::node::line::poll::builder::LineBuilder;
-pub use crate::node::line::poll::factory::{LineRoutineFactory, LineWakers};
 pub use crate::node::line::poll::node::Line;
 pub use crate::node::line::poll::routine::LineRoutine;
 pub use crate::node::line::poll::types::LineConstraint;
+pub use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 
 /// What a [Line] is generic over.
 ///

@@ -7,9 +7,9 @@ use crate::error::Error;
 use crate::graph::Receivable;
 use crate::message::Message;
 use crate::node::biunion::Inputs;
-use crate::node::biunion::poll::factory::{BiunionRoutineFactory, BiunionWakers};
 use crate::node::biunion::poll::phases;
 use crate::node::biunion::poll::types::Types;
+use crate::node::poll::{RoutineFactory, Wakers};
 use crate::poll::edge::{self, Deferred, OutputKind};
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::poll::input::{Ready, Wired};
@@ -34,7 +34,7 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     let output_slot = graph.slot();
     let left_waker = inputs.left.slot.cx().wake.local.clone();
     let right_waker = inputs.right.slot.cx().wake.local.clone();
-    let routine = factory.create(BiunionWakers {
+    let routine = factory.create(Wakers {
         input: Inputs {
             left: left_waker.clone(),
             right: right_waker.clone(),

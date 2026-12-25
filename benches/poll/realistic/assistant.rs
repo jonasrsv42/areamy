@@ -25,7 +25,6 @@ use crate::harness::{self, Bench, Graph, Metric};
 use crate::support::{AudioFrame, SyncHop};
 use areamy::error::Error;
 use areamy::graph::Get;
-use areamy::poll::future::line::FutureRoutine;
 use areamy::poll::future::{Input, input, output};
 use areamy::sync::Receiver;
 use areamy::{Message, Pushes, ThreadBundle, ThreadId, Via, poll};
@@ -126,9 +125,9 @@ fn graph<'p>(bound: Option<NonZeroUsize>) -> Graph<'p> {
     let mut tick = into
         .via(graph.line(SyncHop::new))
         .unwrap()
-        .via(graph.line(FutureRoutine::factory(brain)))
+        .via(graph.line(brain))
         .unwrap()
-        .via(graph.line(FutureRoutine::factory(smoother)))
+        .via(graph.line(smoother))
         .unwrap()
         .via(graph.line(SyncHop::new))
         .unwrap()

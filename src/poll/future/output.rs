@@ -1,4 +1,4 @@
-//! Output queue of a [FutureRoutine](super::line::FutureRoutine): the future sends, the node
+//! Output queue of a [FutureRoutine](super::FutureRoutine): the future sends, the node
 //! pops. `!Send`, same thread.
 //!
 //! Optionally bounded. [Sender::send] waits while full; a pop wakes every waiting send. A send
@@ -20,7 +20,7 @@ use core::num::NonZeroUsize;
 use shared::Shared;
 
 /// A queue holding at most `bound` items (`None`: unbounded). `output` is the node's Output
-/// waker, `home` the context the routine is polled with (`LineWakers::work`).
+/// waker, `home` the context the routine is polled with (`Wakers::work`).
 pub fn channel<T>(
     output: LocalWaker,
     home: Context,

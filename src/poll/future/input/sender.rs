@@ -2,7 +2,7 @@ use super::shared::Shared;
 use super::{Input, Receiver};
 use crate::error::Error;
 use crate::fatal;
-use crate::node::routine::Accept;
+use crate::node::routine::{Accept, TrySend};
 use alloc::rc::Rc;
 
 /// Sends into the queue. Held by the node.
@@ -80,5 +80,11 @@ impl<T> Sender<T> {
             }
         }
         Ok(Receiver(self.0.clone()))
+    }
+}
+
+impl<T> TrySend<T> for Sender<T> {
+    fn try_send(&mut self, message: T) -> Result<Accept<T>, Error> {
+        Sender::try_send(self, message)
     }
 }

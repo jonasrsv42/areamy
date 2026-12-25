@@ -4,10 +4,8 @@
 //! `round_trip` is two OS hand-offs (see `edge/cross_thread/ping_pong`), so runtime costs
 //! below a microsecond don't show in it; `burst` shows them.
 
-use areamy::error::Error;
 use areamy::graph::Get;
-use areamy::poll::future::line::FutureRoutine;
-use areamy::poll::future::{Input, input, output};
+use areamy::poll::future::{self, Input, Sender};
 use areamy::sync::Receiver;
 use areamy::{Closeable, Message, Pushable, Pushes, poll, work};
 use criterion::{Criterion, Throughput};
@@ -22,16 +20,12 @@ pub fn future_line(c: &mut Criterion) {
     group.throughput(Throughput::Elements(1));
 
     let mut io_thread = poll::Thread::<IoThread>::new();
-    let routine = FutureRoutine::factory(
-        |input: input::Receiver<usize>, output: output::Sender<usize>| {
-            Box::pin(async move {
-                while let Input::Data(value) = input.recv().await? {
-                    output.send(value).await?;
-                }
-                Ok::<_, Error>(())
-            })
-        },
-    );
+    let routine = |input: future::Receiver<_>, output: Sender<_>| async move {
+        while let Input::Data(value) = input.recv().await? {
+            output.send(value).await?;
+        }
+        Ok(())
+    };
     let mut node = io_thread.line(routine).input().output();
     let mut writer: Box<work::DynSink<'static, Message<usize>>> = Get::get(&node).unwrap();
     let output = Receiver::<Message<usize>>::new();

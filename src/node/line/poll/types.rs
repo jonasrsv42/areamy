@@ -3,8 +3,8 @@
 //! The kinds stay direct parameters of the node: impls pick by them.
 //! The rest ride along unchanged through every transition, so they are one parameter.
 
-use crate::node::line::poll::factory::LineRoutineFactory;
 use crate::node::line::poll::routine::LineRoutine;
+use crate::node::poll::{RoutineFactory, Wakers};
 use crate::signal::Origin;
 use crate::thread::ThreadId;
 use core::marker::PhantomData;
@@ -15,7 +15,7 @@ pub trait Types<'params>: 'params {
     type Out;
     type Signal: Origin + Clone + Send + core::marker::Sync;
     type ThreadId: ThreadId;
-    type Factory: LineRoutineFactory<'params, Routine: LineRoutine<Self::In, Self::Out>>;
+    type Factory: RoutineFactory<'params, Wakers, Routine: LineRoutine<Self::In, Self::Out>>;
 }
 
 /// [Types] from its parts, so `thread.line(factory)` infers them.
@@ -30,7 +30,7 @@ where
     OutType: 'params,
     Signal: Origin + Clone + Send + core::marker::Sync + 'params,
     ThreadIdType: ThreadId,
-    Factory: LineRoutineFactory<'params>,
+    Factory: RoutineFactory<'params, Wakers>,
     Factory::Routine: LineRoutine<InType, OutType>,
 {
     type In = InType;

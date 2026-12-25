@@ -1,4 +1,4 @@
-//! Input queue of a [FutureRoutine](super::line::FutureRoutine): the node sends in, the future
+//! Input queue of a [FutureRoutine](super::FutureRoutine): the node sends in, the future
 //! receives. `!Send`, same thread.
 //!
 //! Optionally bounded. A refused [Sender::try_send] owes the node's Input one wake, paid by the
@@ -30,7 +30,7 @@ pub enum Input<T> {
 }
 
 /// A queue holding at most `bound` data (`None`: unbounded). `input` is the node's Input waker,
-/// `home` the context the routine is polled with (`LineWakers::work`).
+/// `home` the context the routine is polled with (`Wakers::work`).
 pub fn channel<T>(
     input: LocalWaker,
     home: Context,

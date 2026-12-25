@@ -21,7 +21,7 @@ use core::num::NonZeroUsize;
 
 crate::thread_id!(TestThread);
 
-fn mock_factory() -> impl FnOnce(crate::poll::LineWakers) -> MockLine + Send {
+fn mock_factory() -> impl FnOnce(crate::poll::Wakers) -> MockLine + Send {
     |wakers| MockLine::new(wakers)
 }
 

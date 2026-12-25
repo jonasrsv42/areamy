@@ -1,12 +1,13 @@
-//! [BiunionBuilder] sets a poll biunion's options before it exists, from
-//! `thread.builder().biunion()`.
+//! [BiunionBuilder], a poll biunion's options.
 
 use super::node::Biunion;
 use super::types::{BiunionConstraint, Types};
 use crate::node::biunion::{Inputs, Side};
+use crate::node::poll::{IntoRoutineFactory, Wakers};
 use crate::poll::edge::Deferred;
 use crate::poll::{Budget, Builder, Thread};
 use crate::thread::ThreadId;
+use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 
 /// A poll biunion's options, carried by the node until its edges exist.
@@ -20,7 +21,7 @@ pub(crate) struct Options {
 
 /// Options for a poll biunion, from `thread.builder().biunion()`; [BiunionBuilder::build] makes
 /// the node. Set before the node exists: each input mints its producers' senders at once.
-#[must_use = "build the biunion with `.build(factory)`"]
+#[must_use = "build the biunion with `.build(routine)`"]
 pub struct BiunionBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
     options: Options,
@@ -36,13 +37,9 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages per input edge at `multiplicity`, signals included: its sync
-    /// bridge, or each parent's edge. Its producers wait while it is full: until Input drains it,
-    /// or, once the routine refuses, until the routine makes room. Each side is bounded
-    /// independently. `None` is unbounded, the default.
-    ///
-    /// Close is fast: under backpressure, what is still in flight past the routine is dropped.
-    /// Flush before closing to deliver everything.
+    /// Hold at most `bound` messages per input edge at `multiplicity`, as
+    /// [LineBuilder::bounded](crate::poll::LineBuilder::bounded). Each side is bounded
+    /// independently.
     pub fn bounded<S: Side>(
         mut self,
         multiplicity: S,
@@ -59,10 +56,10 @@ impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, 
         self
     }
 
-    /// The node, running the routine `factory` makes; wire its edges as with `thread.biunion`.
-    pub fn build<LeftType, RightType, OutType, SignalType, FactoryType>(
+    /// The node, running `routine`; wire its edges as with `thread.biunion`.
+    pub fn build<LeftType, RightType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         self,
-        factory: FactoryType,
+        routine: RoutineType,
     ) -> Biunion<
         'params,
         Deferred,
@@ -71,10 +68,16 @@ impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, 
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
+        RoutineType:
+            IntoRoutineFactory<'params, Wakers<Inputs<LocalWaker>>, Marker, Factory = FactoryType>,
         BiunionConstraint<LeftType, RightType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Biunion::with_options(factory, self.thread.reservations(), self.options)
+        Biunion::with_options(
+            routine.into_factory(),
+            self.thread.reservations(),
+            self.options,
+        )
     }
 }
 

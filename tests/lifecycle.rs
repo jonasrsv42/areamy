@@ -22,7 +22,8 @@
 //! 1. Build graph version `gen`. Register
 //!    [`ThreadBundle::on_first_error`] with `gen` captured in the
 //!    closure.
-//! 2. Start the bundle. Push two items. The work-thread routine
+//! 2. Start the bundle. Push two items, a Flush between them so the
+//!    first is delivered whatever closes behind it. The work-thread routine
 //!    accepts the first (it flows all the way to the sink as a
 //!    doubled value), then errors on the second; the callback fires
 //!    with a `GraphEvent { generation: gen, kind: Error }`.
@@ -45,14 +46,14 @@
 //! `src/tests/cycle_test.rs`; this test stays linear so the
 //! lifecycle plumbing is the focus.
 
-use areamy::edge::sync::Receiver;
 use areamy::error::Error;
+use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::pull::WriterBuffer;
 use areamy::thread::{ThreadBundle, ThreadBundleHandle};
 use areamy::work::{self, Writer};
 use areamy::{
-    Accept, Closeable, Flush, LineRoutine, Message, Next, Pullable, Pushable, Pushes,
-    Send as RoutineSend, Streams, TrySend, Via, Writes, fatal, poll,
+    Closeable, Flush, LineRoutine, Message, Next, Pullable, Pushable, Pushes, Send as RoutineSend,
+    Streams, Via, Writes, fatal, poll, sync,
 };
 use std::collections::VecDeque;
 use std::sync::mpsc;
@@ -133,40 +134,13 @@ impl Flush for FailAfter {
 }
 impl LineRoutine<usize, usize> for FailAfter {}
 
-/// Poll-side doubler. Same shape as `MockLine` but inline so this
-/// test is self-contained.
-struct PollDouble {
-    out: VecDeque<usize>,
-}
-impl PollDouble {
-    fn new(_wakers: areamy::poll::LineWakers) -> Self {
-        Self {
-            out: VecDeque::new(),
-        }
+/// Poll-side doubler.
+async fn double(input: Receiver<usize>, output: Sender<usize>) -> Result<(), Error> {
+    while let Input::Data(value) = input.recv().await? {
+        output.send(value * 2).await?;
     }
+    Ok(())
 }
-impl TrySend<usize> for PollDouble {
-    fn try_send(&mut self, m: usize) -> Result<Accept<usize>, Error> {
-        self.out.push_back(m * 2);
-        Ok(Accept::Accepted)
-    }
-}
-impl Next<usize> for PollDouble {
-    fn next(&mut self) -> Result<Option<usize>, Error> {
-        Ok(self.out.pop_front())
-    }
-}
-impl Flush for PollDouble {
-    fn flush(&mut self) -> Result<(), Error> {
-        Ok(())
-    }
-}
-impl areamy::Poll for PollDouble {
-    fn poll(&mut self, _cx: &mut areamy::poll::Context) -> Result<core::task::Poll<()>, Error> {
-        Ok(core::task::Poll::Pending)
-    }
-}
-impl areamy::poll::LineRoutine<usize, usize> for PollDouble {}
 
 // ---- orchestrator events --------------------------------------------------
 
@@ -222,12 +196,12 @@ fn build_graph<'params>(
     // Poll segment: a poll line on a dedicated async thread with a
     // sync→poll bridge on input and a sync edge on output.
     let mut poll_thread = poll::Thread::<PollThread>::new();
-    let mut poll_node = poll_thread.line(PollDouble::new).input().output();
+    let mut poll_node = poll_thread.line(double).input().output();
 
     // Sink-side `Receiver` on the main thread, drained by a helper
     // thread so the orchestrator can verify real data flowed in
     // each generation.
-    let sink_recv = Receiver::new();
+    let sink_recv = sync::Receiver::new();
     bridged.pushes(&poll_node).unwrap();
     poll_node.pushes(&sink_recv).unwrap();
 
@@ -297,9 +271,13 @@ fn restart_loop_with_generation_dedup_and_real_data_flow() {
 
         let mut gen_handles = build_graph(s, event_tx.clone(), current_gen);
 
-        // Push two items: the first flows all the way through (sink sees
+        // Push two items: the first, flushed, flows all the way through (sink sees
         // 1 * 2 = 2); the second triggers the work-line failure path.
         gen_handles.writer.push(Message::Data(1)).unwrap();
+        gen_handles
+            .writer
+            .push(Message::Flush("first".into()))
+            .unwrap();
         gen_handles.writer.push(Message::Data(2)).unwrap();
 
         loop {
@@ -340,6 +318,10 @@ fn restart_loop_with_generation_dedup_and_real_data_flow() {
                     current_gen += 1;
                     gen_handles = build_graph(s, event_tx.clone(), current_gen);
                     gen_handles.writer.push(Message::Data(1)).unwrap();
+                    gen_handles
+                        .writer
+                        .push(Message::Flush("first".into()))
+                        .unwrap();
                     gen_handles.writer.push(Message::Data(2)).unwrap();
                 }
             }
@@ -374,7 +356,7 @@ fn restart_loop_with_generation_dedup_and_real_data_flow() {
                 idx,
                 observed
             );
-            // We pushed `1`, FailAfter(1) accepted it, PollDouble made
+            // We pushed `1`, FailAfter(1) accepted it, `double` made
             // it `2`. The second push triggers the error path and
             // doesn't flow through.
             assert_eq!(

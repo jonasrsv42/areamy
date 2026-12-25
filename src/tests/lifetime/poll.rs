@@ -4,12 +4,14 @@ use super::mock::{
     BorrowingLine, BorrowingSink, LifetimePollThread, PollBorrowingBiunion, PollBorrowingLine,
     box_borrowing_sink,
 };
+use crate::biunion::Inputs;
 use crate::edge::sync::Receiver;
 use crate::graph::{Add, Get};
 use crate::poll;
 use crate::tests::mock::WakingOutput;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::ThreadBundle;
+use crate::wake::LocalWaker;
 use crate::work;
 use crate::{At, Closeable, Message, Pushable, Pushes, Streams, Via, Writes, biunion};
 
@@ -21,7 +23,7 @@ fn line_poll_borrowed() {
 
     let multiplier_ref = &multiplier;
     let mut node = thread
-        .line(move |w: poll::LineWakers| PollBorrowingLine {
+        .line(move |w: poll::Wakers| PollBorrowingLine {
             multiplier: multiplier_ref,
             output: WakingOutput::new(w.output),
         })
@@ -61,10 +63,12 @@ fn biunion_poll_borrowed() {
 
     let bias_ref = &bias;
     let mut node = thread
-        .biunion(move |w: poll::BiunionWakers| PollBorrowingBiunion {
-            bias: bias_ref,
-            output: WakingOutput::new(w.output),
-        })
+        .biunion(
+            move |w: poll::Wakers<Inputs<LocalWaker>>| PollBorrowingBiunion {
+                bias: bias_ref,
+                output: WakingOutput::new(w.output),
+            },
+        )
         .at(biunion::Left)
         .input()
         .at(biunion::Right)
@@ -110,7 +114,7 @@ fn poll_async_parent_chain_borrowed() {
     let multiplier_ref = &multiplier;
 
     let a = thread
-        .line(move |w: poll::LineWakers| PollBorrowingLine {
+        .line(move |w: poll::Wakers| PollBorrowingLine {
             multiplier: multiplier_ref,
             output: WakingOutput::new(w.output),
         })
@@ -119,7 +123,7 @@ fn poll_async_parent_chain_borrowed() {
     let mut input = a.writer().unwrap();
 
     let mut b = a
-        .via(thread.line(move |w: poll::LineWakers| PollBorrowingLine {
+        .via(thread.line(move |w: poll::Wakers| PollBorrowingLine {
             multiplier: multiplier_ref,
             output: WakingOutput::new(w.output),
         }))
@@ -163,7 +167,7 @@ fn poll_borrowed_output_sink() {
 
     let multiplier_ref = &multiplier;
     let mut node = thread
-        .line(move |w: poll::LineWakers| PollBorrowingLine {
+        .line(move |w: poll::Wakers| PollBorrowingLine {
             multiplier: multiplier_ref,
             output: WakingOutput::new(w.output),
         })
@@ -210,7 +214,7 @@ fn poll_node_input_from_borrowed_parent() {
     let mut poll_thread = poll::Thread::<LifetimePollThread>::new();
     let mult_ref = &mult;
     let mut poll_node = poll_thread
-        .line(move |w: poll::LineWakers| PollBorrowingLine {
+        .line(move |w: poll::Wakers| PollBorrowingLine {
             multiplier: mult_ref,
             output: WakingOutput::new(w.output),
         })

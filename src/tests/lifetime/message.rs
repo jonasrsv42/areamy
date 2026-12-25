@@ -4,10 +4,11 @@
 //! The data and the signal borrow here; the other modules mostly borrow in the routine.
 
 use super::mock::{Cue, Merge, SplitKey, Trim, Word};
+use crate::biunion::Inputs;
 use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::poll;
-use crate::poll::future::{Input, biunion as poll_biunion, input, line as poll_line, output};
+use crate::poll::future::{Input, input, output};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::{Join, ThreadBundle};
 use crate::work;
@@ -165,8 +166,7 @@ async fn trim<'a>(
 
 /// Joins a poll biunion's sides: a word from the left, then one from the right.
 async fn alternate<'a>(
-    left: input::Receiver<Word<'a>>,
-    right: input::Receiver<Word<'a>>,
+    Inputs { left, right }: Inputs<input::Receiver<Word<'a>>>,
     output: output::Sender<Word<'a>>,
 ) -> Result<(), Error> {
     while let (Input::Data(first), Input::Data(second)) = (left.recv().await?, right.recv().await?)
@@ -186,15 +186,10 @@ fn poll_nodes_carry_borrowed_messages() {
     let cue = String::from("end");
 
     let mut thread = poll::Thread::<PollThread>::new();
-    let head = thread.line(poll_line::FutureRoutine::factory(trim)).input();
+    let head = thread.line(trim).input();
     let mut left = work::Writer::of(&head).unwrap();
-    let tail = head
-        .via(thread.line(poll_line::FutureRoutine::factory(trim)))
-        .unwrap();
-    let merge = thread
-        .biunion(poll_biunion::FutureRoutine::factory(alternate))
-        .at(biunion::Right)
-        .input();
+    let tail = head.via(thread.line(trim)).unwrap();
+    let merge = thread.biunion(alternate).at(biunion::Right).input();
     let mut right = work::Writer::of(&merge.at_ref(biunion::Right)).unwrap();
     let mut merge = tail.via(merge.at(biunion::Left)).unwrap().output();
     let mut seen = merge.tee().unwrap();
@@ -232,15 +227,9 @@ fn borrowed_messages_bridge_work_and_poll() {
     let mut writer = work::Writer::of(&router).unwrap();
 
     let mut thread = poll::Thread::<PollThread>::new();
-    let mut bridge = thread
-        .line(poll_line::FutureRoutine::factory(trim))
-        .input()
-        .output();
+    let mut bridge = thread.line(trim).input().output();
     let values = Receiver::new();
-    let direct = thread
-        .line(poll_line::FutureRoutine::factory(trim))
-        .input()
-        .sink(values.sender());
+    let direct = thread.line(trim).input().sink(values.sender());
     router.at_mut(bifurcation::Left).pushes(&bridge).unwrap();
     router.at_mut(bifurcation::Right).pushes(&direct).unwrap();
 

@@ -1,11 +1,13 @@
 //! A routine's `work` context's wakers, as its node's builder hands them over, are the very ones
 //! it's polled with: a future parked on them is woken where the runtime polls.
 
+use crate::biunion::Inputs;
 use crate::error::Error;
 use crate::poll;
-use crate::poll::{BiunionWakers, Context, LineWakers};
+use crate::poll::{Context, Wakers};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
+use crate::wake::LocalWaker;
 use crate::wake::Waker;
 use crate::work::Writer;
 use crate::{Accept, At, Closeable, Message, Pushable, Writes, biunion};
@@ -110,7 +112,7 @@ fn a_line_routine_is_polled_with_its_work_waker() {
     let record = seen.clone();
     let mut thread = poll::Thread::<IoThread>::new();
     let node = thread
-        .line(move |wakers: LineWakers| Probe {
+        .line(move |wakers: Wakers| Probe {
             work: wakers.work.wake,
             seen: record,
         })
@@ -128,7 +130,7 @@ fn a_biunion_routine_is_polled_with_its_work_waker() {
         let record = seen.clone();
         let mut thread = poll::Thread::<IoThread>::new();
         let node = thread
-            .biunion(move |wakers: BiunionWakers| Probe {
+            .biunion(move |wakers: Wakers<Inputs<LocalWaker>>| Probe {
                 work: wakers.work.wake,
                 seen: record,
             })

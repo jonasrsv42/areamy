@@ -4,15 +4,12 @@
 
 use crate::error::Error;
 use crate::poll;
-use crate::poll::future::line::FutureRoutine;
-use crate::poll::future::{Input, input, output};
+use crate::poll::future::{self, Input, Sender};
 use crate::poll::try_join;
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::Join;
 use crate::{Closeable, Message, Pushable, Pushes, ThreadBundle, Writes};
-use core::future::Future;
-use core::pin::Pin;
 use core::time::Duration;
 use std::time::Instant;
 
@@ -24,24 +21,18 @@ const EPSILON: Duration = Duration::from_millis(10);
 
 crate::thread_id!(SleepThread);
 
-type BoxFut = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
-
 #[test]
 fn sleep_in_routine_delays_output() {
     let _deadline = deadline(DEADLINE);
     let mut thread = poll::Thread::<SleepThread>::new();
     let mut node = thread
-        .line(FutureRoutine::factory(
-            |input: input::Receiver<usize>, output: output::Sender<usize>| -> BoxFut {
-                Box::pin(async move {
-                    while let Input::Data(n) = input.recv().await? {
-                        poll::sleep(STEP).await?;
-                        output.send(n).await?;
-                    }
-                    Ok(())
-                })
-            },
-        ))
+        .line(|input: future::Receiver<_>, output: Sender<_>| async move {
+            while let Input::Data(n) = input.recv().await? {
+                poll::sleep(STEP).await?;
+                output.send(n).await?;
+            }
+            Ok(())
+        })
         .input()
         .output();
 
@@ -71,28 +62,21 @@ fn concurrent_sleeps_wake_independently() {
     let _deadline = deadline(DEADLINE);
     let mut thread = poll::Thread::<SleepThread>::new();
     let mut node = thread
-        .line(FutureRoutine::factory(
-            |input: input::Receiver<usize>, output: output::Sender<usize>| -> BoxFut {
+        .line(
+            |input: future::Receiver<usize>, output: Sender<usize>| async move {
                 // Three overlapping sleeps: completion order proves
                 // per-timer wakes (last-wins clobbering would misorder)
                 // and total elapsed proves concurrency (serial would
                 // need the 6×STEP sum, concurrent only the 3×STEP max).
-                let sleeper = |n: u32| {
-                    let out = output.clone();
-                    async move {
-                        poll::sleep(STEP * n).await?;
-                        out.send(n as usize).await?;
-                        Ok::<_, Error>(())
-                    }
+                let sleeper = async |n: u32| {
+                    poll::sleep(STEP * n).await?;
+                    output.send(n as usize).await
                 };
-                let all = try_join(sleeper(1), try_join(sleeper(2), sleeper(3)));
-                Box::pin(async move {
-                    all.await?;
-                    while let Input::Data(_) = input.recv().await? {}
-                    Ok(())
-                })
+                try_join(sleeper(1), try_join(sleeper(2), sleeper(3))).await?;
+                while let Input::Data(_) = input.recv().await? {}
+                Ok(())
             },
-        ))
+        )
         .input()
         .output();
 
@@ -145,24 +129,20 @@ fn recv_with_timeout_fires_on_deadline() -> Result<(), Error> {
     let _deadline = deadline(DEADLINE);
     let mut async_thread = poll::Thread::<SleepThread>::new();
     let mut node = async_thread
-        .line(FutureRoutine::factory(
-            |input: input::Receiver<usize>, output: output::Sender<usize>| {
-                Box::pin(async move {
-                    match input.recv_with_timeout(Duration::from_millis(10)).await? {
-                        None => {
-                            output.send(999).await?;
-                            // Drain until Flush so the input queue
-                            // closes cleanly before we return.
-                            while let Input::Data(_) = input.recv().await? {
-                                continue;
-                            }
-                        }
-                        Some(_) => output.send(0).await?,
+        .line(
+            |input: future::Receiver<usize>, output: Sender<_>| async move {
+                match input.recv_with_timeout(Duration::from_millis(10)).await? {
+                    None => {
+                        output.send(999).await?;
+                        // Drain until Flush so the input queue
+                        // closes cleanly before we return.
+                        while let Input::Data(_) = input.recv().await? {}
                     }
-                    Ok(())
-                })
+                    Some(_) => output.send(0).await?,
+                }
+                Ok(())
             },
-        ))
+        )
         .input()
         .output();
 

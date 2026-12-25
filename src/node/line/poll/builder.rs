@@ -1,7 +1,8 @@
-//! [LineBuilder] sets a poll line's options before it exists, from `thread.builder().line()`.
+//! [LineBuilder], a poll line's options.
 
 use super::node::Line;
 use super::types::{LineConstraint, Types};
+use crate::node::poll::{IntoRoutineFactory, Wakers};
 use crate::poll::edge::Deferred;
 use crate::poll::{Budget, Builder, Thread};
 use crate::thread::ThreadId;
@@ -18,7 +19,7 @@ pub(crate) struct Options {
 /// Options for a poll line, from `thread.builder().line()`; [LineBuilder::build] makes the node.
 /// Set before the node exists: its input mints every producer's sender (`.input()` at
 /// once), so a bound on the input covers them all.
-#[must_use = "build the line with `.build(factory)`"]
+#[must_use = "build the line with `.build(routine)`"]
 pub struct LineBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
     options: Options,
@@ -52,10 +53,10 @@ impl<'thread, 'params, ThreadIdType: ThreadId> LineBuilder<'thread, 'params, Thr
         self
     }
 
-    /// The node, running the routine `factory` makes; wire its edges as with `thread.line`.
-    pub fn build<InType, OutType, SignalType, FactoryType>(
+    /// The node, running `routine`; wire its edges as with `thread.line`.
+    pub fn build<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         self,
-        factory: FactoryType,
+        routine: RoutineType,
     ) -> Line<
         'params,
         Deferred,
@@ -63,10 +64,15 @@ impl<'thread, 'params, ThreadIdType: ThreadId> LineBuilder<'thread, 'params, Thr
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>,
     >
     where
+        RoutineType: IntoRoutineFactory<'params, Wakers, Marker, Factory = FactoryType>,
         LineConstraint<InType, OutType, SignalType, ThreadIdType, FactoryType>:
             Types<'params, Factory = FactoryType, ThreadId = ThreadIdType>,
     {
-        Line::with_options(factory, self.thread.reservations(), self.options)
+        Line::with_options(
+            routine.into_factory(),
+            self.thread.reservations(),
+            self.options,
+        )
     }
 }
 

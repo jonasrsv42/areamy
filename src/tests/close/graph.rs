@@ -3,8 +3,7 @@
 use super::mock::{Hold, IoThread, drain_edge};
 use crate::error::Error;
 use crate::poll;
-use crate::poll::future::line::FutureRoutine;
-use crate::poll::future::{Input, input, output};
+use crate::poll::future::{self, Input, Sender};
 use crate::sync::Receiver;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::work;
@@ -18,21 +17,12 @@ fn run_once() -> Result<(), Error> {
     let mut writer = sync_node.writer()?;
 
     let mut async_thread = poll::Thread::<IoThread>::new();
-    let routine = FutureRoutine::factory(
-        |input: input::Receiver<usize>, output: output::Sender<usize>| {
-            Box::pin(async move {
-                loop {
-                    match input.recv().await? {
-                        Input::Data(value) => output.send(value).await?,
-                        Input::Flush => {
-                            output.send(FLUSHED).await?;
-                            return Ok(());
-                        }
-                    }
-                }
-            })
-        },
-    );
+    let routine = |input: future::Receiver<_>, output: Sender<_>| async move {
+        while let Input::Data(value) = input.recv().await? {
+            output.send(value).await?;
+        }
+        output.send(FLUSHED).await
+    };
     let mut async_node = async_thread.line(routine).input().output();
     sync_node.pushes(&async_node)?;
 

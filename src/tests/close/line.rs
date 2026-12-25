@@ -5,7 +5,7 @@ use super::mock::{
 };
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
-use crate::poll::{self, LineWakers};
+use crate::poll::{self, Wakers};
 use crate::pull;
 use crate::sync::Receiver;
 use crate::work;
@@ -168,7 +168,7 @@ fn bridged_line_fan_in_first_close_keeps_edge_open() -> Result<(), Error> {
 }
 
 /// Push everything, then run the poll thread inline until it drains and exits.
-fn poll_line<R>(routine: fn(LineWakers) -> R, messages: Vec<Msg>) -> Result<Vec<Msg>, Error>
+fn poll_line<R>(routine: fn(Wakers) -> R, messages: Vec<Msg>) -> Result<Vec<Msg>, Error>
 where
     R: poll::LineRoutine<usize, usize> + 'static,
 {

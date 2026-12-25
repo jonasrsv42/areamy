@@ -17,8 +17,7 @@ use core::time::Duration;
 use std::sync::Mutex;
 
 use super::mock::{Double, IoThread, PollAccumulator, PollDouble};
-use crate::poll::future::FutureRoutine;
-use crate::poll::future::{Input, input, output};
+use crate::poll::future::{self, Input, Sender};
 
 /// Fan-out via cross-thread sync bridge (Mutex) between Line<Sync, Sync> terminals.
 ///
@@ -380,18 +379,14 @@ fn node_direct_sink_moves_output_and_closes() -> Result<(), Error> {
 
     let mut async_thread = poll::Thread::<IoThread>::new();
     let node = async_thread
-        .line(FutureRoutine::factory(
-            |input: input::Receiver<Moved>, output: output::Sender<Moved>| {
-                Box::pin(async move {
-                    loop {
-                        match input.recv().await? {
-                            Input::Data(data) => output.send(data).await?,
-                            Input::Flush => return Ok(()),
-                        }
-                    }
-                })
+        .line(
+            |input: future::Receiver<Moved>, output: Sender<_>| async move {
+                while let Input::Data(data) = input.recv().await? {
+                    output.send(data).await?;
+                }
+                Ok(())
             },
-        ))
+        )
         .input()
         .sink(Collect { items, closed });
     let mut writer = node.writer()?;

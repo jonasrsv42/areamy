@@ -123,7 +123,7 @@ fn a_flush_lands_behind_sends_waiting_for_room() {
     let counter = sent.clone();
     // Two outputs per input, so the future waits in `send` while Flush queues up.
     let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<usize>, output: output::Sender<usize>| {
+        move |input: input::Receiver<_>, output: output::Sender<_>| {
             let sent = counter.clone();
             async move {
                 loop {
@@ -185,7 +185,7 @@ fn closing_while_a_send_waits_shuts_down() {
     let counter = sends.clone();
     // Sends until stopped; the output is never read, so a send waits for good.
     let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<usize>, output: output::Sender<usize>| {
+        move |input: input::Receiver<_>, output: output::Sender<_>| {
             let started = counter.clone();
             async move {
                 let _ = input.recv().await?;
@@ -220,7 +220,7 @@ fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
     let handed_back = Arc::new(AtomicUsize::new(0));
     let record = handed_back.clone();
     let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<usize>, output: output::Sender<usize>| {
+        move |input: input::Receiver<_>, output: output::Sender<_>| {
             let record = record.clone();
             async move {
                 let _ = input.recv().await?;
@@ -479,11 +479,10 @@ impl Future for Unordered {
 fn futures_parked_with_their_own_waker_are_woken_through_it() {
     let _deadline = deadline(DEADLINE);
     const COUNT: usize = 50;
-    let (thread, mut writer, output) = bounded_line(
-        |input: input::Receiver<usize>, output: output::Sender<usize>| {
+    let (thread, mut writer, output) =
+        bounded_line(|input: input::Receiver<_>, output: output::Sender<_>| {
             Unordered::new(Box::pin(echo(input, output)), Box::pin(async { Ok(()) }))
-        },
-    );
+        });
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 

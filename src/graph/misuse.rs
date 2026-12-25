@@ -1,6 +1,4 @@
-//! Wiring that must not compile, pinned by error code. [Wiring] is the passing twin.
-//!
-//! Collected by rustdoc only (`cfg(doctest)`); routines come from `misuse/routines.rs`.
+//! Graphs that should not compile, and [Wiring], one that should.
 
 /// The passing wiring the cases below break.
 ///
@@ -154,7 +152,8 @@ pub struct TeeOnSharedSide;
 /// ```
 pub struct DataMismatch;
 
-/// A work node can't own a poll node: bridge with a Sync input instead.
+/// A poll node can't own a work node, since they are scheduled differently. Open the `.input()` of
+/// the poll node and push into that instead.
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
@@ -171,7 +170,8 @@ pub struct DataMismatch;
 /// ```
 pub struct WorkIntoPoll;
 
-/// A poll node can't own a work node: bridge with a Sync output instead.
+/// A work node can't own a poll node, since they are scheduled differently. Open the `.output()` of
+/// the poll node and push from that instead.
 ///
 /// ```compile_fail,E0277
 /// # include!("misuse/routines.rs");
@@ -236,3 +236,14 @@ pub struct DroppedReader;
 /// # }
 /// ```
 pub struct DroppedStream;
+
+/// We can only [Get](crate::graph::Get) a connection as a `dyn Trait`, a concrete type is not
+/// something we can box as.
+///
+/// ```compile_fail,E0277
+/// use areamy::graph::Get;
+/// use areamy::sync::{Receiver, Sender};
+/// let receiver = Receiver::<areamy::Message<usize>>::new();
+/// let _ = Get::<Sender<areamy::Message<usize>>>::get(&receiver);
+/// ```
+pub struct GetConcrete;

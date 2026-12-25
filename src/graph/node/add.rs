@@ -3,12 +3,13 @@ use crate::graph::{Multiplicity, Unary};
 
 mod default;
 
-/// [`Add`] gives a node a connection to keep, such as a sink to push its output into or an
-/// upstream to schedule. A node implements it for each kind of connection it takes, once per
-/// [Multiplicity] that takes one.
+/// [`Add`] is used to create connections between our nodes.
 ///
-/// The connection is usually a `dyn` type, so a node keeps connections of different concrete
-/// types.
+/// We make liberal use of dynamic dispatch, so a common pattern is to [Add::add] a `dyn Trait`.
+/// That way a node can keep connections of different types in one list.
+///
+/// It is generic over [Multiplicity] for nodes with several inputs or outputs, per default it is
+/// [Unary].
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot take this connection",
     label = "does not accept `{ConnectionType}`",

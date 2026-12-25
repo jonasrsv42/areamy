@@ -1,14 +1,10 @@
 use crate::signal::Origin;
 
-/// A [`Message`] is what travels a data connection in our graph. It is
-/// made of two parts: its [Message::Data] and its [Message::Signal].
-///
-/// A [crate::graph::Outlet] or [crate::graph::Inlet] names the [Message] it carries.
+/// [`Message`] is what travels through a connection in our graph. All we need to know about it here
+/// is the type of its data and the type of its signal.
 pub trait Message {
-    /// The data part of this [Message]
     type Data;
 
-    /// The signal part of this [Message]
     type Signal: Origin;
 }
 

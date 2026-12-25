@@ -9,22 +9,19 @@ use core::task::Waker;
 use std::sync::{Condvar, Mutex};
 use std::time::Instant;
 
-/// One thread's park token. Wakes coalesce and are never lost: a wake before a park
-/// ([Parker::park] or [Parker::park_until]) makes it return at once.
+/// [`Parker`] puts a thread to sleep until someone wakes it. A wake that comes too early is not
+/// lost, since it makes the next park return at once. Several wakes before a park count as one.
 ///
-/// Binds no thread, unlike `thread::park`: its waker exists before the thread that parks (a node
-/// is built on one thread and runs on another).
+/// Unlike with `thread::park` we can hand out the waker before we know which thread will sleep.
 pub(crate) struct Parker {
-    /// Shared with every waker. Private: a second parker on it would break the skip-notify.
+    /// Shared with every waker. Only one parker may sleep on it, since a wake only notifies one.
     inner: Arc<Inner>,
-    /// `Send`, not `Sync`: exactly one thread parks, which the skip-notify relies on.
+    /// Makes us `!Sync` but still `Send`, so that only one thread at a time can park.
     _single: PhantomData<Cell<()>>,
 }
 
 struct Inner {
-    /// The token and whether the parker sleeps on it.
     state: Mutex<State>,
-    /// Where the parker sleeps until a wake sets the token.
     unpark: Condvar,
 }
 
@@ -49,7 +46,6 @@ impl Parker {
 
     /// The waking half: clone freely, store anywhere.
     pub(crate) fn waker(&self) -> Waker {
-        // Wakes go through `impl Wake for Inner`; the waker shares the state.
         Waker::from(self.inner.clone())
     }
 
@@ -64,13 +60,12 @@ impl Parker {
         self.sleep(Some(deadline));
     }
 
-    /// [Self::park] without a deadline, [Self::park_until] with one: one loop, so both share the
-    /// lost-wake reasoning.
+    /// Both parks, without a deadline we sleep for as long as it takes.
     fn sleep(&self, deadline: Option<Instant>) {
         // Poison is recovered: the state is two bools, valid in every combination.
         let mut state = self.inner.state.lock().unwrap_or_else(|p| p.into_inner());
-        // Woken before we parked: consume the token without sleeping; `parked` stays clear, so
-        // wakes skip the notify.
+        // Woken before we parked, so we don't sleep. `parked` stays clear, so wakes skip the
+        // notify.
         if state.woken {
             state.woken = false;
             return;
@@ -80,8 +75,6 @@ impl Parker {
         state.parked = true;
         // Loop: the condvar may return spuriously, without a wake.
         while !state.woken {
-            // Each wait unlocks while asleep, so a wake can take the lock; relocks before
-            // returning.
             state = match deadline {
                 None => self
                     .inner
@@ -100,13 +93,12 @@ impl Parker {
                     self.inner
                         .unpark
                         .wait_timeout(state, remaining)
-                        // The timed-out flag is dropped: the token and the clock decide, above.
+                        // We ignore the timed out flag, the loop checks the token and the clock.
                         .map(|(state, _)| state)
                         .unwrap_or_else(|p| p.into_inner().0)
                 }
             };
         }
-        // Consume the token: the next park sleeps until a later wake.
         state.woken = false;
     }
 }

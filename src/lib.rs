@@ -1,8 +1,8 @@
-//! Streaming graphs whose wiring is checked at compile time.
+//! Streaming graphs whose connections are checked at compile time.
 //!
-//! Wire nodes with the verbs: [Via] owns an upstream, [Pushes] pushes data only, [Schedules]
-//! schedules only; [At] names a side. Endpoints: [Writes], [Reads], [Tees], [Streams],
-//! [Expects]. Three paradigms: [work] (blocking), [poll] (async) and [pull].
+//! We build a [graph] by connecting nodes to each other, and if two nodes don't fit together it
+//! doesn't compile. How the nodes are scheduled is up to you. In a [work] graph we block and wait
+//! for data, a [poll] graph is async, and [pull] is for the parts that need no synchronization.
 
 // Graph types are deep by nature.
 #![allow(clippy::type_complexity)]

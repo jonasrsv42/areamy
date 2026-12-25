@@ -1,24 +1,13 @@
-//! The vocabulary of a streaming graph: nodes, the connections between them, and the verbs that
-//! join them.
+//! Basic building blocks for declaring and running multithreaded streaming graphs.
 //!
-//! A [Message] is what travels. The rest of the vocabulary splits by whether it names a side:
+//! We keep data and scheduling apart. Data can be pushed across threads, but a node is only ever
+//! scheduled from one thread. This lets us cross threads without having them contend for the same
+//! node.
 //!
-//! - A **node** has ends, where messages enter and leave it, and keeps something at each. What
-//!   describes an end names a side: [Edge] states the message at an end, such as
-//!   `Edge<Out<Left>>`, and [Add] stores a connection at one. The side is [Unary], the
-//!   default, where a node has one end in that direction.
-//! - A **connection** is what runs between nodes at run time. It has no side: an [Outlet] carries
-//!   one type of message, and traits such as [Pushable] and [Closeable] say what it can do.
-//!
-//! The verbs join one end to one end. With [Via] a node owns a node; with [Pushes] a node pushes
-//! into a connection it gets from downstream. [At] names one end of a node that has several, so a
-//! verb sees a node with one. A [Node] is what [At] and the verbs a runtime adds, such as
-//! [crate::Writes::writer], are called on.
-//!
-//! [tests] builds a node out of this vocabulary; `src/graph/misuse.rs` holds wiring that must not
-//! compile.
-//!
-//! # Scheduling and dispatch
+//! ```ignore
+//! let mut encoder = mic.via(encoder)?; // encoder now owns mic
+//! encoder.pushes(&meter)?;             // meter only gets the data
+//! ```
 //!
 //! Since standard scheduling of work is handled through [crate::work::Workable] edges
 //! scheduling becomes a depth first search through the graph towards data. The idea is that we
@@ -47,6 +36,8 @@
 //!            node
 //!           (input)
 //! ```
+//!
+//! For code see source in [tests]
 //!
 //! Areamy [std::marker::Sync] graphs make liberal use of [Dynamic Dispatch](https://doc.rust-lang.org/1.8.0/book/trait-objects.html#dynamic-dispatch) to
 //!

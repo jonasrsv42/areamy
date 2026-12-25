@@ -3,11 +3,11 @@ use crate::graph::{Multiplicity, Unary};
 
 mod default;
 
-/// [`Get`] asks a node for a connection to give to another, such as the sink that feeds its input.
-/// The other node keeps it through [Add](crate::graph::Add).
+/// [`Get`] is used for retrieving a connection from a node so that we can [Add](crate::graph::Add)
+/// it to another. Such as getting the input queue of one node and adding it as an output of a
+/// different node.
 ///
-/// The caller picks the kind of connection, usually a `dyn` type (see [crate::graph::BoxAs]), and
-/// the [Multiplicity] it is for.
+/// As with [Add](crate::graph::Add) a common pattern is to [Get::get] a `dyn Trait`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be connected to here",
     label = "has no such connection to give",

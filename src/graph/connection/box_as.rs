@@ -1,17 +1,8 @@
-/// [`BoxAs`] lifts a concrete type into dynamic dispatch: it boxes `Self` as the `dyn` connection
-/// `ConnectionType` (unsizing to a generic target, which stable Rust can't name). Each `dyn` kind
-/// implements it once, as a blanket over everything that is that kind, so one generic
-/// [crate::graph::Get] per child serves every kind its edge is. Every target is `+ Send + Sync`:
-/// a same-thread poll edge never lifts to a dyn sink.
+/// [`BoxAs`] boxes a type as a `dyn Trait` where the trait is generic.
 ///
-/// Only `dyn` kinds with a blanket are targets; anything else doesn't compile:
-///
-/// ```compile_fail,E0277
-/// use areamy::graph::Get;
-/// use areamy::sync::{Receiver, Sender};
-/// let receiver = Receiver::<areamy::Message<usize>>::new();
-/// let _ = Get::<Sender<areamy::Message<usize>>>::get(&receiver);
-/// ```
+/// Stable Rust can't write that cast for a generic target, so we implement this once per trait we
+/// want to box as. It lets a node have one generic [Get](crate::graph::Get) instead of one per
+/// trait.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be lifted into `{ConnectionType}`",
     label = "only `dyn work::Sink` or `dyn poll::Sink` (+ Send + Sync) are lift targets"

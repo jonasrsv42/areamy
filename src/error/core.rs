@@ -26,7 +26,6 @@ pub trait AnyErr: Any + core::error::Error + Send {}
 
 impl<ErrorType: Any + core::error::Error + Send> AnyErr for ErrorType {}
 
-/// [`ErrorKind`] describes the types of errors that can occur in Areamy.
 #[derive(Debug)]
 pub enum ErrorKind {
     /// For fatal errors that are not recoverable.
@@ -39,109 +38,45 @@ pub enum ErrorKind {
     /// We leverage `Any` because we cannot possibly
     /// enumerate all possible error types users may define.
     Any(Box<dyn AnyErr>),
-    /// A connection has been closed. Writes fail immediately; reads keep
-    /// succeeding until the connection is drained and only then fail, so
-    /// a [`crate::message::Message::Flush`] pushed before close is never lost. This
-    /// is a normal termination signal, not an error. ThreadStreams treat
-    /// this as an exit signal but can be restarted. Other consumers can
-    /// interpret as they wish.
+    /// The connection is closed. This is how a graph normally shuts down.
     ///
-    /// See [`crate::writer`] for how writers use this for graceful shutdown.
+    /// Pushes fail right away, but reads keep going until the connection is empty. So what was
+    /// pushed before the close can still be read.
     Closed,
 }
 
 impl Error {
-    /// Try to downcast an Any error to a specific type, consuming self.
-    /// Returns `Ok(Box<T>)` if the error is of type T, otherwise returns `Err(self)`.
+    /// Get a user defined error back. If it is of another type we get `self` back, so that we can
+    /// try the next one.
     ///
-    /// # Example
     /// ```
-    /// use areamy::error::{Error, ErrorKind};
-    /// use std::fmt;
-    ///
-    /// #[derive(Debug)]
-    /// struct TensorError;
-    /// impl fmt::Display for TensorError {
-    ///     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "TensorError") }
+    /// # use areamy::Error;
+    /// # fn handle(error: Error) -> Result<(), Error> {
+    /// match error.downcast_any::<std::io::Error>() {
+    ///     Ok(io_error) => println!("lost the microphone: {io_error}"),
+    ///     Err(error) => return Err(error),
     /// }
-    /// impl std::error::Error for TensorError {}
-    ///
-    /// #[derive(Debug)]
-    /// struct ChannelDisconnected;
-    /// impl fmt::Display for ChannelDisconnected {
-    ///     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "ChannelDisconnected") }
-    /// }
-    /// impl std::error::Error for ChannelDisconnected {}
-    ///
-    /// fn handle_error(error: Error) {
-    ///     // You can chain multiple attempts:
-    ///     match error.downcast_any::<TensorError>() {
-    ///         Ok(tensor_err) => {
-    ///             // handle tensor error with owned value
-    ///             println!("Got tensor error: {:?}", tensor_err);
-    ///         }
-    ///         Err(e) => match e.downcast_any::<ChannelDisconnected>() {
-    ///             Ok(_) => {
-    ///                 // handle disconnection
-    ///                 println!("Channel disconnected");
-    ///                 return;
-    ///             }
-    ///             Err(e) => {
-    ///                 // handle other errors
-    ///                 eprintln!("Worker error: {}", e);
-    ///             }
-    ///         }
-    ///     }
-    /// }
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn downcast_any<T: AnyErr>(self) -> Result<Box<T>, Self> {
-        // 1. Use a non-consuming guard clause. If the type doesn't match,
-        //    return the original `self` without any mutations.
         if !self.is::<T>() {
             return Err(self);
         }
 
-        // 2. We now know the type matches and `self.kind` is `ErrorKind::Any`.
-        //    We can safely move out the inner `any_err` and downcast it.
         match self.kind {
             ErrorKind::Any(any_err) => {
-                // 3. The downcast is guaranteed to succeed. Using `unreachable!` is
-                //    more semantically correct than `expect()` because this branch
-                //    is logically impossible.
+                // Can't fail, we checked the type above.
                 match (any_err as Box<dyn Any>).downcast::<T>() {
                     Ok(boxed) => Ok(boxed),
                     Err(_) => unreachable!("The type was already checked with `self.is::<T>()`"),
                 }
             }
-            // 4. This branch is also unreachable because of the guard clause.
             _ => unreachable!("The type was already checked with `self.is::<T>()`"),
         }
     }
 
-    /// Check if the error contains an Any error of a specific type.
-    ///
-    /// # Example
-    /// ```
-    /// use areamy::error::Error;
-    /// use std::fmt;
-    ///
-    /// #[derive(Debug)]
-    /// struct ChannelDisconnected;
-    /// impl fmt::Display for ChannelDisconnected {
-    ///     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "ChannelDisconnected") }
-    /// }
-    /// impl std::error::Error for ChannelDisconnected {}
-    ///
-    /// fn handle_error(error: &Error) {
-    ///     if error.is::<ChannelDisconnected>() {
-    ///         // Channel disconnected - return gracefully
-    ///         println!("Channel disconnected");
-    ///         return;
-    ///     }
-    ///     // For all other errors, log as worker error
-    ///     eprintln!("Worker error: {}", error);
-    /// }
-    /// ```
+    /// Is this a user defined error of type `T`? Use [Self::downcast_any] to take it out.
     pub fn is<T: AnyErr + 'static>(&self) -> bool {
         match &self.kind {
             ErrorKind::Any(any_err) => (any_err.as_ref() as &dyn Any).downcast_ref::<T>().is_some(),
@@ -168,23 +103,12 @@ impl core::fmt::Display for ErrorKind {
     }
 }
 
-/// [`crate::fatal`] is a macro for producing a [ErrorKind::Fatal] error.
-/// Supports format arguments like `println!`.
+/// Produces an [ErrorKind::Fatal] error, takes arguments like `println!`.
 ///
-/// # Examples
 /// ```
-/// use areamy::fatal;
-///
-/// // Simple message
-/// let error = fatal!("Something went wrong");
-///
-/// // With format arguments, positional or captured
-/// let user_id = 42;
-/// let error = fatal!("User {} not found", user_id);
-/// let error = fatal!("User {user_id} not found");
-///
-/// // With multiple arguments
-/// let error = fatal!("Failed to connect to {}:{} after {} attempts", "localhost", 8080, 3);
+/// # use areamy::fatal;
+/// # let node = "encoder";
+/// let error = fatal!("{node} has no input");
 /// ```
 #[macro_export]
 macro_rules! fatal {
@@ -200,7 +124,15 @@ macro_rules! fatal {
     };
 }
 
-/// [`crate::any_err`] is a macro for producing a [ErrorKind::Any] error.
+/// Produces an [ErrorKind::Any] error from an error type of your own. We have to box it as an
+/// [AnyErr] ourselves.
+///
+/// ```
+/// # use areamy::{any_err, error::AnyErr};
+/// # let io_error = std::io::Error::other("unplugged");
+/// let error = any_err!(Box::new(io_error) as Box<dyn AnyErr>);
+/// # assert!(error.is::<std::io::Error>());
+/// ```
 #[macro_export]
 macro_rules! any_err {
     ($any:expr) => {
@@ -215,8 +147,7 @@ macro_rules! any_err {
     };
 }
 
-/// [`crate::closed`] is a macro for producing a [ErrorKind::Closed] error.
-/// Use this to signal that a connection has been closed.
+/// Produces an [ErrorKind::Closed] error.
 #[macro_export]
 macro_rules! closed {
     () => {
@@ -234,11 +165,9 @@ macro_rules! closed {
 /// [`Error`] is the error type typically returned in [std::result::Result]. it supports user defined errors, backtraces and storing error
 /// locations.
 pub struct Error {
-    /// The type of error carried, could be user defined.
     pub kind: ErrorKind,
-    /// The code location of the error.
     pub location: Location,
-    /// The backtrace, if supported.
+    /// Empty unless backtraces are enabled, e.g. with `RUST_BACKTRACE=1`.
     pub backtrace: Backtrace,
 }
 

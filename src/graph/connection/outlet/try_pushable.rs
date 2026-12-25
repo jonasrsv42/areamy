@@ -3,33 +3,26 @@ use crate::graph::Outlet;
 
 mod default;
 
-/// A [`TryPushable`] pushes without ever blocking. No default body: implementing it agrees to the
-/// [TryPush::Full] / [TryPush::Stuck] contract.
+/// [`TryPushable`] is an [Outlet] that never blocks. If there is no room we get the message back
+/// and decide ourselves what to do with it.
 pub trait TryPushable: Outlet {
-    /// Pushes without ever blocking; a full sink hands the message back. [TryPush::Pushed]
-    /// means the message was consumed (delivered, or intentionally dropped by a wrapper such as
-    /// a signal policy).
-    ///
-    /// A bounded sink must tell [TryPush::Full] from [TryPush::Stuck], tracked per producer
-    /// handle: always answering `Full` lets a retrying producer spin, always answering `Stuck`
-    /// can block a producer whose consumer is waiting on it.
+    /// When implementing this, take care to tell [TryPush::Full] and [TryPush::Stuck] apart for
+    /// each producer. If we always answer `Full` then a producer that retries will spin, and if we
+    /// always answer `Stuck` it may end up waiting for a consumer that is waiting for it.
     fn try_push(&mut self, msg: Self::Message) -> Result<TryPush<Self::Message>, Error>;
 }
 
-/// Outcome of [TryPushable::try_push].
+/// What happened to a message we tried to push.
 #[must_use = "a refused message must be kept (parked) or it is lost"]
 #[derive(Debug, PartialEq)]
 pub enum TryPush<MessageType> {
-    /// The sink consumed the message.
+    /// It is gone and we don't have to think about it anymore.
     Pushed,
-    /// The sink is full; the message is handed back. The consumer drained since this
-    /// producer was last refused (or it wasn't refused since it was created or bound), so
-    /// retrying later can succeed.
+    /// No room, but it is worth trying again. We get this the first time we are refused, and when
+    /// the consumer has made some progress since the last time.
     Full(MessageType),
-    /// The sink is full and nothing drained since this producer was last refused; the message
-    /// is handed back. Retrying without waiting would spin.
-    ///
-    /// With `Full`, this alone decides yield vs block: no edge needs to know who drains it.
+    /// No room, and the consumer has made no progress since we were last refused. We should wait
+    /// before trying again, otherwise we would just spin.
     Stuck(MessageType),
 }
 

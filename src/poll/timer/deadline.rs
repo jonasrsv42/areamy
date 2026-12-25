@@ -331,6 +331,8 @@ mod tests {
         let fresh = heap.register(1, at(50_000));
         assert_eq!(stale.cell, fresh.cell);
         assert_ne!(stale.generation, fresh.generation);
+        assert_eq!(heap.target(stale), None);
+        assert_eq!(heap.retarget(stale, 2), Some(2));
         // Stale key must not kill the new occupant.
         heap.cancel(stale);
         assert!(heap.peek().is_some());

@@ -94,9 +94,11 @@ mod tests {
     use super::*;
     use crate::poll::scheduler::Scheduler;
     use crate::poll::thread::tls::ThreadLocalGuard;
-    use crate::poll::timer::Timer;
     use crate::poll::timer::mock::noop_timer;
+    use crate::poll::timer::{Timer, Timers};
     use crate::tests::support::{DEADLINE, deadline};
+    use crate::wake::mock::counting_waker;
+    use core::sync::atomic::Ordering;
     use core::task::{Context, Waker};
     use std::thread;
 
@@ -138,19 +140,30 @@ mod tests {
         let (mut consumer, local, _, _) = Scheduler::started(8);
         let cx = local.context(7);
 
+        let start = Instant::now();
         let mut fut = sleep(Duration::from_millis(20));
         {
             let _guard = ThreadLocalGuard::set(cx.timer);
-            assert!(matches!(poll_once(&mut fut), Poll::Pending));
             assert!(matches!(poll_with(&mut fut, &cx.wake.sync), Poll::Pending));
         }
 
-        // The deadline wakes node 7, whose waker the last poll came with,
+        // The deadline wakes node 7, whose waker the poll came with,
         // and the woken poll resolves.
-        let start = Instant::now();
         assert_eq!(consumer.next(), 7);
         assert!(start.elapsed() >= Duration::from_millis(15));
         assert!(matches!(poll_once(&mut fut), Poll::Ready(Ok(()))));
+    }
+
+    #[test]
+    fn running_out_wakes_the_last_waker() {
+        let timers = Timers::new();
+        let _guard = ThreadLocalGuard::set(Timer::new(0, Waker::noop().clone(), &timers));
+        let (last, woken) = counting_waker();
+        let mut fut = sleep(Duration::from_secs(60));
+        assert!(matches!(poll_once(&mut fut), Poll::Pending));
+        assert!(matches!(poll_with(&mut fut, &last.sync), Poll::Pending));
+        timers.expire_by(fut.deadline, |_| {});
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
     }
 
     #[test]

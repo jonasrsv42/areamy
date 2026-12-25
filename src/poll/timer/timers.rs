@@ -32,7 +32,7 @@ impl Timers {
     /// Wakes the target of each expired timer, earliest first. For a node that is a call to `wake`.
     ///
     /// The waker of a branch is the user's code, and here it runs between polls. It can push nodes
-    /// too, so take the stack after this, then we see whatever was pushed.
+    /// too.
     pub(crate) fn expire(&self, wake: impl FnMut(NodeId)) {
         // `earliest` throws away dead entries, so we only read the clock when there is a live one.
         if self.earliest().is_some() {

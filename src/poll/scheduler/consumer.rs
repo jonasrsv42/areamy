@@ -49,10 +49,9 @@ pub(crate) struct Consumer {
     timers: Timers,
     /// Where we sleep when no node is woken. Every push from another thread ends the sleep.
     ///
-    /// Local pushes and new timers don't. They are made on this very thread, inside polls or when a
-    /// timer expires, and we do neither while asleep. This is only sound because
-    /// [Local](super::Local), its wakers and timers, and the consumer are `!Send` and hence stay on
-    /// one thread. A local push during a park would never be served.
+    /// Local pushes and new timers don't. They are made on this very thread, which is then awake.
+    /// This is only sound because [Local](super::Local), its wakers and timers, and the consumer
+    /// are `!Send` and hence stay on one thread. A local push during a park would never be served.
     ///
     /// Expired timers wake between batches, right before we take the stack, so we see whatever they
     /// push. If one wakes a branch inside a combinator, the node is pushed as if from another

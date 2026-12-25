@@ -151,18 +151,18 @@ mod tests {
 
     #[test]
     fn a_timer_wakes_whoever_polled_last() {
-        let (mut consumer, local, _, _) = Scheduler::started(3);
-        let (first, second) = (local.context(1), local.context(2));
+        let (mut consumer, local, _, _) = Scheduler::started(2);
+        let node = local.context(1);
         let (branch, woken) = counting_waker();
 
-        let mut into_branch = first.timer.arm_for(&first.wake.sync, past());
+        let mut into_branch = node.timer.arm_for(&node.wake.sync, past());
         into_branch.wake_through(&branch.sync);
         assert!(consumer.woken().is_empty());
         assert_eq!(woken.load(Ordering::SeqCst), 1);
 
-        let mut to_node = first.timer.arm_for(&branch.sync, past());
-        to_node.wake_through(&second.wake.sync);
-        assert_eq!(consumer.woken(), [2]);
+        let mut to_node = node.timer.arm_for(&branch.sync, past());
+        to_node.wake_through(&node.wake.sync);
+        assert_eq!(consumer.woken(), [1]);
         assert_eq!(woken.load(Ordering::SeqCst), 1);
     }
 

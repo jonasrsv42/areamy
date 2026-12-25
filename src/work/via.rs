@@ -61,8 +61,7 @@ where
     type Out = Biunion<'params, T>;
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let mut node = self.into_node();
-        // Spell out `Left`. If it is inferred, a wrong `Edge<In<Left>>` would silently pick
-        // `Right`.
+        // Spell out `Left`, so that the data type alone doesn't decide which side we connect to.
         adopt::<_, _, Left>(upstream, &mut node)?;
         Ok(node)
     }

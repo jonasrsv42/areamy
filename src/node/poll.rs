@@ -1,5 +1,6 @@
-//! Helpers shared by the poll nodes: one borrowed view per phase, [Feed] for an input, [Drive] for
-//! Work and [Emit] for Output, over the node's one [NodeState].
+//! What the poll nodes share. One borrowed view per phase, [Feed] for an input, [Drive] for Work
+//! and [Emit] for Output, over the node's one [NodeState]; and how a node gets its routine,
+//! [factory] and [future].
 
 mod drive;
 mod emit;

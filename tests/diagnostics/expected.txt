@@ -8,7 +8,7 @@ bifurcation_side_via_poll_on_another_thread      3 E0271 E0277 E0277
 bifurcation_side_via_signal_mismatch             1 E0271
 bifurcation_side_via_thread_mismatch             1 E0271
 poll_biunion_non_routine                         2 E0277 E0599
-poll_output_via_poll_on_another_thread           3 E0271 E0277 E0277
+poll_output_via_poll_on_another_thread           2 E0277 E0277
 poll_pushes_data_mismatch                        1 E0271
 poll_sink_data_mismatch                          1 E0271
 poll_via_data_mismatch                           1 E0271

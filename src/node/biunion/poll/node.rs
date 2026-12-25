@@ -59,12 +59,12 @@ where
 {
 }
 
-impl<'params, LeftKind, RightKind, OutKind, T> Threaded
-    for Biunion<'params, LeftKind, RightKind, OutKind, T>
+/// In every state its owner may take, as for [Line](crate::poll::Line).
+impl<'params, LeftKind, RightKind, T> Threaded
+    for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
     LeftKind: InputKind,
     RightKind: InputKind,
-    OutKind: OutputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

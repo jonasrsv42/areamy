@@ -10,14 +10,15 @@ use core::pin::Pin;
 /// The routine of an async fn from a node's [Receivers] to its [Senders].
 ///
 /// The future runs one segment. A Flush of the node gives every receiver an
-/// [Input::Flush](crate::poll::future::Input::Flush); the future returns `Ok(())` once it has read them all
-/// (anything left unread is a fatal error), the node forwards the Flush, and the next segment has a
-/// new future with fresh queues.
+/// [Input::Flush](crate::poll::future::Input::Flush); the future returns `Ok(())` once it has read
+/// them all (anything left unread is a fatal error), the node forwards the Flush, and the next
+/// segment has a new future with fresh queues.
 pub struct FutureRoutine<InputType: Receivers, OutputType: Senders, F, Fut> {
     /// Its receivers go to the future only, so a clean segment end reuses the queues.
     pub(super) input: InputType::Senders,
     pub(super) output: OutputType::Receivers,
-    pub(super) factory: F,
+    /// Those after `future`; `None` once there are no more.
+    pub(super) futures: Option<F>,
     /// Boxed per segment: polled through `&mut self`, so it can't be pinned in place.
     pub(super) future: Option<Pin<Box<Fut>>>,
 }
@@ -26,12 +27,13 @@ impl<InputType, OutputType, F, Fut> FutureRoutine<InputType, OutputType, F, Fut>
 where
     InputType: Receivers,
     OutputType: Senders,
-    F: Futures<InputType, OutputType, Fut>,
 {
-    fn refuse_if_spent(&self) -> Result<(), Error> {
-        match self.future.is_none() && self.factory.spent() {
-            true => Err(any_err!(Box::new(once::Exhausted) as Box<dyn AnyErr>)),
-            false => Ok(()),
+    /// Refuses an input that no future will read: the queue would keep data unread, and a Flush
+    /// would leave the node waiting for good.
+    fn refuse_if_exhausted(&self) -> Result<(), Error> {
+        match (&self.futures, &self.future) {
+            (None, None) => Err(any_err!(Box::new(once::Exhausted) as Box<dyn AnyErr>)),
+            _ => Ok(()),
         }
     }
 }
@@ -55,12 +57,10 @@ impl<InputType, OutputType, F, Fut, InType, MultiplicityType>
 where
     InputType: Receivers<Senders: routine::TrySend<InType, MultiplicityType>>,
     OutputType: Senders,
-    F: Futures<InputType, OutputType, Fut>,
     MultiplicityType: Multiplicity,
 {
     fn try_send(&mut self, message: InType) -> Result<routine::Accept<InType>, Error> {
-        // Checked here, not at the next poll: the queue would take it and nobody reads it.
-        self.refuse_if_spent()?;
+        self.refuse_if_exhausted()?;
         self.input.try_send(message)
     }
 }
@@ -81,11 +81,9 @@ impl<InputType, OutputType, F, Fut> routine::Flush for FutureRoutine<InputType, 
 where
     InputType: Receivers,
     OutputType: Senders,
-    F: Futures<InputType, OutputType, Fut>,
 {
     fn flush(&mut self) -> Result<(), Error> {
-        // Must error: the node would enter Flushing with no future to finish it, and hang.
-        self.refuse_if_spent()?;
+        self.refuse_if_exhausted()?;
         InputType::flush(&self.input)
     }
 }
@@ -98,12 +96,16 @@ where
     Fut: Future<Output = Result<(), Error>>,
 {
     fn poll(&mut self, cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
-        if self.future.is_none() {
+        if self.future.is_none()
+            && let Some(futures) = self.futures.take()
+        {
             let input = InputType::receivers(&self.input);
             let output = OutputType::senders(&self.output);
-            self.future = self.factory.next(input, output).map(Box::pin);
+            let (future, rest) = futures.next(input, output);
+            self.future = Some(Box::pin(future));
+            self.futures = rest;
         }
-        // Spent: nothing to drive. Never Flushing here, as `flush` refuses first.
+        // Exhausted: nothing to drive. Never Flushing here, as `flush` refuses first.
         let Some(future) = self.future.as_mut() else {
             return Ok(core::task::Poll::Pending);
         };

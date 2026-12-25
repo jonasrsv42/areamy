@@ -25,18 +25,14 @@ impl fmt::Display for Exhausted {
 impl core::error::Error for Exhausted {}
 
 /// An [FnOnce] that makes a routine's one future.
-pub struct Once<F>(Option<F>);
+pub struct Once<F>(F);
 
 impl<InputType, OutputType, F, Fut> Futures<InputType, OutputType, Fut> for Once<F>
 where
     F: FnOnce(InputType, OutputType) -> Fut,
 {
-    fn next(&mut self, input: InputType, output: OutputType) -> Option<Fut> {
-        self.0.take().map(|factory| factory(input, output))
-    }
-
-    fn spent(&self) -> bool {
-        self.0.is_none()
+    fn next(self, input: InputType, output: OutputType) -> (Fut, Option<Self>) {
+        (self.0(input, output), None)
     }
 }
 
@@ -50,7 +46,7 @@ where
     OutputType: Senders,
     F: FnOnce(InputType, OutputType) -> Fut,
 {
-    Factory::new(Once(Some(factory)))
+    Factory::new(Once(factory))
 }
 
 #[cfg(test)]
@@ -141,6 +137,15 @@ mod tests {
         routine.flush().unwrap();
         assert!(poll(&mut routine).unwrap().is_ready());
         assert!(is_exhausted(routine.flush()));
+    }
+
+    /// It runs at the first poll, so a node that closes before drops it unrun.
+    #[test]
+    fn input_before_the_first_poll_does_not_run_the_closure() {
+        let mut routine =
+            once(|_, _| -> core::future::Ready<_> { panic!("ran before the first poll") });
+        assert_eq!(routine.try_send(1).unwrap(), Accept::Accepted);
+        routine.flush().unwrap();
     }
 
     #[test]

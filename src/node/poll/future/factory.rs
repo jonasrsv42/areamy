@@ -48,7 +48,7 @@ where
         FutureRoutine {
             input: InputType::channel(wakers.input, wakers.work.clone(), self.bound),
             output: OutputType::channel(wakers.output, wakers.work, self.bound),
-            factory: self.factory,
+            futures: Some(self.factory),
             future: None,
         }
     }

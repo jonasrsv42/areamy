@@ -8,15 +8,13 @@ mod upstream;
 
 pub use upstream::Upstream;
 
-// Owning work edges ([crate::Via]): one impl per downstream input; the upstream is a whole node
-// or one moved at a side, either way an [Upstream]. A concrete `Self` per impl keeps rustc to one
-// candidate, so a data mismatch reads `expected .., found ..`.
+// We write out one impl per input instead of a generic one. With a concrete `Self` rustc has a
+// single candidate, so a data mismatch reads `expected .., found ..`.
 
-/// The downstream owns the upstream: it schedules it, and the upstream pushes into its input
-/// directly.
+/// Move the upstream into the downstream, which schedules it from now on.
 ///
-/// Signals pass as-is: the upstream is moved into the downstream, so owning chains can't cycle
-/// and forwarding can't loop.
+/// We can forward every signal here. An upstream is moved into its owner, so these connections
+/// alone can't form a cycle for a signal to go around in.
 fn adopt<'params, UpstreamType, DownstreamType, MultiplicityType>(
     upstream: UpstreamType,
     downstream: &mut DownstreamType,
@@ -63,7 +61,7 @@ where
     type Out = Biunion<'params, T>;
     fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
         let mut node = self.into_node();
-        // The side is named: inferred, a wrong `Edge<In<Left>>` would pick the other side.
+        // Spell out `Left`, so that the data type alone doesn't decide which side we connect to.
         adopt::<_, _, Left>(upstream, &mut node)?;
         Ok(node)
     }

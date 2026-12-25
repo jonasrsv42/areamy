@@ -1,12 +1,10 @@
-//! [Single] pushes each message into one edge and holds the one it refused. Never clones.
-
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
 use crate::fatal;
 use crate::graph::{Closeable, Outlet, Schedule, TryPushable};
 use crate::wake;
 
-/// A fan-out of one: the edge takes the move, so the data type need not be `Clone`.
+/// An output with exactly one edge. We never clone, so the data doesn't need to be `Clone`.
 pub struct Single<OutletType: Outlet> {
     edge: OutletType,
     /// The message the edge refused, delivered by the next [Rotate::retry].
@@ -62,7 +60,7 @@ impl<OutletType: TryPushable + Schedule + Closeable> Rotate for Single<OutletTyp
     }
 
     fn rotate(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
-        // Unreachable from a node: it rotates only after `retry` completes.
+        // Pushing now would overtake the message we hold.
         if self.held.is_some() {
             return Err(fatal!("output pushed past a held message"));
         }

@@ -11,32 +11,29 @@ use core::sync::atomic::Ordering;
 use core::task::Waker;
 use std::sync::MutexGuard;
 
-/// Producer handle. `Send + Sync + Clone`. Each clone is one producer: closing or dropping it
-/// says that producer is done, and the edge closes once every producer is. Closing the
-/// [`Receiver`](super::Receiver) closes the edge for all of them.
+/// The producing end of an edge. Every clone counts as another producer, and the edge closes when
+/// all of them are closed or dropped.
 ///
-/// Use one handle per producer: [`Sender::try_push_back`] remembers this handle's last
-/// refusal, so two producers sharing one handle can see a false [`TryPush::Stuck`].
+/// Don't share a handle between two producers. It remembers when it was last refused, so one of
+/// them could be told [`TryPush::Stuck`] because of the other.
 ///
-/// [`Schedule`]: after a [`TryPush::Full`], the scheduled waker is woken once the receiver pops
-/// or the edge closes; if bound, a [`TryPush::Stuck`] is already owed that wake. A clone is
-/// unbound, and an unbound `Full` records nothing.
+/// After a [`TryPush::Full`] the waker from [`Schedule`] is woken by the next pop or close, and a
+/// [`TryPush::Stuck`] in between relies on that same wake. A clone starts without a waker, and
+/// without one a refusal wakes nobody.
 pub struct Sender<MessageType> {
     pub(super) shared: Arc<Shared<MessageType>>,
-    /// The edge's progress when this handle was last refused. Reset by [`Schedule`] (that
-    /// refusal recorded no wake for the new waker); otherwise never cleared: only a drain frees
-    /// room, so after any successful push progress has moved past it.
+    /// The edge's progress when we were last refused. A new waker resets it, as that refusal didn't
+    /// record the new one. A successful push doesn't have to, since there was only room because
+    /// progress moved on.
     pub(super) refused_at: Option<u64>,
-    /// Recorded on each `Full`, woken by the next pop or close; `None` until scheduled. Only
-    /// `.sync`: the edge crosses threads.
+    /// Whom to wake when there is room again. We only need the `sync` half of the [wake::Waker],
+    /// since the edge crosses threads.
     pub(super) waker: Option<Waker>,
     /// This producer is done: it no longer counts toward keeping the edge open.
     pub(super) released: bool,
 }
 
-/// Wakes once, after a refused `try_push_back` (`Full`), at the next pop or close.
-/// Re-scheduling replaces the waker; a refusal already recorded still wakes the old one, once.
-/// Same target: no-op.
+/// Replaces the waker. If the old one is already recorded for a refusal it is still woken, once.
 impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         // Same target: its refusal, if any, is already recorded; keep it, so no second entry.
@@ -48,8 +45,8 @@ impl<MessageType> Schedule for Sender<MessageType> {
             return;
         }
         self.waker = Some(waker.sync);
-        // A refusal while unbound (or bound elsewhere) recorded nothing for this waker: forget
-        // it, so the next refusal is `Full` and records, not a wakeless `Stuck`.
+        // Any refusal so far recorded nothing for this waker. Forget it, so that the next one is
+        // `Full` and records us, otherwise we would be `Stuck` with nobody to wake us.
         self.refused_at = None;
     }
 }
@@ -63,7 +60,7 @@ impl<MessageType> Clone for Sender<MessageType> {
             // new owner.
             self.shared.producer_count.fetch_add(1, Ordering::Relaxed);
         }
-        // A new producer: this handle's refusals and waker aren't its.
+        // The clone is its own producer, so it doesn't inherit our refusal or waker.
         Self {
             shared: self.shared.clone(),
             refused_at: None,
@@ -88,9 +85,7 @@ impl<MessageType> Sender<MessageType> {
             && self.shared.producer_count.fetch_sub(1, Ordering::AcqRel) == 1
     }
 
-    /// Push a message onto the back of the queue. On a full bounded edge, blocks until the
-    /// receiver pops or the edge closes. Returns [`crate::error::ErrorKind::Closed`] if the
-    /// receiver has been dropped or the edge has been closed.
+    /// Blocks while the edge is full. `Closed` if either end has closed.
     pub fn push_back(&self, message: MessageType) -> Result<(), Error> {
         if self.released {
             return Err(closed!());
@@ -117,7 +112,6 @@ impl<MessageType> Sender<MessageType> {
         // Count in while still holding the lock, before waiting: a pop reads the count under the
         // same lock, so it can't miss us.
         inner.producers_waiting += 1;
-        // `wait_while` unlocks while parked and re-locks before each check and on return.
         let waited = self
             .shared
             .not_full
@@ -127,7 +121,6 @@ impl<MessageType> Sender<MessageType> {
             Ok(inner) => (inner, false),
             Err(poison) => (poison.into_inner(), true),
         };
-        // Count out under the re-acquired lock.
         inner.producers_waiting -= 1;
         if poisoned {
             return Err(fatal!("edge lock poisoned"));
@@ -147,8 +140,8 @@ impl<MessageType> Sender<MessageType> {
             return Err(closed!());
         }
         if inner.is_full() {
-            // No progress since our last refusal, so a retry would spin. Its waker, if bound, is
-            // already in the list: recording again would duplicate it.
+            // No progress since our last refusal, so a retry would spin. Our waker, if we have one,
+            // is already in the list, and recording it again would duplicate it.
             if self.refused_at == Some(inner.progress) {
                 return Ok(TryPush::Stuck(message));
             }
@@ -164,8 +157,8 @@ impl<MessageType> Sender<MessageType> {
         Ok(TryPush::Pushed)
     }
 
-    /// Notify the receiver only if it is blocked, after releasing the lock. The flag is set and
-    /// cleared under the lock, and there is at most one waiter (`Receiver` is `!Sync`).
+    /// Wake the receiver, if it waits. There is at most one, as [`Receiver`](super::Receiver) is
+    /// `!Sync`.
     fn wake_consumer(&self, mut inner: MutexGuard<'_, Inner<MessageType>>) {
         // Read and clear under the lock: the receiver sets it under the same lock before waiting.
         let consumer_waiting = mem::take(&mut inner.consumer_waiting);
@@ -187,7 +180,7 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-/// Stands in for the input it pushes into, so another writer opens on it.
+/// Makes us a node, so that we can open another writer straight on the edge.
 impl<MessageType> graph::Node for Sender<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {

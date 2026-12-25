@@ -33,14 +33,14 @@ pub(super) struct Inner<MessageType> {
     pub(super) bound: Option<NonZeroUsize>,
     /// Producers parked on `not_full`; pops only notify it when non-zero.
     pub(super) producers_waiting: usize,
-    /// Consumer progress: bumped (wrapping) once per drain, a pop or a whole `read_all`; only
-    /// compared for equality. A sender refused twice at the same value is
-    /// [`TryPush::Stuck`](crate::graph::TryPush::Stuck).
+    /// Bumped each time the consumer takes something, be it one message or all of them. If a sender
+    /// is refused twice at the same value then nothing has moved and it is
+    /// [`TryPush::Stuck`](crate::graph::TryPush::Stuck). It wraps, so only compare for equality.
     pub(super) progress: u64,
-    /// Wakers recorded by `Full` refusals since the last drain. A bound sender is refused `Full`
-    /// once per epoch (between drains) and every drain (and close) takes the whole list, so each
-    /// handle's waker is in it at most once; a sender re-scheduled mid-epoch adds one entry per
-    /// re-schedule (the old waker is still woken). Never deduped.
+    /// Wakers of the senders that were refused since the consumer last took something. Taking
+    /// something, or a close, takes the whole list, and a sender adds its waker at most once in
+    /// between. Only scheduling a new waker adds another entry, and then we wake the old one too.
+    /// We don't look for duplicates.
     pub(super) refused: Vec<Waker>,
 }
 
@@ -72,8 +72,8 @@ pub(super) fn close_infallible<MessageType>(shared: &Shared<MessageType>) {
     close(shared, inner);
 }
 
-/// Every close path ends here, so none forgets a step: mark the edge closed, wake everyone
-/// waiting on it, release the lock.
+/// Close the edge, release the lock and wake everyone who waits on it. Always close through here,
+/// otherwise someone is left asleep.
 pub(super) fn close<MessageType>(
     shared: &Shared<MessageType>,
     mut inner: MutexGuard<'_, Inner<MessageType>>,

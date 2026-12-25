@@ -19,14 +19,15 @@ impl Drop for WakeOnDrop {
     }
 }
 
-/// Producer handle. `Send + Sync`. Wakes the consumer after each landed message, on close and
-/// on drop.
+/// The producing end. We wake the consumer whenever it has something new to see, be it a message or
+/// that we are done.
 pub struct Sender<MessageType> {
     inner: sync::Sender<MessageType>,
     waker: WakeOnDrop,
 }
 
-/// Consumer handle. `Send + !Sync + !Clone`. Closing it wakes producers, not its own waker.
+/// The consuming end. There can only be one, so it is neither `Clone` nor `Sync`. Closing it wakes
+/// the producers, but not our own waker.
 ///
 /// ```compile_fail,E0277
 /// fn require_clone<T: Clone>() {}
@@ -39,11 +40,11 @@ pub struct Sender<MessageType> {
 /// ```
 pub struct Receiver<MessageType> {
     inner: sync::Receiver<MessageType>,
-    /// The consumer's waker, cloned into every sender.
     waker: Waker,
 }
 
-// Every handle comes from here, so bounding the message here is enough.
+// The only place that asks for a `graph::Message`, since nobody gets a handle without going through
+// here.
 impl<MessageType: graph::Message + Send> Receiver<MessageType> {
     /// `bound` caps the buffer, signals included; `None` is unbounded.
     pub(crate) fn new(waker: Waker, bound: Option<NonZeroUsize>) -> Self {
@@ -63,9 +64,8 @@ impl<MessageType> Receiver<MessageType> {
         }
     }
 
-    /// Non-blocking pop: `Ok(None)` when empty with a live producer, `Err(Closed)` when empty and
-    /// closed or with no producer left. Senders are minted before the consumer runs, so one
-    /// nobody writes to is done from the start.
+    /// Take the oldest message, if there is one. `Closed` once no more can arrive, also when nobody
+    /// ever connected.
     pub fn poll(&self) -> Result<Option<MessageType>, Error> {
         self.inner.try_pop()
     }
@@ -96,7 +96,7 @@ impl<MessageType> Sender<MessageType> {
     }
 }
 
-/// Stands in for the input it feeds, so a writer opens on it.
+/// Makes us a node, so that we can open a writer straight on the edge.
 impl<MessageType> graph::Node for Receiver<MessageType> {}
 
 impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
@@ -104,7 +104,6 @@ impl<MessageType: graph::Message> Outlet for Sender<MessageType> {
 }
 
 impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
-    /// Wakes the consumer only when the inner edge took the message.
     fn try_push(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         let result = TryPushable::try_push(&mut self.inner, message)?;
         if matches!(result, TryPush::Pushed) {
@@ -126,7 +125,8 @@ impl<MessageType> Closeable for Sender<MessageType> {
     }
 }
 
-/// The inner edge's: woken at the next pop or close after a `Full`.
+/// This is the waker of the producer and not of the consumer. It is woken when a full edge that
+/// refused us has room again, or closes.
 impl<MessageType> Schedule for Sender<MessageType> {
     fn schedule(&mut self, waker: wake::Waker) {
         Schedule::schedule(&mut self.inner, waker);

@@ -1,4 +1,4 @@
-//! The one place a push may block on a full edge, and where a poll Output logs parking on one.
+//! Logging around full edges, so that we can find deadlocks.
 
 /// Runs a blocking push `f`, logging "blocked" before and "unblocked" after (also when `f`
 /// errors or panics). A "blocked" with no matching "unblocked" is a deadlock, or a producer
@@ -21,7 +21,7 @@ impl Drop for Unblocked<'_> {
     }
 }
 
-/// A poll Output parked on a full edge: it doesn't block, but a "parked" with no matching
+/// Like "blocked", but for a node that lets others run while it waits. A "parked" without a
 /// "resumed" is a stall.
 pub(crate) fn parked(node: &str, edge: usize) {
     log(node, edge, "parked");

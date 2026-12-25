@@ -1,4 +1,3 @@
-//! [Fanout] pushes each message into N edges and holds the one an edge refused.
 use crate::edge::deadlock::deadlock;
 use crate::edge::rotate::{Rotate, Rotation};
 use crate::error::Error;
@@ -6,37 +5,27 @@ use crate::fatal;
 use crate::graph::{Closeable, Outlet, Pushable, Schedule, TryPush, TryPushable};
 use crate::wake;
 
-/// Edge `index` refused `refused`; `rest` is the source for the edges after it, `None` when
-/// `index` is the last edge.
+/// A message that is only halfway out. The edges before `index` have it, `index` refused it, and
+/// those after it get it from `rest`, which is `None` if there are none.
 struct Suspended<MessageType> {
     index: usize,
     refused: MessageType,
     rest: Option<MessageType>,
 }
 
-/// Pushes each message into every edge: clones for all but the last, which takes the move, so
-/// a single edge never clones. A refusal stops the rotation at that edge; the fan-out keeps the
-/// message, and nothing new can be pushed until the rotation completes. An edge's `Closed` ends
-/// the rotation and is returned: one closed edge closes the node.
+/// Pushes every message into all of the edges, cloning for all but the last.
 ///
-/// What it can do follows its edges: rotation and [Fanout::retry] need [TryPushable],
-/// [Fanout::resume] (which may block) also [Pushable], closing [Closeable]. Edges that can't
-/// block can't be resumed:
+/// When an edge is full we stop there, hold on to the message and take no new ones until everyone
+/// has it. So the slowest edge sets the pace, but messages arrive in order everywhere.
 ///
-/// ```compile_fail,E0599
-/// use areamy::edge::fanout::Fanout;
-/// type Signal = areamy::Trackable<&'static str>;
-/// type Edge = Box<dyn areamy::poll::Sink<Message = areamy::Message<usize, Signal>>>;
-/// fn resume(fanout: &mut Fanout<Edge>) {
-///     let _ = fanout.resume("node");
-/// }
-/// ```
+/// If one edge is closed the push fails with `Closed`, and the edges after it don't get the
+/// message.
 pub struct Fanout<OutletType: Outlet> {
     edges: Vec<OutletType>,
     suspended: Option<Suspended<OutletType::Message>>,
 }
 
-/// A [Fanout] with no suspended rotation, from [Fanout::ready].
+/// Proof that the [Fanout] holds no message, so that we can push a new one without overtaking it.
 pub struct Ready<'fanout, OutletType: Outlet> {
     fanout: &'fanout mut Fanout<OutletType>,
 }
@@ -46,8 +35,7 @@ where
     OutletType: TryPushable,
     OutletType::Message: Clone,
 {
-    /// Start a rotation. Consumes the handle: after a [Rotation::Suspended], the next
-    /// [Fanout::ready] is `None`.
+    /// Push `message` into every edge. The proof is used up, as we may be holding it after this.
     pub fn push(self, message: OutletType::Message) -> Result<Rotation, Error> {
         self.fanout.rotate_from(0, message)
     }
@@ -127,8 +115,8 @@ impl<OutletType: Outlet + Closeable> Closeable for Fanout<OutletType> {
     }
 }
 
-/// Binds every edge to `waker`, one clone each: after a [Rotation::Suspended], it is woken
-/// once the edge holding the rotation takes more or closes; then [Fanout::retry].
+/// All edges get the same waker, so if we are suspended we are woken once the edge that holds us up
+/// has room or closes.
 impl<OutletType: Outlet + Schedule> Schedule for Fanout<OutletType> {
     fn schedule(&mut self, waker: wake::Waker) {
         if let Some((last, rest)) = self.edges.split_last_mut() {
@@ -140,14 +128,12 @@ impl<OutletType: Outlet + Schedule> Schedule for Fanout<OutletType> {
     }
 }
 
-/// Delivering a message clones it for every edge but the last.
 impl<OutletType> Fanout<OutletType>
 where
     OutletType: TryPushable,
     OutletType::Message: Clone,
 {
-    /// Continue a suspended rotation without ever blocking: `Full` and `Stuck` both suspend
-    /// again. For callers that must not block.
+    /// Try again to deliver the message we hold, without blocking.
     pub fn retry(&mut self) -> Result<Rotation, Error> {
         let Some(suspended) = self.suspended.take() else {
             return Ok(Rotation::Complete);
@@ -170,7 +156,6 @@ where
         }
     }
 
-    /// Deliver `message` to the edges from `from` on.
     fn rotate_from(
         &mut self,
         from: usize,
@@ -197,7 +182,6 @@ where
     }
 }
 
-/// A poll node's output over several edges, so its data is `Clone`.
 impl<OutletType> Rotate for Fanout<OutletType>
 where
     OutletType: TryPushable + Schedule + Closeable,
@@ -212,7 +196,7 @@ where
     }
 
     fn rotate(&mut self, message: OutletType::Message) -> Result<Rotation, Error> {
-        // Unreachable from a node: it rotates only after `retry` completes.
+        // Pushing now would overtake the message we hold.
         let Some(ready) = self.ready() else {
             return Err(fatal!("output pushed past a held message"));
         };
@@ -220,16 +204,27 @@ where
     }
 }
 
-/// Edges that can block.
 impl<OutletType> Fanout<OutletType>
 where
     OutletType: TryPushable + Pushable,
     OutletType::Message: Clone,
 {
-    /// Continue a suspended rotation. `Full` suspends again: the consumer drained since the
-    /// last refusal, so yielding lets it drain more. `Stuck` blocks, logging "blocked" /
-    /// "unblocked" under `node`: nothing drained, so yielding again would spin. Not a `Blocked`
-    /// result for the caller: scheduling around a full edge is poll's job.
+    /// Try again to deliver the message we hold, and block if we have to. A block is logged under
+    /// `node`.
+    ///
+    /// `Full` means that the consumer has taken something since last time, so we yield and let it
+    /// carry on. `Stuck` means that it hasn't, and since yielding again would only spin we block.
+    ///
+    /// So it only works for edges that can block:
+    ///
+    /// ```compile_fail,E0599
+    /// use areamy::edge::fanout::Fanout;
+    /// type Signal = areamy::Trackable<&'static str>;
+    /// type Edge = Box<dyn areamy::poll::Sink<Message = areamy::Message<usize, Signal>>>;
+    /// fn resume(fanout: &mut Fanout<Edge>) {
+    ///     let _ = fanout.resume("node");
+    /// }
+    /// ```
     pub fn resume(&mut self, node: &str) -> Result<Rotation, Error> {
         let Some(suspended) = self.suspended.take() else {
             return Ok(Rotation::Complete);

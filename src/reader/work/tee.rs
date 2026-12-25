@@ -2,23 +2,20 @@ use crate::edge::sync::{Receiver, Sender};
 use crate::error::Error;
 use crate::graph::{Add, BoxAs, Message, Outputs, Unary};
 
-/// A tee [`Reader`] buffers what a node it doesn't own pushes. See [Tees].
+/// Listens in on a node that something else runs.
 pub struct Reader<MessageType> {
     /// Unbounded: the node never waits for this reader, which may be on the node's own thread.
     buffer: Receiver<MessageType>,
 }
 
-/// [`Tees`] reads a node's output without owning it: `let mut out = node.tee()?`. The node
-/// keeps running where it is; its pushes land in the reader's buffer.
+/// [`Tees`] lets us listen in on the output of a node without owning it. We get everything it
+/// pushes, signals included. It doesn't wait for us, so what we don't read piles up.
 ///
-/// Name one of several outputs with [crate::At::at_mut]: `node.at_mut(Left).tee()?`. The data
-/// type is an optional annotation: `node.tee::<Frame>()?`. To own and drive the node, use
-/// [crate::Reads::reader].
-///
-/// The tee gets every message the node pushes, signals included. A poll node tees once it has
-/// `.output()`.
+/// ```ignore
+/// let mut out = encoder.tee()?;
+/// let mut left = router.at_mut(Left).tee()?;
+/// ```
 pub trait Tees: Outputs<Unary> {
-    /// Adds a buffered output to this node and returns its reader.
     fn tee<DataType>(&mut self) -> Result<Reader<Self::Message>, Error>
     where
         Self::Message: Message<Data = DataType> + Send,

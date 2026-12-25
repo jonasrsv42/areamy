@@ -1,13 +1,11 @@
-//! Helpers shared by the sync work nodes.
-
 use crate::error::Error;
 use crate::thread::ThreadId;
 use crate::work::Workable;
 
-/// Work each once; drop those that report Closed. Other errors bubble up.
+/// Give each workable one turn and drop those that are closed.
 ///
-/// Rotates after the round, so the next round starts with the next one: under a bounded input,
-/// whoever goes first refills it, and a fixed order would starve the rest.
+/// We rotate who goes first. Under a bounded input whoever runs first takes the free room, so with
+/// a fixed order the rest would starve.
 pub(crate) fn work_each<'params, ThreadIdType: ThreadId>(
     workables: &mut Vec<Box<dyn Workable<ThreadId = ThreadIdType> + 'params>>,
 ) -> Result<(), Error> {
@@ -21,7 +19,6 @@ pub(crate) fn work_each<'params, ThreadIdType: ThreadId>(
             Err(e) => return Err(e),
         }
     }
-    // The one that went first goes last next round. Moves only the boxes' pointers.
     if workables.len() > 1 {
         workables.rotate_left(1);
     }

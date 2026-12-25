@@ -1,15 +1,10 @@
-//! Thread-per-subgraph execution with compile-time state guarantees.
+//! Runs a work graph on its own thread.
 //!
-//! [`ThreadStream`] schedules a subgraph onto a dedicated OS thread.
-//! Starting a thread returns a [`ThreadStreamHandle`] which can be
-//! joined.
+//! A [`ThreadStream`] hasn't started yet and a [`ThreadStreamHandle`] has, so we can't add nodes to
+//! a running thread by mistake.
 //!
-//! Workables are dropped inside the spawn closure as soon as the
-//! work loop returns. This means dropping the last `Sender` /
-//! `Receiver` an exiting thread holds fires the close cascade *before*
-//! the OS thread exits — sibling threads sharing edges with the dying
-//! thread see `Closed` immediately, instead of waiting until the
-//! caller reaches this thread in a sequential `bundle.join()`.
+//! The nodes are dropped as soon as the work is done, which closes their edges. Hence other threads
+//! find out that we are gone without anyone having to join us first.
 
 use crate::error::Error;
 use crate::graph::{self, Add};
@@ -25,12 +20,8 @@ use std::thread::Scope;
 
 type Workables<'params, ThreadIdType> = Vec<Box<dyn Workable<ThreadId = ThreadIdType> + 'params>>;
 
-/// Drive workables until the vec drains. A workable returning
-/// [`crate::error::ErrorKind::Closed`] is dropped immediately — its outgoing
-/// `Sender`/`Receiver` handles drop with it and the close-on-drop
-/// cascade fires within this work loop, so other workables in the
-/// same thread that share edges with it observe `Closed` on their
-/// next poll.
+/// Work until nothing is left. A closed workable is dropped right away and its edges with it, so
+/// that the others on this thread notice.
 #[cfg_attr(feature = "silent", allow(unused_variables))]
 fn work_loop<'params, ThreadIdType: ThreadId>(
     workables: &mut Workables<'params, ThreadIdType>,
@@ -46,31 +37,19 @@ fn work_loop<'params, ThreadIdType: ThreadId>(
     Ok(())
 }
 
-/// Run the work loop. Workables are dropped here at end of scope,
-/// before the OS thread exits — so close-on-drop cascades fire as
-/// part of thread termination. Empty input falls out of `work_loop`'s
-/// outer `while` immediately, so no explicit guard is needed.
+/// Takes the workables by value so that they are dropped, and their edges closed, before `on_done`
+/// fires.
 fn run<'params, ThreadIdType: ThreadId>(
     mut workables: Workables<'params, ThreadIdType>,
 ) -> Result<(), Error> {
     work_loop(&mut workables)
 }
 
-/// An idle thread that can have workables added and be started.
-///
-/// Use [`Streams::stream`] for a single root or [`Add`] to add workables, then call
-/// [`start`](Self::start) to spawn the OS thread and get a [`ThreadStreamHandle`].
-///
-/// # Example
+/// A thread that hasn't started yet.
 ///
 /// ```ignore
-/// thread_id!(MyThread);
-///
-/// let thread = root.stream::<MyThread>();
-/// std::thread::scope(|s| {
-///     let handle = thread.start(s);  // consumes ThreadStream, returns handle
-///     // ...
-/// });
+/// let thread = encoder.stream::<EncoderThread>();
+/// std::thread::scope(|s| thread.start(s).join());
 /// ```
 #[must_use = "start the thread or add it to a bundle; dropping it drops the subgraph"]
 pub struct ThreadStream<'params, ThreadIdType>
@@ -81,11 +60,8 @@ where
     pub(crate) on_done: Vec<OnDone<'params>>,
 }
 
-/// [`Streams`] puts a root on its own thread: `threads.add(root.stream::<EncoderThread>())`.
-///
-/// The thread is an optional annotation when the root's type already fixes it.
+/// [`Streams`] puts a node on its own thread, together with everything it owns.
 pub trait Streams<'params>: Sized {
-    /// Moves this root onto a thread of its own.
     fn stream<ThreadIdType>(self) -> ThreadStream<'params, ThreadIdType>
     where
         ThreadIdType: ThreadId,
@@ -100,9 +76,7 @@ pub trait Streams<'params>: Sized {
 
 impl<NodeType: graph::Node> Streams<'_> for NodeType {}
 
-/// A handle to a running thread, returned by [`ThreadStream::start`].
-///
-/// Call [`join`](Self::join) to wait for the thread to complete.
+/// A running thread. Dropping this doesn't stop it, and the scope still waits for it.
 pub struct ThreadStreamHandle<'threads> {
     spawned: Spawned<'threads>,
 }
@@ -123,46 +97,28 @@ impl<'params, ThreadIdType> ThreadStream<'params, ThreadIdType>
 where
     ThreadIdType: ThreadId,
 {
-    /// Create a new idle thread stream with no workables.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Register a callback to fire when the thread exits.
+    /// Call `callback` when the thread exits, no matter if it closed, failed or panicked.
     ///
-    /// Each registered callback fires exactly once, on any exit path
-    /// (`Done::Close`, `Done::Error`, or `Done::Panic`; not under
-    /// `panic = "abort"`, where a panic ends the process), in
-    /// registration order, from the dying thread. By the time the
-    /// callback runs the workables have already dropped, so this
-    /// thread's outgoing edges have closed.
+    /// ```ignore
+    /// thread.on_done(|_| alive.store(false, Ordering::Relaxed));
+    /// ```
     ///
-    /// A thread the OS refused to spawn exits too: its callbacks fire
-    /// with a [`NeverStarted`](crate::thread::NeverStarted)
-    /// `Done::Error`, synchronously inside `start`, so a lock the
-    /// caller holds across `start` must not be taken here. It carries
-    /// no reason; `join` returns the same error with the OS's reason,
-    /// as `Join::Error`.
+    /// It runs on the dying thread, after our nodes are dropped and their edges closed. Don't block
+    /// in it, since that keeps the thread from exiting. That includes sending on a bounded channel,
+    /// and taking a lock that is held by someone who waits for this thread.
     ///
-    /// # Callback constraints
+    /// If the OS refuses to give us a thread it is called with a
+    /// [`NeverStarted`](crate::thread::NeverStarted) error from inside of [`start`](Self::start)
+    /// instead, so don't take a lock that you hold while starting either.
     ///
-    /// - Must complete in bounded time. Pushing to an unbounded
-    ///   channel (`std::sync::mpsc::channel`) or setting an atomic is
-    ///   safe; bounded channels are unsafe because they block when
-    ///   full.
-    /// - Must not acquire a lock held by code that waits on this
-    ///   thread.
-    /// - Should not panic. A panic is caught via
-    ///   [`catch_unwind`](std::panic::catch_unwind) so it cannot
-    ///   propagate, abort the process, or stop later callbacks in
-    ///   this thread from running — but the callback's effect is
-    ///   silently dropped (logged unless the `silent` feature is
-    ///   set).
-    /// - The `&Done` / inner `&Error` references are valid only for
-    ///   the duration of the call; clone fields to retain anything.
-    /// - May borrow whatever the thread's nodes may (`'params`). It is
-    ///   held until the thread exits, so a [`Writer`](crate::work::Writer)
-    ///   it owns into this same thread keeps the thread from closing.
+    /// A panic in it is caught, and the other callbacks still run.
+    ///
+    /// It lives as long as the thread. If it owns a [`Writer`](crate::work::Writer) into this same
+    /// thread then that input stays open, and the thread never closes.
     pub fn on_done<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Done) + Send + 'params,
@@ -171,11 +127,11 @@ where
         self
     }
 
-    /// The work loop as a task for any thread. Its exit guard exists from here on, so `on_done`
-    /// fires even if the task is dropped unrun because its spawn was refused.
+    /// The guard is made out here and not in the closure, so that `on_done` also fires when the OS
+    /// refuses us a thread and the closure is dropped without running.
     pub(crate) fn into_task(self) -> impl FnOnce() -> Result<(), Error> + Send + 'params {
-        /// One capture, so drop order is the fields': a task dropped unrun drops its workables
-        /// (closing their edges) before the guard fires `on_done`, as on every other exit.
+        /// One struct for the sake of drop order. If we never run, the workables drop first and
+        /// close their edges, and then the guard fires `on_done`, as on every other exit.
         struct Unrun<'params, ThreadIdType: ThreadId> {
             workables: Workables<'params, ThreadIdType>,
             guard: InitGuard<'params>,
@@ -199,11 +155,8 @@ where
         }
     }
 
-    /// Start the thread, consuming this [`ThreadStream`] and returning a handle.
-    ///
-    /// Spawns into the provided `scope`. The thread will run until a
-    /// workable returns [`ErrorKind::Closed`](crate::error::ErrorKind::Closed) (clean exit) or another
-    /// error (failure).
+    /// Start the thread in `scope`. It runs until all of its nodes have closed or one of them
+    /// fails.
     pub fn start<'threads>(
         self,
         scope: &'threads Scope<'threads, 'params>,
@@ -214,15 +167,13 @@ where
         self.with().start(scope)
     }
 
-    /// Options for its own OS thread, such as [Spawn::stack_size]. The [Spawn] can only be started
-    /// or added to a bundle, never run here, so the options always take effect.
+    /// Configure the OS thread before we start it, `thread.with().stack_size(64 * 1024).start(s)`.
     pub fn with(self) -> Spawn<Self> {
         Spawn::new(self)
     }
 }
 
 impl<'params, ThreadIdType: ThreadId> Spawn<ThreadStream<'params, ThreadIdType>> {
-    /// Start on its own OS thread, spawned into `scope` with these options.
     pub fn start<'threads>(
         self,
         scope: &'threads Scope<'threads, 'params>,
@@ -238,13 +189,12 @@ impl<'params, ThreadIdType: ThreadId> Spawn<ThreadStream<'params, ThreadIdType>>
 }
 
 impl<'threads> ThreadStreamHandle<'threads> {
-    /// Join the thread, waiting for it to complete.
+    /// Wait for the thread to finish and see how it went.
     pub fn join(self) -> Join {
         self.spawned.join()
     }
 }
 
-/// Add workables to an idle thread stream.
 impl<'params, ThreadIdType: ThreadId> Add<dyn Workable<ThreadId = ThreadIdType> + 'params>
     for ThreadStream<'params, ThreadIdType>
 {

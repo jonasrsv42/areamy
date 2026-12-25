@@ -38,7 +38,9 @@ fn work_loop<'params, ThreadIdType: ThreadId>(
     while !workables.is_empty() {
         work_each(workables).inspect_err(|error| {
             #[cfg(not(feature = "silent"))]
-            eprintln!("In thread {} error: {}", ThreadIdType::name(), error);
+            crate::thread::isolate::isolate(|| {
+                eprintln!("In thread {} error: {}", ThreadIdType::name(), error)
+            });
         })?;
     }
     Ok(())

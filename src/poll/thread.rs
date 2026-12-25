@@ -114,7 +114,7 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
                 Ok((mut runtime, mut consumer)) => poll_loop(&mut runtime, &mut consumer),
                 Err(e) => {
                     #[cfg(not(feature = "silent"))]
-                    eprintln!("Thread prepare: {}", e);
+                    crate::thread::isolate::isolate(|| eprintln!("Thread prepare: {}", e));
                     Err(e)
                 }
             };
@@ -224,7 +224,9 @@ fn poll_loop<ThreadIdType: ThreadId>(
             }
             Err(e) => {
                 #[cfg(not(feature = "silent"))]
-                eprintln!("Thread node {} error: {}", node_id, e);
+                crate::thread::isolate::isolate(|| {
+                    eprintln!("Thread node {} error: {}", node_id, e)
+                });
                 return Err(e);
             }
         }

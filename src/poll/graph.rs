@@ -108,7 +108,7 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
 #[cold]
 #[inline(never)]
 fn added_past_the_graph(id: NodeId, n: usize) {
-    eprintln!("added slot {id}, past the graph of {n} ids");
+    crate::thread::isolate::isolate(|| eprintln!("added slot {id}, past the graph of {n} ids"));
 }
 
 /// One-shot builder for poll graph nodes.

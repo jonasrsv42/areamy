@@ -34,7 +34,7 @@ pub(crate) fn resumed(node: &str, edge: usize) {
 /// Opt-in (`trace`): these fire on every full edge, which is normal operation.
 fn log(node: &str, edge: usize, state: &str) {
     #[cfg(feature = "trace")]
-    eprintln!("{node} edge {edge}: {state}");
+    crate::thread::isolate::isolate(|| eprintln!("{node} edge {edge}: {state}"));
     #[cfg(not(feature = "trace"))]
     let _ = (node, edge, state);
 }

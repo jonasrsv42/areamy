@@ -108,6 +108,6 @@ pub fn fire(callbacks: Vec<OnDone<'_>>, done: &Done) {
 fn invoke(cb: OnDone<'_>, done: &Done) {
     if isolate(move || cb(done)) {
         #[cfg(not(feature = "silent"))]
-        eprintln!("on_done callback panicked, ignoring");
+        isolate(|| eprintln!("on_done callback panicked, ignoring"));
     }
 }

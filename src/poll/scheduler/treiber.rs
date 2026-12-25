@@ -174,5 +174,5 @@ impl TreiberStack {
 #[inline(never)]
 fn past_the_graph(id: NodeId, stack: &TreiberStack) {
     let n = stack.nodes.get().map_or(0, Nodes::len);
-    eprintln!("woke id {id}, past the graph of {n} ids");
+    crate::thread::isolate::isolate(|| eprintln!("woke id {id}, past the graph of {n} ids"));
 }

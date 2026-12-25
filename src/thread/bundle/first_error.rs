@@ -51,7 +51,7 @@ pub(super) fn inject<'params>(
             for cb in callbacks {
                 if isolate(|| cb(&failure)) {
                     #[cfg(not(feature = "silent"))]
-                    eprintln!("on_first_error callback panicked, continuing");
+                    isolate(|| eprintln!("on_first_error callback panicked, continuing"));
                 }
             }
         }));

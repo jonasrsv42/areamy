@@ -15,13 +15,15 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Line] is built from. Bounds live here once, so impls take a single `T: Types`.
+/// The types a [Line] is built from. Bounds on them live here once, so impls take a single
+/// `T: Types`. That `Routine` is a [LineRoutine] is asked where a line is made and where it runs:
+/// here, one type that isn't would be an error everywhere the line is named.
 pub trait Types {
     type In: Send;
     type Out: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
-    type Routine: LineRoutine<Self::In, Self::Out>;
+    type Routine;
 }
 
 /// [Types] from its parts, so [Line::of] infers them from the routine and the wiring.
@@ -36,7 +38,6 @@ where
     OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: LineRoutine<InType, OutType>,
 {
     type In = InType;
     type Out = OutType;
@@ -82,7 +83,10 @@ impl<T: Types> Edge<Out> for Line<'_, T> {
     type Message = Message<T::Out, T::Signal>;
 }
 
-impl<T: Types> Workable for Line<'_, T> {
+impl<T> Workable for Line<'_, T>
+where
+    T: Types<Routine: LineRoutine<T::In, T::Out>>,
+{
     /// One message per round into [Line::outputs]: finish a suspended push, else the next
     /// routine output, pending signal or input.
     fn work(&mut self) -> Result<(), Error> {
@@ -147,7 +151,7 @@ where
 /// Flush goes out behind everything its flush produced), then new input. Parents are scheduled
 /// only once input polled empty: its own input goes out first, and a parent refused by this
 /// input always finds progress (`Full`) when re-entered.
-fn next_message<T: Types>(
+fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
     worker: &mut T::Routine,
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
     input: &Receiver<Message<T::In, T::Signal>>,

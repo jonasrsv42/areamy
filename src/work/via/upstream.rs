@@ -10,7 +10,8 @@ use crate::work::{DynSink, Workable};
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
     note = "to read without owning, use `tee`",
-    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"
+    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)",
+    note = "a work node runs its routine, so the routine must be one, e.g. by `impl LineRoutine<In, Out>`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.

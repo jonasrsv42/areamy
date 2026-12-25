@@ -1,5 +1,6 @@
 // `via` into a line built from a type that is no routine.
 #![allow(unused)]
+// hint: explicit `impl LineRoutine
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::work::Line;
 use areamy::{Reads, Via, Writes};

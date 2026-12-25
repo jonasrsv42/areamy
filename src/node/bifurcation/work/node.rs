@@ -16,15 +16,16 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Bifurcation] is built from. Bounds live here once, so impls take a single
-/// `T: Types`.
+/// The types a [Bifurcation] is built from. Bounds on them live here once, so impls take a single
+/// `T: Types`. That `Routine` is a [BifurcationRoutine] is asked where a bifurcation is made and
+/// where it runs: here, one type that isn't would be an error everywhere the bifurcation is named.
 pub trait Types {
     type In: Send;
     type Left: Clone + Send;
     type Right: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
-    type Routine: BifurcationRoutine<Self::In, Self::Left, Self::Right>;
+    type Routine;
 }
 
 /// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
@@ -49,7 +50,6 @@ where
     RightType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BifurcationRoutine<InType, LeftType, RightType>,
 {
     type In = InType;
     type Left = LeftType;
@@ -117,7 +117,10 @@ impl<T: Types> Edge<Out<bifurcation::Right>> for Bifurcation<'_, T> {
     type Message = Message<T::Right, T::Signal>;
 }
 
-impl<T: Types> Workable for Bifurcation<'_, T> {
+impl<T> Workable for Bifurcation<'_, T>
+where
+    T: Types<Routine: BifurcationRoutine<T::In, T::Left, T::Right>>,
+{
     /// At most one message per side per round: each side finishes its suspended push, else
     /// pushes its next routine output or pending signal. Input is taken only once both sides
     /// are idle, so a suspended side stops input and the routine's buffer holds the rest.
@@ -253,7 +256,7 @@ fn next_input<T: Types>(
 }
 
 /// Take one input message: data goes to the routine, a signal is owed to both sides.
-fn accept<T: Types>(
+fn accept<T: Types<Routine: BifurcationRoutine<T::In, T::Left, T::Right>>>(
     routine: &mut T::Routine,
     pending: &mut Pending<T>,
     message: Message<T::In, T::Signal>,

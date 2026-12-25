@@ -18,15 +18,16 @@ use core::any::type_name;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// The types a [Biunion] is built from. Bounds live here once, so impls take a single
-/// `T: Types`.
+/// The types a [Biunion] is built from. Bounds on them live here once, so impls take a single
+/// `T: Types`. That `Routine` is a [BiunionRoutine] is asked where a biunion is made and where it
+/// runs: here, one type that isn't would be an error everywhere the biunion is named.
 pub trait Types {
     type Left: Send;
     type Right: Send;
     type Out: Clone + Send;
     type Signal: Origin + Clone + Send + Sync;
     type ThreadId: ThreadId;
-    type Routine: BiunionRoutine<Self::Left, Self::Right, Self::Out>;
+    type Routine;
 }
 
 /// [Types] from its parts, so [Biunion::of] infers them from the routine and the wiring.
@@ -51,7 +52,6 @@ where
     OutType: Clone + Send,
     SignalType: Origin + Clone + Send + Sync,
     ThreadIdType: ThreadId,
-    RoutineType: BiunionRoutine<LeftType, RightType, OutType>,
 {
     type Left = LeftType;
     type Right = RightType;
@@ -126,7 +126,10 @@ impl<T: Types> Edge<Out> for Biunion<'_, T> {
     type Message = Message<T::Out, T::Signal>;
 }
 
-impl<T: Types> Workable for Biunion<'_, T> {
+impl<T> Workable for Biunion<'_, T>
+where
+    T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>,
+{
     /// One message per round into [Biunion::outputs]: finish a suspended push, else the next
     /// routine output, pending signal or input.
     fn work(&mut self) -> Result<(), Error> {
@@ -194,7 +197,7 @@ where
 /// closed once both inputs have. Parents are scheduled only once both inputs polled empty: own
 /// input goes out first, and a parent refused by an input always finds progress (`Full`) when
 /// re-entered.
-fn next_message<T: Types>(
+fn next_message<T: Types<Routine: BiunionRoutine<T::Left, T::Right, T::Out>>>(
     routine: &mut T::Routine,
     workers: &mut Inputs<Parents<'_, T::ThreadId>, Parents<'_, T::ThreadId>>,
     input: &Input<T>,

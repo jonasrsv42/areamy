@@ -1,5 +1,5 @@
-//! The kinds of a [`Line`](super::node::Line) change as it gets connected, but all its other types
-//! stay the same. So we keep the kinds as generics of their own and put the rest into one
+//! How a [`Line`](super::node::Line) is connected changes its type, but all its other types stay
+//! the same. So how it is connected stays generic on the node, and the rest goes into one
 //! `T: Types`.
 
 use crate::node::line::poll::routine::LineRoutine;

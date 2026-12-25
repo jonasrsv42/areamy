@@ -18,9 +18,6 @@ use core::marker::PhantomData;
 
 /// All the types of a [Bifurcation] in one place, so that an impl can say `T: Types` and get the
 /// bounds with it.
-///
-/// `Routine` has no bound on purpose. That way the error for a wrong routine shows up at
-/// [Bifurcation::of], where you made the mistake.
 pub trait Types {
     type In: Send;
     type Left: Clone + Send;
@@ -30,8 +27,7 @@ pub trait Types {
     type Routine;
 }
 
-/// Never created, it only carries the types of a [Bifurcation]. They are plain generics so that the
-/// compiler can infer them, which it can't do through [Types].
+/// [Types] made of plain generics, so that the compiler can infer them.
 pub struct BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
@@ -62,14 +58,14 @@ where
     type Routine = RoutineType;
 }
 
-/// Output edges by side. Each side holds its own refused message; a side suspended on `Full`
-/// doesn't stop the other from delivering what the routine already made for it.
+/// The output edges of each side. A side holds its own refused message, so one that waits for room
+/// doesn't stop the other from sending what the routine has already made for it.
 pub type Fanouts<'params, T> = Sides<
     Fanout<Box<DynSink<'params, Message<<T as Types>::Left, <T as Types>::Signal>>>>,
     Fanout<Box<DynSink<'params, Message<<T as Types>::Right, <T as Types>::Signal>>>>,
 >;
 
-/// A Flush or Marker per side, held until that side's routine outputs are out.
+/// A Flush or Marker for each side, that waits until the routine has nothing more to send there.
 pub(super) type Pending<T> = Sides<
     Option<Message<<T as Types>::Left, <T as Types>::Signal>>,
     Option<Message<<T as Types>::Right, <T as Types>::Signal>>,
@@ -146,12 +142,12 @@ where
                 return Ok(());
             }
 
-            // Both sides idle: nothing held, nothing left in the routine, no signal waiting.
+            // Neither side has anything left to send, not even a signal, so take new input.
             match next_input::<T>(workers, input)? {
                 Incoming::Message(message) => accept::<T>(routine, pending, message)?,
                 Incoming::Closed => {
-                    // Close the outputs too, so children see it. Other errors, the routine's
-                    // `Closed` included, leave them to close on drop.
+                    // Close the outputs too, so that downstream sees it. On any other error, also a
+                    // `Closed` from the routine, they close when the node is dropped.
                     let _ = outputs.left.close();
                     let _ = outputs.right.close();
                     return Err(closed!());
@@ -217,14 +213,14 @@ where
     else {
         return Ok(false);
     };
-    // A refused message stays in the fan-out; the next round resumes it.
+    // If it was refused it stays in the fan-out, and the next round goes on with it.
     let _ = ready.push(message)?;
     Ok(true)
 }
 
-/// The next input message, working our upstreams until there is one.
+/// The next input message. While there is none we work the upstreams.
 ///
-/// They only run once our input is empty. So one that got stuck because our input was full always
+/// They only run once the input is empty. So one that got stuck because the input was full always
 /// has room when it runs again.
 fn next_input<T: Types>(
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
@@ -234,7 +230,8 @@ fn next_input<T: Types>(
         match input.poll() {
             Ok(Some(message)) => return Ok(Incoming::Message(message)),
             Ok(None) => {
-                // No parents left: block on the edge. Closed once it can never fill.
+                // No upstreams left to run, so block on the edge. It is closed once nothing more
+                // can arrive.
                 if workers.is_empty() {
                     match input.wait_front() {
                         Err(error) if error.is_closed() => {
@@ -244,7 +241,7 @@ fn next_input<T: Types>(
                     }
                 }
                 // The edge closes itself when every producer is gone, so we don't have to check
-                // whether our last parent is.
+                // whether our last upstream is.
                 work_each(workers)?;
             }
             Err(error) if error.is_closed() => return Ok(Incoming::Closed),

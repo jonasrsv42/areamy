@@ -15,20 +15,21 @@ use core::ops::ControlFlow::{self, Break, Continue};
 /// signal until that has passed through the node.
 pub(crate) struct Feed<'a, InletType: Inlet, RoutineType> {
     pub(crate) inlet: &'a mut InletType,
-    /// This input's own waker.
+    /// Wakes this input, for when it has more to read than its budget allows.
     pub(crate) waker: &'a LocalWaker,
     pub(crate) open: Open<'a>,
     pub(crate) work: &'a mut Phase<RoutineType>,
     pub(crate) state: &'a mut NodeState<<InletType::Message as graph::Message>::Signal>,
-    /// Messages taken per poll before yielding.
+    /// How many messages to take per poll before the other nodes get a turn.
     pub(crate) budget: NonZeroUsize,
 }
 
-/// Which of a node's inputs still feed it, seen from one input. The node ends with its last.
+/// Which inputs of the node are still open, seen from one of them. The node ends when the last one
+/// closes.
 pub(crate) struct Open<'a> {
-    /// This input; cleared once its edge closes.
+    /// False once the edge of this input has closed.
     pub(crate) this: &'a mut bool,
-    /// Any other input, so this one closing doesn't end the node.
+    /// True while any other input is open, so that this one closing does not end the node.
     pub(crate) others: bool,
 }
 
@@ -41,12 +42,12 @@ where
     /// Feed the routine, a held message first. Whenever we stop somebody has to wake us again,
     /// otherwise the node stalls:
     ///
-    /// - The edge is empty, then the next push into it does.
+    /// - The edge is empty, then the next push into it does, or its close.
     /// - We read a signal, then Output does once the signal is out.
     /// - The routine is full, then the routine does when it has room.
     /// - We spent our budget, then we do it ourselves.
     ///
-    /// Only a closed input needs no wake, as there is nothing more to read.
+    /// Only a closed input needs no wake, since there is nothing more to read.
     pub(crate) fn drain<M>(mut self, held: &mut Option<DataType>) -> Result<(), Error>
     where
         M: Multiplicity,
@@ -55,7 +56,7 @@ where
         if self.retry::<M>(held)?.is_break() {
             return Ok(());
         }
-        // A closed input has nothing more to take; its close counted once.
+        // Nothing more comes from a closed input, and we have already counted its close.
         if !*self.open.this {
             return Ok(());
         }
@@ -64,12 +65,12 @@ where
                 return Ok(());
             }
         }
-        // Budget spent; the edge may hold more, so wake ourselves.
+        // The budget is spent but the edge may have more, so wake ourselves to go on later.
         self.waker.wake();
         Ok(())
     }
 
-    /// Retry the held message: nothing may overtake it.
+    /// Try the held message again before we read anything new, so that nothing overtakes it.
     fn retry<M>(&mut self, held: &mut Option<DataType>) -> Result<ControlFlow<()>, Error>
     where
         M: Multiplicity,
@@ -85,7 +86,8 @@ where
         Ok(Break(()))
     }
 
-    /// Take one message from the edge.
+    /// Take one message from the edge and handle it. `Break` means that we are done reading for
+    /// now.
     fn recv<M>(&mut self, held: &mut Option<DataType>) -> Result<ControlFlow<()>, Error>
     where
         M: Multiplicity,
@@ -116,14 +118,14 @@ where
         }
     }
 
-    /// Keep a refused message until the routine wakes us. We read nothing past it, not even a
-    /// close, so a Flush queued in front of the close still gets through.
+    /// Keep a refused message until the routine wakes this input. Nothing is read past it, not even
+    /// a close, so a Flush queued in front of the close still gets through.
     fn hold(&mut self, data: DataType, held: &mut Option<DataType>) {
         *held = Some(data);
     }
 
-    /// Offer data to the routine as side `M`; the message comes back if it is full. `Closed` from
-    /// a routine is fatal: routines handle close, never propagate it.
+    /// Offer data to input `M` of the routine, and get it back if the routine is full. A routine
+    /// doesn't decide when the graph ends, so `Closed` from it is a fatal error.
     fn offer<M>(&mut self, data: DataType) -> Result<Option<DataType>, Error>
     where
         M: Multiplicity,
@@ -142,21 +144,21 @@ where
     fn flushing(&mut self, signal: SignalType) -> Result<(), Error> {
         self.work.target.flush()?;
         *self.state = NodeState::Flushing(signal);
-        // Work must poll routine until Ready to complete the flush.
+        // The flush is done once the routine returns `Ready`, so wake Work to poll it.
         self.work.waker.wake();
         Ok(())
     }
 
     fn marker_ready(&mut self, signal: SignalType) {
         *self.state = NodeState::MarkerReady(signal);
-        // Work gets one poll cycle to let routine emit pending output
-        // before Output forwards the marker.
+        // Wake Work so that the routine may hand over what it has. Output can still get there first
+        // and send the Marker ahead of that.
         self.work.waker.wake();
     }
 
     /// This input is done, and with the last input the node is too. Closing is fast, so there is no
     /// flush and the routine is not polled again. We wake Work so that it sees the close, and the
-    /// node wakes its other phases.
+    /// Input phase of the node wakes the others.
     fn close(&mut self) {
         *self.open.this = false;
         if self.open.others {

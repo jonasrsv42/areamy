@@ -6,7 +6,7 @@ use crate::poll::Context;
 use crate::poll::Pollable;
 use crate::thread::Threaded;
 
-/// Output phase: drains routine output, forwards flush/close signals.
+/// Sends what the routine has made downstream, then any signal behind it.
 pub struct Output<T: Types> {
     pub(crate) shared: Shared<T>,
 }

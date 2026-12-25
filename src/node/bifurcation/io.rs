@@ -68,7 +68,7 @@ where
         work_until_read(&mut self.left, &mut self.workable)
     }
 
-    /// [BifurcationIo::left_read] for the right side.
+    /// [BifurcationIo::left_read], but for the right side.
     pub fn right_read(&mut self) -> Result<RightReaderType::Message, Error> {
         work_until_read(&mut self.right, &mut self.workable)
     }
@@ -78,7 +78,10 @@ where
         Ok(())
     }
 
-    /// No more input. What is already in the graph can still be read, then reads return `Closed`.
+    /// No more input. You can read what still comes out, and after that reads return `Closed`.
+    ///
+    /// Closing does not flush, so what a routine still holds on to is lost. Push a Flush first if
+    /// you need it.
     pub fn close(&mut self) -> Result<(), Error> {
         self.input.close()
     }

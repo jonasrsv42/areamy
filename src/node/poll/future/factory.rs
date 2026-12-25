@@ -10,7 +10,7 @@ use core::num::NonZeroUsize;
 pub struct Factory<InputType, OutputType, F, Fut> {
     futures: F,
     bound: Option<NonZeroUsize>,
-    /// `fn` keeps the factory `Send` whatever the future.
+    /// A `fn` pointer, so that the factory is `Send` even if the future isn't.
     routine: PhantomData<fn() -> (InputType, OutputType, Fut)>,
 }
 

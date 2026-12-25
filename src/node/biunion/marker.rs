@@ -9,9 +9,9 @@ pub struct Right;
 impl Multiplicity for Left {}
 impl Multiplicity for Right {}
 
-/// A biunion's input side: [Left] or [Right].
+/// One of the two inputs of a biunion, [Left] or [Right].
 pub trait Side: Multiplicity {
-    /// Picks our side of a pair, so `Left.pick(a, b)` is `a`.
+    /// Picks this side of a pair, so `Left.pick(a, b)` is `a`.
     fn pick<'a, T>(self, left: &'a mut T, right: &'a mut T) -> &'a mut T;
 }
 

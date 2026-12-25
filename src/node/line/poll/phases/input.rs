@@ -7,7 +7,8 @@ use crate::poll::Pollable;
 use crate::thread::Threaded;
 
 impl<T: Types> SharedState<T> {
-    /// Feed the routine from the input. On close, wake Output to drain and close downstream.
+    /// Feed the routine from the input. If the input closed we wake Output, so that it sends what
+    /// is left and closes downstream.
     fn drain(&mut self, held: &mut Option<T::In>) -> Result<(), Error> {
         let SharedState {
             input,
@@ -69,7 +70,8 @@ impl<T: Types> Pollable for Input<T> {
                 }
                 Ok(core::task::Poll::Pending)
             }
-            // Input waits for Output to transition back to Running
+            // Input reads nothing until Output has sent the signal and set the state back to
+            // Running.
             NodeState::Flushing(_)
             | NodeState::FlushReady(_)
             | NodeState::MarkerReady(_)

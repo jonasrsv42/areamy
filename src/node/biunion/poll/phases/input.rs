@@ -11,7 +11,7 @@ pub trait InputSide<T: Types>: biunion::Side {
     type Data;
 }
 
-/// How a side drains into the routine.
+/// Both sides feed the routine in the same way, but each from its own fields of the state.
 pub(super) trait Feeding<T: Types>: InputSide<T> {
     /// Feed the routine from this side. If that ended the node we wake Output, so that it drains
     /// and closes downstream, and the other side so that it returns `Closed`.
@@ -86,12 +86,12 @@ impl<T: Types> Feeding<T> for biunion::Right {
     }
 }
 
-/// Input phase for side `S`: drains its edge into the routine.
+/// Moves messages from the edge of side `S` into the routine.
 pub struct Input<T: Types, S: InputSide<T>> {
     shared: Shared<T>,
     /// A message the routine refused. We retry it before reading anything new, signals included, so
-    /// that order is kept. If the other side starts a flush meanwhile, Output wakes us when that is
-    /// through.
+    /// that order is kept. If the other side starts a flush meanwhile, Output wakes this one when
+    /// that is through.
     held: Option<S::Data>,
 }
 
@@ -120,7 +120,8 @@ impl<T: Types, S: Feeding<T>> Pollable for Input<T, S> {
                 }
                 Ok(core::task::Poll::Pending)
             }
-            // Input waits for Output to transition back to Running
+            // Input reads nothing until Output has sent the signal and set the state back to
+            // Running.
             NodeState::Flushing(_)
             | NodeState::FlushReady(_)
             | NodeState::MarkerReady(_)

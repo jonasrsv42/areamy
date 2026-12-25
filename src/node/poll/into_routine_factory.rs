@@ -1,6 +1,6 @@
 use super::RoutineFactory;
 
-/// What a poll node takes as its routine: an async fn or a [RoutineFactory], see
+/// What a poll node takes as its routine. That is an async fn or a [RoutineFactory], see
 /// [Routines](crate::poll#routines). `Marker` tells the two apart and is always inferred.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be the routine of this poll node",

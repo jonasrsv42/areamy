@@ -10,7 +10,7 @@ use crate::poll::input;
 use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
-/// `up.via(node.at(Left))`: the biunion now owns `up` and gets its left input from it.
+/// This is `up.via(node.at(Left))`. The biunion now owns `up` and gets its left input from it.
 impl<'params, RightKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, Deferred, RightKind, OutKind, T>, biunion::Left>
 where
@@ -40,7 +40,7 @@ where
     }
 }
 
-/// `up.via(node.at(Right))`: the biunion now owns `up` and gets its right input from it.
+/// This is `up.via(node.at(Right))`. The biunion now owns `up` and gets its right input from it.
 impl<'params, LeftKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, LeftKind, Deferred, OutKind, T>, biunion::Right>
 where

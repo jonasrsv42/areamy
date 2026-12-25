@@ -22,8 +22,8 @@ use core::pin::Pin;
 ///
 /// Returning before every input has read its Flush is a fatal error.
 pub struct FutureRoutine<InputType: Receivers, OutputType: Senders, F, Fut> {
-    /// We keep no receivers ourselves, since the queues can only be reused when those of the future
-    /// are gone.
+    /// Only the senders. The queues can be reused once the receivers of the last future are gone,
+    /// so we must not hold on to any here.
     pub(super) input: InputType::Senders,
     pub(super) output: OutputType::Receivers,
     /// Makes the next `future`. `None` when there won't be another one.
@@ -37,8 +37,8 @@ where
     InputType: Receivers,
     OutputType: Senders,
 {
-    /// Refuses an input that no future will read: the queue would keep data unread, and a Flush
-    /// would leave the node waiting for good.
+    /// An error if there is no future left to read the input. Otherwise data would stay in the
+    /// queue unread, and a Flush would leave the node waiting for good.
     fn refuse_if_exhausted(&self) -> Result<(), Error> {
         match (&self.futures, &self.future) {
             (None, None) => Err(any_err!(Box::new(once::Exhausted) as Box<dyn AnyErr>)),
@@ -114,7 +114,8 @@ where
             self.future = Some(Box::pin(future));
             self.futures = rest;
         }
-        // Exhausted: nothing to drive. Never Flushing here, as `flush` refuses first.
+        // No future left to poll. We are not in the middle of a flush here, since `flush` would
+        // have refused it.
         let Some(future) = self.future.as_mut() else {
             return Ok(core::task::Poll::Pending);
         };
@@ -124,7 +125,8 @@ where
             core::task::Poll::Ready(result) => {
                 self.future = None;
                 result?;
-                // Before Input next sends: it resumes as soon as the node is back to Running.
+                // Do this before Input sends again, which it can as soon as the node is back to
+                // Running.
                 InputType::renew(&mut self.input)?;
                 Ok(core::task::Poll::Ready(()))
             }

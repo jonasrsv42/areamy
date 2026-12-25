@@ -6,13 +6,13 @@ use core::num::NonZeroUsize;
 /// What an `async fn` writes its output to. That is one [Sender](output::Sender), or a struct of
 /// them when the node has several outputs.
 pub trait Senders: Sized {
-    /// The wakers the node hands over in [Wakers::output](crate::poll::Wakers::output), one per
-    /// sender.
+    /// One waker for each sender, as the node has them in
+    /// [Wakers::output](crate::poll::Wakers::output).
     type Wakers;
-    /// The receiving side, kept by the node.
+    /// Where the node reads the output.
     type Receivers;
-    /// Create the queues. The node keeps the receivers, and [Self::senders] makes the other side.
-    /// `home` is the context the routine is polled with.
+    /// Create the queues. The node keeps the receivers, and [Self::senders] gives the future
+    /// something to write to. `home` is the context the routine is polled with.
     fn channel(wakers: Self::Wakers, home: Context, bound: Option<NonZeroUsize>)
     -> Self::Receivers;
     /// Senders for the next future. They feed the same queues as before.

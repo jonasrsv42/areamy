@@ -11,7 +11,6 @@ use core::num::NonZeroUsize;
 /// Kept in the node, because the edges they apply to are only created later.
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Options {
-    /// Messages each input edge of a side holds; `None` is unbounded.
     pub(crate) bound: Inputs<Option<NonZeroUsize>, Option<NonZeroUsize>>,
     /// Each side gets the whole input budget for itself.
     pub(crate) budget: Budget,
@@ -19,7 +18,7 @@ pub(crate) struct Options {
 
 /// Options for a poll biunion, as in
 /// `thread.builder().biunion().bounded(Left, bound).build(routine)`. They come before the biunion
-/// itself, because connecting an input creates its edge right away.
+/// itself, because `input()` creates its edge right away.
 #[must_use = "build the biunion with `.build(routine)`"]
 pub struct BiunionBuilder<'thread, 'params, ThreadIdType: ThreadId> {
     thread: &'thread mut Thread<'params, ThreadIdType>,
@@ -36,8 +35,8 @@ impl<'thread, 'params, ThreadIdType: ThreadId> Builder<'thread, 'params, ThreadI
 }
 
 impl<'thread, 'params, ThreadIdType: ThreadId> BiunionBuilder<'thread, 'params, ThreadIdType> {
-    /// Hold at most `bound` messages, signals included, in each edge into this side. Producers wait
-    /// while theirs is full. `None`, the default, is unbounded.
+    /// Keep at most `bound` messages waiting in each edge into this side, signals included. Whoever
+    /// pushes into a full one has to wait. Unbounded unless you set it.
     ///
     /// Closing does not wait for the routine to finish, so messages can get lost. Flush first if
     /// you need all of them.

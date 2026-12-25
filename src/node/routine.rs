@@ -22,8 +22,8 @@ pub trait Send<Message, MultiplicityType: Multiplicity = Unary> {
     fn send(&mut self, message: Message) -> Result<(), Error>;
 }
 
-/// A [Send] that can say no. When the routine is full we get the message back as [Accept::Full],
-/// and the routine wakes us when it is worth trying again.
+/// A [Send] that can say no. When the routine is full it hands the message back as [Accept::Full],
+/// and wakes the node when it is worth trying again.
 ///
 /// It never blocks, and returning [crate::error::ErrorKind::Closed] is fatal since a routine does
 /// not decide when the graph ends.
@@ -31,8 +31,8 @@ pub trait TrySend<Message, MultiplicityType: Multiplicity = Unary> {
     fn try_send(&mut self, message: Message) -> Result<Accept<Message>, Error>;
 }
 
-/// Did the routine take the message? If not it is handed back, and we have to keep it and try again
-/// after the routine wakes us.
+/// What the routine answers to [TrySend]. If it was full the message comes back, and the node keeps
+/// it and tries again after the routine wakes it.
 #[must_use = "a refused message must be kept and retried or it is lost"]
 #[derive(Debug, PartialEq)]
 pub enum Accept<Message> {
@@ -65,7 +65,8 @@ pub trait Flush {
     fn flush(&mut self) -> Result<(), Error>;
 }
 
-/// [`Poll`] trait is the async component of async routines, called when the node is woken.
+/// [`Poll`] trait is the async component of async routines, called when its `work` waker is woken,
+/// see [Wakers](crate::poll::Wakers).
 ///
 /// It can be called without anything new to do, so read a poll as "there may be work", see [wake
 /// order](crate::poll#wake-order). A routine without async work returns

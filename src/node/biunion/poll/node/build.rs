@@ -65,7 +65,8 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     graph.add(output_slot, phases.output);
 }
 
-/// `Self: Send` looks redundant, but the compiler can't see it while the kinds are generic.
+/// `Self: Send` looks redundant, but the compiler can't see it while the kinds of the inputs and
+/// the output are generic.
 impl<'params, LeftKind, RightKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
@@ -87,7 +88,8 @@ where
     }
 }
 
-/// Another node owns us. It gives us the edge to push into, and we join its graph.
+/// For when another node owns this one. The owner gives it an edge to push into, and both end up in
+/// the same graph.
 impl<'params, LeftKind, RightKind, T> Upstream<'params>
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where

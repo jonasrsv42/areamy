@@ -1,5 +1,5 @@
-//! [BiunionRoutine], the poll counterpart of the sync
-//! [BiunionRoutine](crate::node::biunion::routine::BiunionRoutine).
+//! A [BiunionRoutine] for poll nodes, which can refuse a message instead of blocking. Work nodes
+//! have [one of their own](crate::node::biunion::routine::BiunionRoutine).
 
 use crate::node::biunion::Inputs;
 use crate::node::{biunion, routine};

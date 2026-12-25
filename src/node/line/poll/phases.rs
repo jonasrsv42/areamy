@@ -14,8 +14,8 @@
 //! # Marker ordering
 //!
 //! A Marker goes out after the data the routine has already made. An async routine may still be
-//! working on earlier input at that point, and what it makes of that comes after the Marker. Use a
-//! Flush if that matters to you.
+//! working on earlier input at that point, and what it makes of that can come after the Marker. Use
+//! a Flush if that matters to you.
 
 use crate::edge::rotate::Rotate;
 use crate::graph::{Receivable, Schedule};
@@ -41,8 +41,8 @@ pub use input::Input;
 pub use output::Output;
 pub use work::Work;
 
-/// The types one line node is built from. Bounds live here once, so phases take a single
-/// `T: Types`.
+/// All the types of a line in one place, so that a phase can say `T: Types` and get the bounds with
+/// it.
 pub trait Types {
     type In;
     type Out;
@@ -54,7 +54,7 @@ pub trait Types {
     type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
-/// Never created, it only carries the types so that [PhaseConstraint::phases] can infer them.
+/// [Types] made of plain generics, so that [PhaseConstraint::phases] can infer them.
 pub struct PhaseConstraint<
     InType,
     OutType,
@@ -106,7 +106,7 @@ where
 /// What the phases share. They run one at a time on the same thread, so a [RefCell] will do.
 pub(crate) struct SharedState<T: Types> {
     input: Phase<T::Inlet>,
-    /// The input still feeds the node; cleared once its edge closes.
+    /// False once the input edge has closed.
     open: bool,
     work: Phase<T::Routine>,
     output: Phase<T::Output>,
@@ -128,8 +128,8 @@ where
     OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
     /// Also gives `output_wake` to every output edge before anything is pushed, so that one that
-    /// refused a message can wake us when it has room. We can't do it earlier, as the waker does
-    /// not exist before the graph is built.
+    /// refused a message can wake Output when it has room. We can't do it earlier, since the waker
+    /// does not exist before the graph is built.
     pub fn phases(
         input: Phase<InletType>,
         work: Phase<RoutineType>,

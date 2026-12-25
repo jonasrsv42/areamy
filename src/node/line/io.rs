@@ -29,17 +29,14 @@ where
     WriterType: Sink,
     ReaderType: Reader,
 {
-    /// Create a [LineIo] from a [Writer](crate::writer::work::Writer) and [Reader]
     pub fn new(writer: WriterType, reader: ReaderType) -> LineIo<WriterType, ReaderType> {
         Self { writer, reader }
     }
 
-    /// Read a Message from the line.
     pub fn read(&mut self) -> Result<ReaderType::Message, Error> {
         self.reader.read()
     }
 
-    /// Push a Message into the line.
     pub fn push(&mut self, object: WriterType::Message) -> Result<(), Error> {
         self.writer.push(object)?;
 

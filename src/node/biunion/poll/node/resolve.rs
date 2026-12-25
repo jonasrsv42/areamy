@@ -1,4 +1,4 @@
-//! Resolving one side of a biunion's input, named with [`At::at`](crate::At::at).
+//! Connecting one input at a time, by `node.at(Left).input()` or `up.via(node.at(Right))`.
 
 use super::Biunion;
 use crate::error::Error;
@@ -10,7 +10,7 @@ use crate::poll::input;
 use crate::poll::traits::Upstream;
 use core::marker::PhantomData;
 
-/// `up.via(node.at(Left))`: left Deferred → Async, keeping its reserved node.
+/// `up.via(node.at(Left))`: the biunion now owns `up` and gets its left input from it.
 impl<'params, RightKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, Deferred, RightKind, OutKind, T>, biunion::Left>
 where
@@ -40,7 +40,7 @@ where
     }
 }
 
-/// `up.via(node.at(Right))`: right Deferred → Async, keeping its reserved node.
+/// `up.via(node.at(Right))`: the biunion now owns `up` and gets its right input from it.
 impl<'params, LeftKind, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Select<Biunion<'params, LeftKind, Deferred, OutKind, T>, biunion::Right>
 where
@@ -77,7 +77,7 @@ where
     OutKind: OutputKind,
     T: Types<'params>,
 {
-    /// Resolve the left input to [`Sync`]: a sync→poll bridge woken by its reserved node.
+    /// Open the left input, so that producers on any thread can push into it.
     pub fn input(self) -> Biunion<'params, Sync, RightKind, OutKind, T>
     where
         T::Left: Send,
@@ -108,7 +108,7 @@ where
     OutKind: OutputKind,
     T: Types<'params>,
 {
-    /// Resolve the right input to [`Sync`]: a sync→poll bridge woken by its reserved node.
+    /// Open the right input, so that producers on any thread can push into it.
     pub fn input(self) -> Biunion<'params, LeftKind, Sync, OutKind, T>
     where
         T::Right: Send,

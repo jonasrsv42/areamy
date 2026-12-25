@@ -6,6 +6,7 @@ use crate::signal::{Origin, Trackable};
 use crate::work::Sink;
 use core::fmt::Debug;
 
+/// A [LineIo](crate::LineIo) for a biunion. Write to either side and read the one output.
 pub struct BiunionIo<LeftWriterType, RightWriterType, ReaderType>
 where
     LeftWriterType: Sink,
@@ -50,7 +51,7 @@ where
         Ok(())
     }
 
-    /// Close both left and right writers.
+    /// No more input. What is already in the graph can still be read, then reads return `Closed`.
     pub fn close(&mut self) -> Result<(), Error> {
         self.left.close()?;
         self.right.close()
@@ -80,6 +81,11 @@ where
     RightWriterType: Sink<Message = Message<RightType, Trackable<OriginType>>>,
     ReaderType: Reader<Message = Message<OutType, Trackable<OriginType>>>,
 {
+    /// Read until a marker that you have pushed comes out. [BiunionIo::left_mark] and
+    /// [BiunionIo::right_mark] push it for you.
+    ///
+    /// We wait until no other copy of it is left in the graph, so don't hold on to one or we wait
+    /// forever.
     pub fn mark(&mut self, trackable: Trackable<OriginType>) -> Result<Vec<OutType>, Error> {
         collect_marked(|| self.output.read(), &trackable, 2..=2)
     }

@@ -1,6 +1,5 @@
-//! What the poll nodes share. One borrowed view per phase, [Feed] for an input, [Drive] for Work
-//! and [Emit] for Output, over the node's one [NodeState]; and how a node gets its
-//! routine, from a [RoutineFactory] or an async fn ([future]).
+//! What poll nodes are made of. A node is polled in phases: [Feed] takes input, [Drive] runs the
+//! routine and [Emit] sends output, all over one shared [NodeState].
 
 mod drive;
 mod emit;

@@ -16,10 +16,11 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Bifurcation] is built from, and their bounds, so impls take a single `T: Types`.
+/// All the types of a [Bifurcation] in one place, so that an impl can say `T: Types` and get the
+/// bounds with it.
 ///
-/// `Routine` has none here: [Bifurcation::of] and [Workable] ask for a [BifurcationRoutine],
-/// so a type that isn't one is refused where the bifurcation is made, not wherever it is named.
+/// `Routine` has no bound on purpose. That way the error for a wrong routine shows up at
+/// [Bifurcation::of], where you made the mistake.
 pub trait Types {
     type In: Send;
     type Left: Clone + Send;
@@ -29,7 +30,8 @@ pub trait Types {
     type Routine;
 }
 
-/// [Types] from its parts, so [Bifurcation::of] infers them from the routine and the wiring.
+/// Never created, it only carries the types of a [Bifurcation]. They are plain generics so that the
+/// compiler can infer them, which it can't do through [Types].
 pub struct BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<
         fn() -> (
@@ -73,30 +75,24 @@ pub(super) type Pending<T> = Sides<
     Option<Message<<T as Types>::Right, <T as Types>::Signal>>,
 >;
 
-/// A work node with one input and two outputs.
-///
-/// Own it from one side: `router.at(Left).via(child)?`. For signals that follow data,
-/// borrow instead:
+/// A work node with one input and two outputs. One of its consumers owns it and schedules it, the
+/// other just gets pushed to:
 ///
 /// ```ignore
-/// router.at_mut(Left).pushes(&child)?;
-/// child.schedules(router)?;
+/// router.at_mut(Right).pushes(&noise)?;
+/// let speech = router.at(Left).via(speech)?;
 /// ```
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Bifurcation<'params, T: Types> {
-    /// The coroutine of this node.
     pub routine: T::Routine,
 
-    /// Upstream workables.
+    /// Upstreams we schedule when our input is empty.
     pub workers: Vec<Box<dyn Workable<ThreadId = T::ThreadId> + 'params>>,
 
-    /// Output edges, grouped by side.
     pub outputs: Fanouts<'params, T>,
 
-    /// Input edge.
     pub input: Receiver<Message<T::In, T::Signal>>,
 
-    /// Per side: a Flush or Marker held until that side's routine outputs are out.
     pub(super) pending: Pending<T>,
 }
 
@@ -122,9 +118,8 @@ impl<T> Workable for Bifurcation<'_, T>
 where
     T: Types<Routine: BifurcationRoutine<T::In, T::Left, T::Right>>,
 {
-    /// At most one message per side per round: each side finishes its suspended push, else
-    /// pushes its next routine output or pending signal. Input is taken only once both sides
-    /// are idle, so a suspended side stops input and the routine's buffer holds the rest.
+    /// Push at most one message out of each side. New input is only taken when neither side has
+    /// anything left to send, so a slow side holds back the input.
     fn work(&mut self) -> Result<(), Error> {
         let Bifurcation {
             routine,
@@ -151,7 +146,7 @@ where
                 return Ok(());
             }
 
-            // Both sides idle: nothing held, nothing left in the routine, no signal owed.
+            // Both sides idle: nothing held, nothing left in the routine, no signal waiting.
             match next_input::<T>(workers, input)? {
                 Incoming::Message(message) => accept::<T>(routine, pending, message)?,
                 Incoming::Closed => {
@@ -183,8 +178,8 @@ where
         Self::builder().build(routine)
     }
 
-    /// Options for a bifurcation, such as [BifurcationBuilder::bounded]; finish with
-    /// [BifurcationBuilder::build].
+    /// [Bifurcation::of] with options, as in
+    /// `Bifurcation::builder().bounded(bound).build(routine)`.
     pub fn builder() -> BifurcationBuilder<
         'params,
         BifurcationConstraint<InType, LeftType, RightType, SignalType, ThreadIdType, RoutineType>,
@@ -193,10 +188,10 @@ where
     }
 }
 
-/// One side's part of a round: finish its suspended push, else push its next routine output,
-/// else its pending signal (so a signal goes out behind that side's outputs). True if the side
-/// was busy, false if idle. The side is passed by value so the routine's `Next` impl for it is
-/// inferred.
+/// Push at most one message out of this side, a signal only after the data. `false` means there was
+/// nothing to push.
+///
+/// `_side` only helps the compiler pick the right [routine::Next].
 fn side_round<OutType, Side, SignalType, RoutineType>(
     routine: &mut RoutineType,
     outputs: &mut Fanout<Box<DynSink<'_, Message<OutType, SignalType>>>>,
@@ -210,7 +205,8 @@ where
     RoutineType: routine::Next<OutType, Side>,
 {
     let Some(ready) = outputs.ready() else {
-        // Busy even when the resume completes: taking input now could block after a push.
+        // Even if this went through we stop here. We just pushed something, and going on to the
+        // input could block before anyone gets to read it.
         let _ = outputs.resume(type_name::<RoutineType>())?;
         return Ok(true);
     };
@@ -226,9 +222,10 @@ where
     Ok(true)
 }
 
-/// The next input message, working parents while the input is empty. Parents are scheduled
-/// only once input polled empty, so a parent refused by this input always finds progress
-/// (`Full`) when re-entered.
+/// The next input message, working our upstreams until there is one.
+///
+/// They only run once our input is empty. So one that got stuck because our input was full always
+/// has room when it runs again.
 fn next_input<T: Types>(
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
     input: &Receiver<Message<T::In, T::Signal>>,
@@ -246,8 +243,8 @@ fn next_input<T: Types>(
                         waited => waited?,
                     }
                 }
-                // Work each parent once, dropping finished ones. The edge closes itself once
-                // every producer is gone.
+                // The edge closes itself when every producer is gone, so we don't have to check
+                // whether our last parent is.
                 work_each(workers)?;
             }
             Err(error) if error.is_closed() => return Ok(Incoming::Closed),
@@ -256,7 +253,8 @@ fn next_input<T: Types>(
     }
 }
 
-/// Take one input message: data goes to the routine, a signal is owed to both sides.
+/// Take one input message. Data goes to the routine, a signal waits until it can go out on both
+/// sides.
 fn accept<T: Types<Routine: BifurcationRoutine<T::In, T::Left, T::Right>>>(
     routine: &mut T::Routine,
     pending: &mut Pending<T>,
@@ -281,7 +279,6 @@ fn accept<T: Types<Routine: BifurcationRoutine<T::In, T::Left, T::Right>>>(
     Ok(())
 }
 
-/// Get a sink for this node's input edge.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Bifurcation<'params, T>
 where
     ConnectionType: ?Sized,

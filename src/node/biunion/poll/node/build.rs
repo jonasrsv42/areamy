@@ -1,5 +1,3 @@
-//! Builds a biunion whose inputs are both wired.
-
 use super::Biunion;
 use crate::edge::rotate::Rotate;
 use crate::edge::single::Single;
@@ -16,8 +14,8 @@ use crate::poll::input::{Ready, Wired};
 use crate::poll::traits::Upstream;
 use crate::poll::{Budget, Phase};
 
-/// Add a biunion's four phases to `graph`, reading `inputs` and draining into `output`. Its work
-/// and output slots are made here, after any parents of `inputs` were built.
+/// Turns the description of a node into running phases. This is where the routine is created. We
+/// are on the poll thread now, so it does not have to be [Send].
 fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     factory: T::Factory,
     inputs: Inputs<Ready<LeftTargetType, T::ThreadId>, Ready<RightTargetType, T::ThreadId>>,
@@ -67,8 +65,7 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
     graph.add(output_slot, phases.output);
 }
 
-/// Any wired inputs, such as [Sync](edge::Sync) or [Async](edge::Async), and any output.
-/// `Self: Send` repeats [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
+/// `Self: Send` looks redundant, but the compiler can't see it while the kinds are generic.
 impl<'params, LeftKind, RightKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
@@ -90,7 +87,7 @@ where
     }
 }
 
-/// Any wired inputs; the output is the edge its owner made.
+/// Another node owns us. It gives us the edge to push into, and we join its graph.
 impl<'params, LeftKind, RightKind, T> Upstream<'params>
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where

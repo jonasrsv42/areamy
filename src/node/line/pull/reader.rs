@@ -1,10 +1,8 @@
 use crate::error::Error;
 use crate::pull::Pullable;
 
-/// [`read_until`] will [Pullable::pull] until it receives the target message.
-///
-/// * `pullable` - the [Pullable] to [Pullable::pull].
-/// * `condition` - the target message to stop at
+/// [`read_until`] will [Pullable::pull] until it receives `condition`, and return everything that
+/// came before it.
 pub fn read_until<MessageType: PartialEq>(
     pullable: &mut impl Pullable<Message = MessageType>,
     condition: MessageType,

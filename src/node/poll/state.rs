@@ -6,14 +6,14 @@ pub(crate) enum NodeState<SignalType> {
     Flushing(SignalType),
     /// The routine finished its flush; Output drains what is left, then forwards the Flush.
     FlushReady(SignalType),
-    /// Input read a Marker; Drive gives the routine one poll, then Output drains and forwards it.
-    /// The routine never sees the Marker, so only a Flush can overshoot its bound.
+    /// Input read a Marker. The routine gets one poll to hand over what it has, then Output drains
+    /// it and forwards the Marker. The routine never sees it.
     MarkerReady(SignalType),
-    /// A Flush or Marker held in Output's fan-out, refused by an edge. Input and Drive wait; its
-    /// delivery returns the node to Running and wakes the inputs and Work.
+    /// A Flush or Marker that an edge downstream has refused so far. Input and Drive wait until it
+    /// is delivered, then they are woken and we are back to Running.
     Forwarding,
-    /// An input closed, only ever from Running. Output delivers what the routine holds until an
-    /// edge refuses (the rest is dropped), closes downstream, and the node closes.
+    /// The last input closed, which we only read while Running. Output sends what the routine has
+    /// left until an edge refuses, drops the rest and closes downstream.
     CloseReady,
     /// Closed, or failed: every phase returns `Closed`.
     Closed,

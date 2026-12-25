@@ -4,8 +4,8 @@
 use crate::node::routine;
 use crate::poll::future::{FutureRoutine, Receiver, Sender};
 
-/// The routine of a poll [Line](crate::poll::Line). Implementing it promises the
-/// [contract](crate::poll::RoutineFactory#contract).
+/// What a poll [Line](crate::poll::Line) runs. Usually that is an `async fn`. If you write one by
+/// hand you promise to keep the [contract](crate::poll::RoutineFactory#contract).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a poll line routine from `{InType}` to `{OutType}`",
     note = "needs the supertraits of `poll::LineRoutine` and an explicit `impl poll::LineRoutine<{InType}, {OutType}> for {Self}`"

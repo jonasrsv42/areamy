@@ -1,7 +1,6 @@
-//! What a poll [`Line`](super::node::Line) is built from besides its kinds.
-//!
-//! The kinds stay direct parameters of the node: impls pick by them.
-//! The rest ride along unchanged through every transition, so they are one parameter.
+//! The kinds of a [`Line`](super::node::Line) change as it gets connected, but all its other types
+//! stay the same. So we keep the kinds as generics of their own and put the rest into one
+//! `T: Types`.
 
 use crate::node::line::poll::routine::LineRoutine;
 use crate::node::poll::{RoutineFactory, Wakers};
@@ -9,7 +8,6 @@ use crate::signal::Origin;
 use crate::thread::ThreadId;
 use core::marker::PhantomData;
 
-/// A poll line's data, signal, thread and routine factory. Bounds every build needs live here.
 pub trait Types<'params>: 'params {
     type In;
     type Out;
@@ -18,7 +16,8 @@ pub trait Types<'params>: 'params {
     type Factory: RoutineFactory<'params, Wakers, Routine: LineRoutine<Self::In, Self::Out>>;
 }
 
-/// [Types] from its parts, so `thread.line(factory)` infers them.
+/// Never created, it only carries the types of a line. They are plain generics so that the compiler
+/// can infer them, which it can't do through [Types].
 pub struct LineConstraint<InType, OutType, Signal, ThreadIdType, Factory>(
     PhantomData<fn() -> (InType, OutType, Signal, ThreadIdType, Factory)>,
 );

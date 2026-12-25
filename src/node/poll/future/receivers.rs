@@ -4,34 +4,32 @@ use crate::poll::future::input;
 use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 
-/// What an async fn receives its node's input through: a [Receiver](input::Receiver), or a bundle
-/// of them where the node has several inputs, e.g. a biunion's `Inputs<Receiver<L>, Receiver<R>>`.
+/// What an `async fn` reads its input from. That is one [Receiver](input::Receiver), or a struct of
+/// them when the node has several inputs, like `Inputs<Receiver<L>, Receiver<R>>`.
 ///
 /// # New shapes
 ///
-/// For a node of a new shape to run async fns:
+/// Building a node with other inputs? Implement this for your own struct by forwarding to each
+/// field, and [Senders](super::Senders) in the same way if it has several outputs.
 ///
-/// - Where it has several inputs, their bundle implements [Receivers] field by field; where it has
-///   several outputs, theirs implements [Senders](super::Senders).
-/// - The bundle's other ends, which the node holds, take each input ([TrySend](crate::TrySend)) and
-///   give each output ([Next](crate::Next)) at its [Multiplicity](crate::graph::Multiplicity).
-/// - [FutureRoutine](super::FutureRoutine) implements the node's routine trait, e.g.
-///   `impl LineRoutine<..> for FutureRoutine<..> where Self: Poll`.
-///
-/// A whole one, with two inputs and two outputs: `tests/poll_shape.rs`.
+/// The node keeps the other side of the queues. Give that [TrySend](crate::TrySend) for each input
+/// and [Next](crate::Next) for each output, then [FutureRoutine](super::FutureRoutine) has them too
+/// and can implement the routine trait of your node.
 pub trait Receivers: Sized {
     /// The wakers the node hands over in [Wakers::input](crate::poll::Wakers::input), one per
     /// receiver.
     type Wakers;
-    /// The node's end, one sender per receiver.
+    /// The sending side, kept by the node.
     type Senders;
-    /// One queue per receiver, each as [input::channel] makes it.
+    /// Create the queues. The node keeps the senders, and [Self::receivers] makes the other side.
+    /// `home` is the context the routine is polled with.
     fn channel(wakers: Self::Wakers, home: Context, bound: Option<NonZeroUsize>) -> Self::Senders;
-    /// Receivers of the current segment's queues.
+    /// Receivers for the next future.
     fn receivers(senders: &Self::Senders) -> Self;
     /// Sends every receiver its [Input::Flush](input::Input::Flush).
     fn flush(senders: &Self::Senders) -> Result<(), Error>;
-    /// Ends the segment of every queue, as [input::Sender::renew].
+    /// Get the queues ready for the next future. An error if the last one returned before it had
+    /// read everything, the Flush included.
     fn renew(senders: &mut Self::Senders) -> Result<(), Error>;
 }
 

@@ -6,15 +6,15 @@ use crate::poll::Context;
 use crate::poll::Pollable;
 use crate::thread::Threaded;
 
-/// A biunion input side: the data it carries.
+/// Connects a side to its type of data, `T::Left` for `Left` and `T::Right` for `Right`.
 pub trait InputSide<T: Types>: biunion::Side {
     type Data;
 }
 
 /// How a side drains into the routine.
 pub(super) trait Feeding<T: Types>: InputSide<T> {
-    /// Feed the routine as this side. On close, wake Output to drain and close downstream, and the
-    /// other side so it returns Closed.
+    /// Feed the routine from this side. If that ended the node we wake Output, so that it drains
+    /// and closes downstream, and the other side so that it returns `Closed`.
     fn drain(state: &mut SharedState<T>, held: &mut Option<Self::Data>) -> Result<(), Error>;
 }
 
@@ -89,9 +89,9 @@ impl<T: Types> Feeding<T> for biunion::Right {
 /// Input phase for side `S`: drains its edge into the routine.
 pub struct Input<T: Types, S: InputSide<T>> {
     shared: Shared<T>,
-    /// A message the routine refused; retried before anything else is taken. Set only in
-    /// Running, but the other side may change state meanwhile: Output's return to Running wakes
-    /// both sides, so the retry comes then; CloseReady drops it.
+    /// A message the routine refused. We retry it before reading anything new, signals included, so
+    /// that order is kept. If the other side starts a flush meanwhile, Output wakes us when that is
+    /// through.
     held: Option<S::Data>,
 }
 

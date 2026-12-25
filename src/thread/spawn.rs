@@ -16,7 +16,7 @@ use std::thread::{Builder, Scope};
 /// ```
 ///
 /// A poll thread can also [run](crate::poll::Thread::run) on the current OS thread, but there the
-/// options would be silently ignored. Hence a [`Spawn`] has no `run`:
+/// options would be silently ignored. That is why a [`Spawn`] has no `run`:
 ///
 /// ```compile_fail,E0599
 /// use areamy::{DefaultThread, poll};
@@ -31,7 +31,6 @@ pub struct Spawn<ThreadType> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Bytes; the platform default when `None`.
     stack_size: Option<usize>,
 }
 
@@ -67,8 +66,8 @@ impl Options {
         if let Some(bytes) = self.stack_size {
             builder = builder.stack_size(bytes);
         }
-        // A `Builder` reports a refused spawn instead of panicking like `scope.spawn`; the
-        // handle keeps it for `join` to return.
+        // `scope.spawn` panics if the OS refuses us a thread. A `Builder` returns the reason,
+        // and we keep it for `join`.
         let thread = builder.spawn_scoped(scope, task).map_err(|reason| {
             NeverStarted {
                 thread: thread_name,

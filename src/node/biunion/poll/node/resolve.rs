@@ -26,15 +26,15 @@ where
         Ok(Biunion {
             factory: node.factory,
             options: node.options,
-            input: Inputs {
+            input_ends: Inputs {
                 left: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
-                    reserved: node.input.left,
+                    reserved: node.input_ends.left,
                     bound: node.options.bound.left,
                 },
-                right: node.input.right,
+                right: node.input_ends.right,
             },
-            output: node.output,
+            output_end: node.output_end,
             _phantom: PhantomData,
         })
     }
@@ -56,15 +56,15 @@ where
         Ok(Biunion {
             factory: node.factory,
             options: node.options,
-            input: Inputs {
-                left: node.input.left,
+            input_ends: Inputs {
+                left: node.input_ends.left,
                 right: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
-                    reserved: node.input.right,
+                    reserved: node.input_ends.right,
                     bound: node.options.bound.right,
                 },
             },
-            output: node.output,
+            output_end: node.output_end,
             _phantom: PhantomData,
         })
     }
@@ -83,19 +83,19 @@ where
         T::Left: Send,
     {
         let node = self.into_node();
-        let reserved = node.input.left;
+        let reserved = node.input_ends.left;
         let waker = reserved.waker().clone();
         Biunion {
             factory: node.factory,
             options: node.options,
-            input: Inputs {
+            input_ends: Inputs {
                 left: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.left),
                     reserved,
                 },
-                right: node.input.right,
+                right: node.input_ends.right,
             },
-            output: node.output,
+            output_end: node.output_end,
             _phantom: PhantomData,
         }
     }
@@ -114,19 +114,19 @@ where
         T::Right: Send,
     {
         let node = self.into_node();
-        let reserved = node.input.right;
+        let reserved = node.input_ends.right;
         let waker = reserved.waker().clone();
         Biunion {
             factory: node.factory,
             options: node.options,
-            input: Inputs {
-                left: node.input.left,
+            input_ends: Inputs {
+                left: node.input_ends.left,
                 right: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.right),
                     reserved,
                 },
             },
-            output: node.output,
+            output_end: node.output_end,
             _phantom: PhantomData,
         }
     }

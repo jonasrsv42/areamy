@@ -4,7 +4,7 @@ use crate::thread::isolate::isolate;
 use core::any::Any;
 use std::thread::ScopedJoinHandle;
 
-/// Outcome of joining a single thread.
+/// How a thread ended, once we have joined it.
 #[derive(Debug)]
 pub enum Join {
     /// All nodes closed, so the thread ended cleanly.
@@ -69,7 +69,6 @@ impl core::ops::Deref for BundleJoin {
 /// A spawned OS thread, or why it couldn't be spawned.
 pub(crate) struct Spawned<'threads> {
     thread: Result<ScopedJoinHandle<'threads, Result<(), Error>>, Error>,
-    /// The name we put in the error of a panic.
     name: &'static str,
 }
 
@@ -91,8 +90,8 @@ impl<'threads> Spawned<'threads> {
                 let error = fatal!(
                     "Thread {} panicked: {}",
                     self.name,
-                    // The payload, not its box: `Box<dyn Any>` is `Any` itself, so `&panic` would
-                    // downcast the box and never find the message.
+                    // `Box<dyn Any>` is itself `Any`, so with `&panic` we would downcast the box
+                    // and never find the message inside it.
                     panic_message(&*panic)
                 );
                 isolate(move || drop(panic));
@@ -102,7 +101,8 @@ impl<'threads> Spawned<'threads> {
     }
 }
 
-/// The text of a panic payload: what `panic!` was given, as `&str` or `String`.
+/// The message of a panic. `panic!` leaves a `&str` or a `String`, but `panic_any` can leave
+/// anything.
 fn panic_message(payload: &(dyn Any + Send)) -> &str {
     payload
         .downcast_ref::<&str>()

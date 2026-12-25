@@ -2,7 +2,7 @@ use crate::error::Error;
 /// [`Generates`] is a trait that allows `Self` to generate instances of
 /// type `Target` with type `With`.
 ///
-/// This is used in an Areamy graph for nodes to yield information based
+/// This can be used in an Areamy graph for nodes to yield information based
 /// on existing signals.
 ///
 /// A [`Generates`] operation only references the `Self` type so that

@@ -7,14 +7,12 @@ use super::isolate::isolate;
 
 pub type OnDone<'params> = Box<dyn FnOnce(&Done) + Send + 'params>;
 
-/// Holds the callbacks until the thread's task starts, then a [RunGuard] takes over. If this drops
-/// before that the OS refused to spawn the thread and the task never ran, so the callbacks get a
-/// [NeverStarted] as [Done::Error].
+/// Holds the callbacks until the thread starts. If it is dropped before that the OS refused us the
+/// thread, and then they are called with [NeverStarted].
 ///
-/// The OS's reason isn't known here, since we are dropped inside the refused spawn. `join` has it.
+/// That drop happens inside the refused spawn, before we know the OS's reason. Only `join` has it.
 pub struct InitGuard<'params> {
     callbacks: Vec<OnDone<'params>>,
-    /// The name we put in a [NeverStarted].
     thread: &'static str,
 }
 
@@ -23,7 +21,7 @@ impl<'params> InitGuard<'params> {
         Self { callbacks, thread }
     }
 
-    /// Moves the callbacks to a [RunGuard], which leaves nothing for our drop to call.
+    /// Moves the callbacks to a [RunGuard], so that dropping this guard calls nothing.
     pub fn start(mut self) -> RunGuard<'params> {
         RunGuard {
             callbacks: core::mem::take(&mut self.callbacks),
@@ -49,14 +47,14 @@ impl Drop for InitGuard<'_> {
 }
 
 /// Holds the callbacks while the task runs. A normal exit [drain](Self::drain)s them and calls them
-/// with the real [Done]. If any are left when this drops we are unwinding, so they get
+/// with the real [Done]. If any are left when this drops the thread is unwinding, so they get
 /// [Done::Panic].
 pub struct RunGuard<'params> {
     callbacks: Vec<OnDone<'params>>,
 }
 
 impl<'params> RunGuard<'params> {
-    /// Takes the callbacks for a normal exit, which leaves nothing for our drop to call.
+    /// Takes the callbacks for a normal exit, so that dropping this guard calls nothing.
     pub fn drain(mut self) -> Vec<OnDone<'params>> {
         core::mem::take(&mut self.callbacks)
     }
@@ -67,8 +65,8 @@ impl Drop for RunGuard<'_> {
         if self.callbacks.is_empty() {
             return;
         }
-        // Undrained means unwinding. A future early return between `start` and `drain` would
-        // report a clean exit as a panic; this trips on it in debug builds instead.
+        // Callbacks are only left here if the thread is unwinding. An early return between `start`
+        // and `drain` would report a clean exit as a panic, so debug builds stop on it instead.
         debug_assert!(
             std::thread::panicking(),
             "RunGuard dropped undrained outside a panic: drain it on every exit"
@@ -84,8 +82,8 @@ pub fn fire(callbacks: Vec<OnDone<'_>>, done: &Done) {
     }
 }
 
-/// A panic in the callback stops here. We may already be unwinding, and then a second panic that got
-/// out would abort the process.
+/// A panic in the callback stops here. The thread may already be unwinding, and then a second panic
+/// that got out would abort the process.
 fn invoke(cb: OnDone<'_>, done: &Done) {
     if isolate(move || cb(done)) {
         #[cfg(not(feature = "silent"))]

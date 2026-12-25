@@ -1,7 +1,7 @@
 //! The threads that run our graphs, and how they ended once we join them.
 //!
-//! Starting a thread consumes it and returns a handle, and joining consumes the handle. Hence
-//! starting a thread twice or joining one that never started doesn't compile.
+//! Starting a thread consumes it and returns a handle, and joining consumes the handle. That
+//! way it doesn't compile to start a thread twice, or to join one we never started.
 //!
 //! ```
 //! # use areamy::{DefaultThread, ThreadBundle, ThreadStream, poll};

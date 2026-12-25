@@ -14,9 +14,7 @@ pub enum Done<'a> {
 /// [`Failure`] is a [Done] that went wrong, so there is no clean close to handle.
 #[derive(Debug)]
 pub enum Failure<'a> {
-    /// See [Done::Error].
     Error(&'a Error),
-    /// See [Done::Panic].
     Panic,
 }
 

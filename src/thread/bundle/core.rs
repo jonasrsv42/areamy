@@ -4,14 +4,15 @@ use crate::thread::join::{BundleJoin, Spawned};
 use crate::thread::type_erase::BundledThread;
 use std::thread::Scope;
 
-/// A bundle of idle threads that can be started together.
+/// [`ThreadBundle`] starts any mix of threads together, so that we can also join them in one place
+/// and hear about the first one that fails.
 #[derive(Default)]
 pub struct ThreadBundle<'params> {
     threads: Vec<Box<dyn BundledThread<'params> + 'params>>,
     on_first_error: Vec<OnFirstError<'params>>,
 }
 
-/// A handle to running threads, returned by [`ThreadBundle::start`].
+/// The threads of a [`ThreadBundle`] once they run. Join it to see how each of them ended.
 pub struct ThreadBundleHandle<'threads> {
     entries: Vec<Spawned<'threads>>,
 }
@@ -27,21 +28,48 @@ impl<'params> ThreadBundle<'params> {
         self
     }
 
-    /// Calls `callback` when the first of our threads fails, by an error or a panic. This is the
-    /// place to tell the rest of the program, or to close the inputs that keep the other threads
-    /// alive.
+    /// Calls `callback` when the first thread fails, by an error or a panic. This is the place to
+    /// tell the rest of the program, or to close the inputs that keep the other threads alive.
     ///
     /// It is called at most once however many threads fail, and not at all if they all close
-    /// cleanly. We can add several callbacks. They run in the order they were added, and one that
+    /// cleanly. You can add several callbacks. They run in the order you added them, and one that
     /// panics doesn't stop the next.
     ///
-    /// The callback runs on the thread that failed, so it shouldn't block. But if the OS refuses to
-    /// spawn a thread it runs inside [`start`](Self::start), so taking a lock that we hold across
-    /// `start` would deadlock.
+    /// The callback runs on the thread that failed, so don't block in it. But if the OS refuses to
+    /// spawn a thread it runs inside [`start`](Self::start), so don't take a lock that you hold
+    /// while starting either.
     ///
-    /// We keep the callback until a thread fails or all of them are done. Hence a
-    /// [`Writer`](crate::work::Writer) that is moved into it keeps the graph from closing, so give
-    /// it a [`Weak`](alloc::sync::Weak) to the writer instead.
+    /// The callback is kept until a thread fails or all of them are done. If you move a
+    /// [`Writer`](crate::work::Writer) into it then that input stays open and the graph never
+    /// closes by itself. So keep the writer in an `Arc<Mutex<Writer>>`, and give the callback a
+    /// [`Weak`](alloc::sync::Weak) to that:
+    ///
+    /// ```
+    /// # include!("../../graph/misuse/routines.rs");
+    /// # use areamy::{Closeable, DefaultThread, Streams, ThreadBundle, Writes, work::Line};
+    /// # use std::sync::{Arc, Mutex};
+    /// # fn main() -> Result<(), areamy::error::Error> {
+    /// # let encoder = Line::of(pass());
+    /// # let mut bundle = ThreadBundle::new();
+    /// let writer = Arc::new(Mutex::new(encoder.writer()?));
+    /// let weak = Arc::downgrade(&writer);
+    /// bundle.on_first_error(move |_| {
+    ///     let Some(writer) = weak.upgrade() else { return };
+    ///     let _ = writer.lock().unwrap().close();
+    /// });
+    /// # bundle.add(encoder.stream::<DefaultThread>());
+    /// # std::thread::scope(|s| {
+    /// #     let handle = bundle.start(s);
+    /// #     drop(writer);
+    /// #     assert!(handle.join().errors().is_empty());
+    /// # });
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// When all went well the input closes as you drop the `Arc`. But if the callback only borrows
+    /// the writer, then the writer outlives the scope and you have to close it yourself, also when
+    /// all went well. Otherwise the scope waits forever.
     pub fn on_first_error<F>(&mut self, callback: F) -> &mut Self
     where
         F: FnOnce(&Failure) + Send + 'params,

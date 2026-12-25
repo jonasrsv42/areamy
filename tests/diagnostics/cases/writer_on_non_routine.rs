@@ -1,6 +1,5 @@
 // `writer` on a line built from a type that is no routine.
 #![allow(unused)]
-// hint: explicit `impl LineRoutine
 include!("../../../src/graph/misuse/routines.rs");
 use areamy::Writes;
 use areamy::work::Line;

@@ -16,9 +16,10 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Bifurcation] is built from. Bounds on them live here once, so impls take a single
-/// `T: Types`. That `Routine` is a [BifurcationRoutine] is asked where a bifurcation is made and
-/// where it runs: here, one type that isn't would be an error everywhere the bifurcation is named.
+/// The types a [Bifurcation] is built from, and their bounds, so impls take a single `T: Types`.
+///
+/// `Routine` has none here: [Bifurcation::of] and [Workable] ask for a [BifurcationRoutine],
+/// so a type that isn't one is refused where the bifurcation is made, not wherever it is named.
 pub trait Types {
     type In: Send;
     type Left: Clone + Send;

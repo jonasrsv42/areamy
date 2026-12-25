@@ -38,7 +38,6 @@ via_data_mismatch                                1 E0271
 via_from_borrowed_side                           1 E0277
 via_from_unnamed_side                            1 E0599
 via_into_borrowed_side                           1 E0277
-via_missing_routine_impl                         2 E0277 E0277
 via_non_routine                                  2 E0277 E0277
 via_signal_mismatch                              1 E0271
 via_thread_mismatch                              1 E0271

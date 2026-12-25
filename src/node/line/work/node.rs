@@ -15,9 +15,10 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Line] is built from. Bounds on them live here once, so impls take a single
-/// `T: Types`. That `Routine` is a [LineRoutine] is asked where a line is made and where it runs:
-/// here, one type that isn't would be an error everywhere the line is named.
+/// The types a [Line] is built from, and their bounds, so impls take a single `T: Types`.
+///
+/// `Routine` has none here: [Line::of] and [Workable] ask for a [LineRoutine],
+/// so a type that isn't one is refused where the line is made, not wherever it is named.
 pub trait Types {
     type In: Send;
     type Out: Clone + Send;

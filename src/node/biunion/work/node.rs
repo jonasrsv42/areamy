@@ -18,9 +18,10 @@ use core::any::type_name;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// The types a [Biunion] is built from. Bounds on them live here once, so impls take a single
-/// `T: Types`. That `Routine` is a [BiunionRoutine] is asked where a biunion is made and where it
-/// runs: here, one type that isn't would be an error everywhere the biunion is named.
+/// The types a [Biunion] is built from, and their bounds, so impls take a single `T: Types`.
+///
+/// `Routine` has none here: [Biunion::of] and [Workable] ask for a [BiunionRoutine],
+/// so a type that isn't one is refused where the biunion is made, not wherever it is named.
 pub trait Types {
     type Left: Send;
     type Right: Send;

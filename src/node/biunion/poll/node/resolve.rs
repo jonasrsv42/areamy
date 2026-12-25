@@ -26,13 +26,13 @@ where
         Ok(Biunion {
             factory: node.factory,
             options: node.options,
-            input_ends: Inputs {
+            inputs: Inputs {
                 left: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
-                    reserved: node.input_ends.left,
+                    reserved: node.inputs.left,
                     bound: node.options.bound.left,
                 },
-                right: node.input_ends.right,
+                right: node.inputs.right,
             },
             output_end: node.output_end,
             _phantom: PhantomData,
@@ -56,11 +56,11 @@ where
         Ok(Biunion {
             factory: node.factory,
             options: node.options,
-            input_ends: Inputs {
-                left: node.input_ends.left,
+            inputs: Inputs {
+                left: node.inputs.left,
                 right: input::r#async::Input {
                     parents: vec![Box::new(upstream)],
-                    reserved: node.input_ends.right,
+                    reserved: node.inputs.right,
                     bound: node.options.bound.right,
                 },
             },
@@ -83,17 +83,17 @@ where
         T::Left: Send,
     {
         let node = self.into_node();
-        let reserved = node.input_ends.left;
+        let reserved = node.inputs.left;
         let waker = reserved.waker().clone();
         Biunion {
             factory: node.factory,
             options: node.options,
-            input_ends: Inputs {
+            inputs: Inputs {
                 left: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.left),
                     reserved,
                 },
-                right: node.input_ends.right,
+                right: node.inputs.right,
             },
             output_end: node.output_end,
             _phantom: PhantomData,
@@ -114,13 +114,13 @@ where
         T::Right: Send,
     {
         let node = self.into_node();
-        let reserved = node.input_ends.right;
+        let reserved = node.inputs.right;
         let waker = reserved.waker().clone();
         Biunion {
             factory: node.factory,
             options: node.options,
-            input_ends: Inputs {
-                left: node.input_ends.left,
+            inputs: Inputs {
+                left: node.inputs.left,
                 right: input::sync::Input {
                     edge: input::sync::Receiver::new(waker, node.options.bound.right),
                     reserved,

@@ -42,7 +42,7 @@ where
     T: Types<'params>,
 {
     pub(crate) factory: T::Factory,
-    pub(crate) input_ends: Inputs<
+    pub(crate) inputs: Inputs<
         LeftKind::Input<'params, Message<T::Left, T::Signal>, T::ThreadId>,
         RightKind::Input<'params, Message<T::Right, T::Signal>, T::ThreadId>,
     >,
@@ -148,7 +148,7 @@ impl<'params, T: Types<'params>> Biunion<'params, Deferred, Deferred, Deferred, 
     ) -> Self {
         Self {
             factory,
-            input_ends: Inputs {
+            inputs: Inputs {
                 left: reservations.reserve(),
                 right: reservations.reserve(),
             },
@@ -177,7 +177,7 @@ where
     {
         Biunion {
             factory: self.factory,
-            input_ends: self.input_ends,
+            inputs: self.inputs,
             output_end: Fanout::new(),
             options: self.options,
             _phantom: PhantomData,
@@ -199,7 +199,7 @@ where
     input::sync::Receiver<<Self as Edge<In<biunion::Left>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
-        Get::get(&self.input_ends.left.edge)
+        Get::get(&self.inputs.left.edge)
     }
 }
 
@@ -213,7 +213,7 @@ where
     input::sync::Receiver<<Self as Edge<In<biunion::Right>>>::Message>: Get<ConnectionType>,
 {
     fn get(&self) -> Result<Box<ConnectionType>, Error> {
-        Get::get(&self.input_ends.right.edge)
+        Get::get(&self.inputs.right.edge)
     }
 }
 

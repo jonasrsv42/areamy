@@ -81,8 +81,8 @@ where
     Self: Send,
 {
     fn build(self: Box<Self>, graph: &mut Graph<'params, T::ThreadId>) -> Result<(), Error> {
-        let left = LeftKind::ready(self.input_ends.left, graph)?;
-        let right = RightKind::ready(self.input_ends.right, graph)?;
+        let left = LeftKind::ready(self.inputs.left, graph)?;
+        let right = RightKind::ready(self.inputs.right, graph)?;
         let inputs = Inputs { left, right };
         let output: OutKind::Built<'params, _> = self.output_end.into();
         assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);
@@ -104,8 +104,8 @@ where
         edge: edge::Sender<Self::Message>,
         graph: &mut Graph<'params, T::ThreadId>,
     ) -> Result<(), Error> {
-        let left = LeftKind::ready(self.input_ends.left, graph)?;
-        let right = RightKind::ready(self.input_ends.right, graph)?;
+        let left = LeftKind::ready(self.inputs.left, graph)?;
+        let right = RightKind::ready(self.inputs.right, graph)?;
         let inputs = Inputs { left, right };
         let output = Single::from(edge);
         assemble::<T, _, _, _>(self.factory, inputs, output, self.options.budget, graph);

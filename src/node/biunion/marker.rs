@@ -1,7 +1,9 @@
 use crate::graph::Multiplicity;
 
+/// The left input of a biunion, as in `node.at(Left)`.
 #[derive(Clone, Copy)]
 pub struct Left;
+/// The right input of a biunion, as in `node.at(Right)`.
 #[derive(Clone, Copy)]
 pub struct Right;
 impl Multiplicity for Left {}
@@ -9,7 +11,7 @@ impl Multiplicity for Right {}
 
 /// A biunion's input side: [Left] or [Right].
 pub trait Side: Multiplicity {
-    /// This side's one of a left/right pair.
+    /// Picks our side of a pair, so `Left.pick(a, b)` is `a`.
     fn pick<'a, T>(self, left: &'a mut T, right: &'a mut T) -> &'a mut T;
 }
 

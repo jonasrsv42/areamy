@@ -36,11 +36,11 @@ impl<T: Types> SharedState<T> {
     }
 }
 
-/// Input phase: drains edge into routine, wakes Output.
+/// Moves messages from the input edge into the routine.
 pub struct Input<T: Types> {
     pub(crate) shared: Shared<T>,
-    /// A message the routine refused; retried before anything else is taken. Only ever set in
-    /// Running: while holding, Input reads no signal that could change state.
+    /// A message the routine refused. We retry it before reading anything new, signals included, so
+    /// that order is kept.
     held: Option<T::In>,
 }
 

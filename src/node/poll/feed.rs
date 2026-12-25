@@ -11,8 +11,8 @@ use crate::wake::LocalWaker;
 use core::num::NonZeroUsize;
 use core::ops::ControlFlow::{self, Break, Continue};
 
-/// One input's borrow of a node's state, feeding its routine. When the node's last open input
-/// closes it sets CloseReady and wakes Work; the node wakes its other phases.
+/// The Input phase of one input. It moves messages from its edge into the routine, and stops at a
+/// signal until that has passed through the node.
 pub(crate) struct Feed<'a, InletType: Inlet, RoutineType> {
     pub(crate) inlet: &'a mut InletType,
     /// This input's own waker.
@@ -38,9 +38,15 @@ where
     SignalType: Origin,
     RoutineType: Flush,
 {
-    /// Feed the routine as side `M`, held message first. Each stop has a waker: empty edge →
-    /// upstream push; signal → Output on return to Running; refusal → routine; budget → this
-    /// input itself; closed → none (CloseReady once no input is open).
+    /// Feed the routine, a held message first. Whenever we stop somebody has to wake us again,
+    /// otherwise the node stalls:
+    ///
+    /// - The edge is empty, then the next push into it does.
+    /// - We read a signal, then Output does once the signal is out.
+    /// - The routine is full, then the routine does when it has room.
+    /// - We spent our budget, then we do it ourselves.
+    ///
+    /// Only a closed input needs no wake, as there is nothing more to read.
     pub(crate) fn drain<M>(mut self, held: &mut Option<DataType>) -> Result<(), Error>
     where
         M: Multiplicity,
@@ -110,8 +116,8 @@ where
         }
     }
 
-    /// Hold a refused message until the routine wakes this input, closed edge or not: the refusal
-    /// owes that wake, so a Flush queued behind it lands before the close is read.
+    /// Keep a refused message until the routine wakes us. We read nothing past it, not even a
+    /// close, so a Flush queued in front of the close still gets through.
     fn hold(&mut self, data: DataType, held: &mut Option<DataType>) {
         *held = Some(data);
     }
@@ -148,10 +154,9 @@ where
         self.work.waker.wake();
     }
 
-    /// This input is done. The node ends with its last input: then fast close, skipping flush and
-    /// routine polling; the routine drops with the node, and a refused message with it. Wake Work
-    /// so it observes CloseReady and reports closed back to the poll loop. The node wakes the
-    /// rest.
+    /// This input is done, and with the last input the node is too. Closing is fast, so there is no
+    /// flush and the routine is not polled again. We wake Work so that it sees the close, and the
+    /// node wakes its other phases.
     fn close(&mut self) {
         *self.open.this = false;
         if self.open.others {

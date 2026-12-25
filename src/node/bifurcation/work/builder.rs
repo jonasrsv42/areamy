@@ -1,12 +1,11 @@
-//! [BifurcationBuilder] sets a work [Bifurcation]'s options before it exists.
 use crate::edge::sync::Receiver;
 use crate::node::bifurcation::Sides;
 use crate::node::bifurcation::work::{Bifurcation, Types};
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// Options for a work [Bifurcation], from [Bifurcation::builder]. They are set before the node
-/// exists because its input mints the senders every producer holds.
+/// Options for a [Bifurcation]. They are set up front, as the node is created together with its
+/// input edge and a bound can't be added to an edge later.
 pub struct BifurcationBuilder<'params, T: Types> {
     bound: Option<NonZeroUsize>,
     // Carries the node's types so they are inferred from its use, as with [Bifurcation::of].
@@ -29,7 +28,6 @@ impl<'params, T: Types> BifurcationBuilder<'params, T> {
         self
     }
 
-    /// The node, running `routine`.
     pub fn build(self, routine: T::Routine) -> Bifurcation<'params, T> {
         let input = match self.bound {
             Some(bound) => Receiver::bounded(bound),

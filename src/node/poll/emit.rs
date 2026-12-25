@@ -15,13 +15,11 @@ use core::any::type_name;
 use core::mem;
 use core::num::NonZeroUsize;
 
-/// One output's borrow of a node's state: drains the routine's output as side `M` downstream,
-/// forwards Flush and Marker and wakes the inputs and Work on the return to Running, and closes
-/// downstream on CloseReady. Any error closes the node and wakes the inputs and Work to report it.
+/// The Output phase. It sends what the routine has made downstream, and then any signal waiting
+/// behind it.
 ///
-/// Never blocks: an edge refusing parks the Output with the message held in its [Rotate]
-/// output, whose edges are bound to the Output's waker; their wake retries it. While parked nothing new is
-/// drained, so nothing overtakes the held message. At most `budget` messages leave per poll.
+/// It never blocks. A refused message is held and nothing else is sent before it, so order is kept.
+/// The edge that refused it wakes us to try again.
 pub(crate) struct Emit<'a, RoutineType, OutputType: Rotate> {
     pub(crate) routine: &'a mut RoutineType,
     pub(crate) output: &'a mut Phase<OutputType>,
@@ -100,7 +98,6 @@ where
                 self.output.target.close()?;
                 Err(crate::closed!())
             }
-            // Running, Flushing — drain any available output
             NodeState::Running | NodeState::Flushing(_) => {
                 let _ = self.drain::<M>()?;
                 Ok(core::task::Poll::Pending)
@@ -145,8 +142,7 @@ where
         Ok(rotation)
     }
 
-    /// Log parking and resuming, as the work side logs blocking: a "parked" with no matching
-    /// "resumed" is a stall.
+    /// Logs for finding stalls. A "parked" that never gets its "resumed" is one.
     fn log(&self, held: Option<usize>, rotation: Rotation) {
         let node = type_name::<RoutineType>();
         match (held, rotation) {
@@ -160,8 +156,8 @@ where
         }
     }
 
-    /// Back to Running: inputs resume draining, and Work replays a routine wake that Drive
-    /// swallowed while the signal waited.
+    /// The signal is out, so back to normal. We wake the inputs and Work, as a wake they got
+    /// while the signal waited did nothing.
     fn running(&mut self) {
         *self.state = NodeState::Running;
         self.wake_inputs();

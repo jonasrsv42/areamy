@@ -6,9 +6,8 @@ use crate::poll::Context;
 use crate::wake::LocalWaker;
 use core::mem;
 
-/// Work's borrow of a node's state: polls the routine's async work, completes a flush and wakes
-/// Output on the transitions it must forward. The routine wakes Output itself when it produces
-/// data.
+/// The Work phase. It gives the routine time to do its async work and notices when it is done
+/// flushing. The routine wakes Output itself when it produces something.
 pub(crate) struct Drive<'a, RoutineType, SignalType> {
     pub(crate) routine: &'a mut RoutineType,
     /// Output's waker.
@@ -54,8 +53,8 @@ impl<RoutineType: routine::Poll, SignalType> Drive<'_, RoutineType, SignalType> 
                 self.output.wake();
                 Ok(core::task::Poll::Pending)
             }
-            // FlushReady — Work is done, Output handles it. Forwarding — the signal is in flight;
-            // the return to Running wakes Work, replaying a wake swallowed here.
+            // Nothing for the routine to do while a signal is on its way out. If it wakes us
+            // meanwhile that wake is lost here, so Output wakes us again when the signal is gone.
             NodeState::FlushReady(_) | NodeState::Forwarding => Ok(core::task::Poll::Pending),
         }
     }

@@ -1,15 +1,23 @@
-//! A [FutureRoutine](crate::poll::FutureRoutine) of one segment, made by [factory]. An [FnMut]
-//! closure is called for every segment, so it can't move a capture into its future; this one is
-//! [FnOnce] and can (a connection, a lease). It runs at the routine's first poll; a node that
-//! closes before drops it.
+//! A [FutureRoutine](crate::poll::FutureRoutine) that runs a single future. Good for when the
+//! future needs to own something there is only one of, like a connection:
 //!
-//! After its segment the routine idles until close. Any later data or Flush is a wiring bug, raised
-//! as [Exhausted] so callers can match it with [Error::is](crate::Error::is).
+//! ```
+//! # use areamy::poll::future::{Receiver, Sender, once};
+//! # let connection = String::new();
+//! let routine = once::factory(move |input: Receiver<u8>, output: Sender<u8>| async move {
+//!     let connection = connection; // moved in, we only run once
+//!     // ...
+//! #   Ok::<(), areamy::Error>(())
+//! });
+//! ```
+//!
+//! It ends at the first Flush. Data or another Flush after that is an [Exhausted] error, as nobody
+//! would read it.
 
 use crate::node::poll::future::{Factory, Futures, Receivers, Senders};
 use alloc::fmt;
 
-/// A spent once routine was handed data or a Flush.
+/// Input arrived after a [once](self) routine had finished.
 #[derive(Debug)]
 pub struct Exhausted;
 
@@ -36,8 +44,7 @@ where
     }
 }
 
-/// The [Factory] of a closure returning a future, for one segment. See `once_line` in
-/// `src/tests/poll/once.rs`.
+/// Makes a routine that runs `factory` a single time, see the [module docs](self).
 pub fn factory<InputType, OutputType, F, Fut>(
     factory: F,
 ) -> Factory<InputType, OutputType, Once<F>, Fut>

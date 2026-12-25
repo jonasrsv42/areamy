@@ -15,10 +15,11 @@ use crate::work::{DynSink, Workable, work_each};
 use core::any::type_name;
 use core::marker::PhantomData;
 
-/// The types a [Line] is built from, and their bounds, so impls take a single `T: Types`.
+/// All the types of a [Line] in one place, so that an impl can say `T: Types` and get the bounds
+/// with it.
 ///
-/// `Routine` has none here: [Line::of] and [Workable] ask for a [LineRoutine],
-/// so a type that isn't one is refused where the line is made, not wherever it is named.
+/// `Routine` has no bound on purpose. That way the error for a wrong routine shows up at
+/// [Line::of], where you made the mistake.
 pub trait Types {
     type In: Send;
     type Out: Clone + Send;
@@ -27,7 +28,8 @@ pub trait Types {
     type Routine;
 }
 
-/// [Types] from its parts, so [Line::of] infers them from the routine and the wiring.
+/// Never created, it only carries the types of a [Line]. They are plain generics so that the
+/// compiler can infer them, which it can't do through [Types].
 pub struct LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>(
     PhantomData<fn() -> (InType, OutType, SignalType, ThreadIdType, RoutineType)>,
 );
@@ -47,10 +49,10 @@ where
     type Routine = RoutineType;
 }
 
-/// A work node with one input and one output. See [Line::work] for how it runs.
+/// [`Line`] is the default way to run a [LineRoutine], see [Line::work] for how.
 ///
-/// Where it doesn't suit, write your own: the wiring verbs take any node with the impls they
-/// need. Start from [Downstream](crate::graph::Downstream), which lets it own upstreams.
+/// If it does not suit your use case you are encouraged to write your own node. Start from
+/// [Downstream](crate::graph::Downstream), which lets it own upstreams.
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
 pub struct Line<'params, T: Types> {
     /// Worker or `Coroutine` associated with the current node.
@@ -88,8 +90,8 @@ impl<T> Workable for Line<'_, T>
 where
     T: Types<Routine: LineRoutine<T::In, T::Out>>,
 {
-    /// One message per round into [Line::outputs]: finish a suspended push, else the next
-    /// routine output, pending signal or input.
+    /// One small step. We push at most one message and return, so that whoever schedules us can
+    /// take it before we make more.
     fn work(&mut self) -> Result<(), Error> {
         let Line {
             worker,
@@ -132,15 +134,13 @@ where
     ThreadIdType: ThreadId,
     RoutineType: LineRoutine<InType, OutType>,
 {
-    /// Create a [Line] with routine [LineRoutine]. Wire it with [crate::Pushes],
-    /// [crate::Via] and [crate::Schedules]; the owning ones infer its thread.
-    ///
-    /// * `worker` - A [LineRoutine] that will transform data in this node.
+    /// Create a [Line] running `worker`. It does nothing until it is connected, see [crate::Via],
+    /// [crate::Pushes] and [crate::Schedules].
     pub fn of(worker: RoutineType) -> Self {
         Self::builder().build(worker)
     }
 
-    /// Options for a line, such as [LineBuilder::bounded]; finish with [LineBuilder::build].
+    /// [Line::of] with options, as in `Line::builder().bounded(bound).build(worker)`.
     pub fn builder()
     -> LineBuilder<'params, LineConstraint<InType, OutType, SignalType, ThreadIdType, RoutineType>>
     {
@@ -148,10 +148,11 @@ where
     }
 }
 
-/// The next message for a [Line] to push: routine output first, then a pending signal (so a
-/// Flush goes out behind everything its flush produced), then new input. Parents are scheduled
-/// only once input polled empty: its own input goes out first, and a parent refused by this
-/// input always finds progress (`Full`) when re-entered.
+/// The next message to push. What the routine already has goes first, then a waiting signal, then
+/// new input. That order is what keeps a Flush behind the data it flushed out.
+///
+/// Upstreams only run once our input is empty. So one that got stuck because our input was full
+/// always has room when it runs again.
 fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
     worker: &mut T::Routine,
     workers: &mut Vec<Box<dyn Workable<ThreadId = T::ThreadId> + '_>>,
@@ -182,8 +183,8 @@ fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
                         waited => waited?,
                     }
                 }
-                // Work each parent once, dropping finished ones. The edge closes itself once
-                // every producer is gone.
+                // The edge closes itself when every producer is gone, so we don't have to check
+                // whether our last parent is.
                 work_each(workers)?;
             }
             Err(error) if error.is_closed() => return Ok(Incoming::Closed),
@@ -192,7 +193,6 @@ fn next_message<T: Types<Routine: LineRoutine<T::In, T::Out>>>(
     }
 }
 
-/// Get this node's input edge as any sink its edge is: work or poll.
 impl<'params, ConnectionType, T: Types> Get<ConnectionType> for Line<'params, T>
 where
     ConnectionType: ?Sized,
@@ -203,8 +203,6 @@ where
     }
 }
 
-/// Implement the [Add] constructor for inbound [Workable] edge.
-/// This allows users to add [Workable] edges to this node such that it can schedule them.
 impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params> for Line<'params, T> {
     fn add(
         &mut self,
@@ -215,9 +213,6 @@ impl<'params, T: Types> Add<dyn Workable<ThreadId = T::ThreadId> + 'params> for 
     }
 }
 
-/// Implement the [Add] constructor for output [DynSink] edge.
-/// This allows users to add [DynSink] edges to this node such that it can push data
-/// into them when scheduled, and close them on shutdown.
 impl<'params, T: Types> Add<<Self as Outputs>::Sink> for Line<'params, T> {
     fn add(&mut self, closeable: Box<<Self as Outputs>::Sink>) -> Result<(), Error> {
         self.outputs.add(closeable);

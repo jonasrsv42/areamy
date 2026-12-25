@@ -1,24 +1,18 @@
-//! [Line], the poll node that runs a [LineRoutine](crate::poll::LineRoutine), from
-//! [`Thread::line`](crate::poll::Thread::line).
+//! A poll node remembers in its type how it is connected. It starts with nothing connected, and
+//! each step gives back a node of a new type:
 //!
-//! Its two kinds, input then output, say how each end is wired. Wiring an end changes its kind:
+//! ```
+//! # use areamy::poll::future::{Receiver, Sender};
+//! # use areamy::{DefaultThread, Error, Message, Pushes, poll, sync};
+//! # async fn run(_: Receiver<usize>, _: Sender<usize>) -> Result<(), Error> { Ok(()) }
+//! # let mut thread = poll::Thread::<DefaultThread>::new();
+//! let line = thread.line(run);     // Line<Deferred, Deferred>
+//! let line = line.input();         // Line<Sync, Deferred>
+//! let mut line = line.output();    // Line<Sync, Sync>
+//! # line.pushes(&sync::Receiver::<Message<usize>>::new()).unwrap();
+//! ```
 //!
-//! - `.input()`: the input is Sync
-//! - `up.via(line)`: the input is Async, and the line owns `up`
-//! - `.output()`: the output is Sync
-//! - `.sink(sink)`: the output is Direct
-//!
-//! So a line's state is its type, such as:
-//!
-//! - `Line<Deferred, Deferred>`: nothing wired, as `thread.line()` returns it
-//! - `Line<Sync, Deferred>`: fed across threads; a node can own it, by `line.via(down)`
-//! - `Line<Async, Sync>`: owns its parents, and pushes into every edge `pushes` adds
-//!
-//! `thread.add(line)` takes a wired input and any output; `line.via(down)` takes a wired input
-//! and a Deferred output, which it wires when the graph is built.
-//!
-//! The input's node is reserved at mint, so nodes mint in any order and a node never added
-//! leaves its slot empty at build.
+//! So a mistake, like adding a node without an input to a thread, does not compile.
 
 use super::builder::Options;
 use super::types::{LineConstraint, Types};
@@ -39,8 +33,8 @@ use crate::poll::{Budget, DynSink, Phase, Sink};
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
 
-/// A poll node with one input and one output, wired as `InKind` and `OutKind` say. See the
-/// [module docs](self) for its states.
+/// A poll node with one input and one output. `InKind` and `OutKind` tell how each is connected so
+/// far, see the [module docs](self).
 #[must_use = "a node does nothing until owned (`via`) or added to a thread"]
 pub struct Line<'params, InKind, OutKind, T>
 where
@@ -55,10 +49,6 @@ where
     _phantom: PhantomData<fn() -> T>,
 }
 
-// ============================================================
-// graph::Node — all variants
-// ============================================================
-
 impl<'params, InKind, OutKind, T> graph::Node for Line<'params, InKind, OutKind, T>
 where
     InKind: InputKind,
@@ -67,8 +57,8 @@ where
 {
 }
 
-/// In every state its owner may take: an [output](Line::output) of its own can't be owned, and
-/// naming its thread would put a thread mismatch ahead of that.
+/// Only with a [Deferred] output, as only then can another node own us. For the other outputs the
+/// compiler would complain about the thread, instead of about the output that is already taken.
 impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
 where
     InKind: InputKind,
@@ -95,13 +85,9 @@ where
     type Message = Message<T::Out, T::Signal>;
 }
 
-// ============================================================
-// Constructors
-// ============================================================
-
 impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
-    /// Create a [Line] with neither end [wired](crate::node::line::poll::node), running
-    /// [`routine`](crate::poll#routines).
+    /// Create a [Line], not connected to anything yet. `routine` is usually an `async fn`, see
+    /// [routines](crate::poll#routines).
     pub fn line<InType, OutType, SignalType, RoutineType, FactoryType, Marker>(
         &mut self,
         routine: RoutineType,
@@ -120,7 +106,6 @@ impl<'params, ThreadIdType: ThreadId> Thread<'params, ThreadIdType> {
     }
 }
 
-/// Line<Deferred, Deferred> — unresolved, input slot reserved.
 impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     pub(crate) fn deferred(
         factory: T::Factory,
@@ -129,7 +114,8 @@ impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
         Self::with_options(factory, reservations, Options::default())
     }
 
-    /// A deferred node with `options`, set before any edge exists.
+    /// The input gets its place in the graph already here, so that producers have something to wake
+    /// before the thread runs.
     pub(crate) fn with_options(
         factory: T::Factory,
         reservations: &mut Reservations<T::ThreadId>,
@@ -145,12 +131,8 @@ impl<'params, T: Types<'params>> Line<'params, Deferred, Deferred, T> {
     }
 }
 
-// ============================================================
-// .input(), then .output() or .sink(), in either order
-// ============================================================
-
 impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, OutKind, T> {
-    /// Resolve input to [`Sync`]: a sync→poll bridge receiver woken by the reserved node.
+    /// Open the input, so that producers on any thread can push into it.
     pub fn input(self) -> Line<'params, Sync, OutKind, T>
     where
         T::In: Send,
@@ -170,8 +152,11 @@ impl<'params, OutKind: OutputKind, T: Types<'params>> Line<'params, Deferred, Ou
 }
 
 impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferred, T> {
-    /// Resolve output to [`Sync`], which pushes into every edge `pushes` adds, so its data must be
-    /// `Clone`. Data that isn't leaves a node by one edge: `.sink(..)`, or `node.via(consumer)`.
+    /// Open the output, so that any number of consumers can be added with `pushes`. Each of them
+    /// gets a copy, hence `Clone`. If your data can't be cloned, hand the node to its one consumer
+    /// with `via`.
+    ///
+    /// Without `Clone` this does not compile:
     ///
     /// ```compile_fail,E0277
     /// use areamy::poll::future::{Input, input, output};
@@ -205,9 +190,8 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
         }
     }
 
-    /// Resolve output to a caller-provided [`Sink`] — the value-resolving
-    /// mirror of [`via`](crate::Via::via) on the output side. Single
-    /// consumer: pushes move into the sink, never cloned.
+    /// Send the output into a [`Sink`] of your own. It is the only consumer, so messages are moved
+    /// into it and never cloned.
     pub fn sink(
         self,
         sink: impl Sink<Message = <Self as Edge<Out>>::Message> + Send + 'params,
@@ -222,11 +206,7 @@ impl<'params, InKind: InputKind, T: Types<'params>> Line<'params, InKind, Deferr
     }
 }
 
-// ============================================================
-// own() — `up.via(line)`: Deferred→Async transition + Async→Async
-// ============================================================
-
-/// `up.via(line)`: first parent, input Deferred → Async.
+/// `up.via(line)`: the line now owns `up` and gets its input from it.
 impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Line<'params, Deferred, OutKind, T>
 where
@@ -251,7 +231,7 @@ where
     }
 }
 
-/// `up.via(line)`: further parent (fan-in), input stays Async.
+/// `up.via(line)` once more, as a line can own several parents.
 impl<'params, OutKind, T, UpstreamType> Downstream<UpstreamType>
     for Line<'params, Async, OutKind, T>
 where
@@ -267,10 +247,6 @@ where
     }
 }
 
-// ============================================================
-// Get — Sync input only
-// ============================================================
-
 impl<'params, ConnectionType, OutKind, T> Get<ConnectionType> for Line<'params, Sync, OutKind, T>
 where
     ConnectionType: ?Sized,
@@ -282,10 +258,6 @@ where
         Get::get(&self.input.edge)
     }
 }
-
-// ============================================================
-// Add<DynSink> — Sync output only
-// ============================================================
 
 impl<'params, InKind, T> Add<<Self as Outputs>::Sink> for Line<'params, InKind, Sync, T>
 where
@@ -308,12 +280,8 @@ where
     type Sink = DynSink<'params, Self::Message>;
 }
 
-// ============================================================
-// Build — shared phase assembly
-// ============================================================
-
-/// Add a line node's three phases to `graph`, reading `input` and draining into `output`. Its
-/// work and output slots are made here, after any parents of `input` were built.
+/// Turns the description of a node into running phases. This is where the routine is created. We
+/// are on the poll thread now, so it does not have to be [Send].
 fn assemble<'params, T, TargetType, OutputType>(
     factory: T::Factory,
     input: Ready<TargetType, T::ThreadId>,
@@ -351,12 +319,7 @@ fn assemble<'params, T, TargetType, OutputType>(
     graph.add(output_slot, output_phase);
 }
 
-// ============================================================
-// GraphBuilder — calls factory.create() on the poll thread
-// ============================================================
-
-/// Any wired input, such as [Sync] or [Async], and any output. `Self: Send` repeats
-/// [GraphBuilder]'s own bound: every state is, but not visibly for any kind.
+/// `Self: Send` looks redundant, but the compiler can't see it while the kinds are generic.
 impl<'params, InKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Line<'params, InKind, OutKind, T>
 where
@@ -375,11 +338,7 @@ where
     }
 }
 
-// ============================================================
-// Upstream — calls factory.create() on async thread
-// ============================================================
-
-/// Any wired input; the output is the edge its owner made.
+/// Another node owns us. It gives us the edge to push into, and we join its graph.
 impl<'params, InKind, T> Upstream<'params> for Line<'params, InKind, Deferred, T>
 where
     InKind: Wired,

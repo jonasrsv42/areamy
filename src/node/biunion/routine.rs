@@ -1,5 +1,7 @@
 use crate::node::{biunion, routine};
 
+/// A [LineRoutine](crate::LineRoutine) with two inputs. Data comes one message at a time from
+/// either side, so if you need one of each keep the first until the other arrives.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a biunion routine from (`{LeftType}`, `{RightType}`) to `{OutType}`",
     note = "needs the supertraits of `BiunionRoutine` and an explicit `impl BiunionRoutine<{LeftType}, {RightType}, {OutType}> for {Self}`"

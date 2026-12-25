@@ -1,46 +1,21 @@
-//! Async line node split into three phase pollables sharing state via
-//! `Rc<RefCell<SharedState>>`:
-//!
-//! - **Input**: drain edge → TrySend to routine; a refused message is held until the routine
-//!   wakes Input, and no signal is read past it. The routine wakes Output when it produces.
-//! - **Work**: poll routine async work (woken by the routine's input or IO)
-//! - **Output**: drain Next → try_push downstream (at most BUDGET per poll), forward
-//!   flush/close/marker signals. A refusal parks it, the message held, until the edge wakes it.
-//!
-//! State machine (`node::poll::NodeState`):
-//! - **Running**: Input drains, Work polls, Output drains
-//! - **Flushing**: Work polls routine until Ready → FlushReady
-//! - **FlushReady**: Output drains remaining output, forwards Flush → Running
-//! - **MarkerReady**: Work polls routine once (best-effort drain), Output forwards Marker → Running
-//! - **Forwarding**: a refused Flush or Marker waits in Output; delivered → Running
-//! - **CloseReady**: Output drains buffered output, closes → Closed
-//! - **Closed**: all phases return Closed
+//! A line the way the scheduler sees it. [Input], [Work] and [Output] are polled one by one, each
+//! only when woken. That way a slow consumer stalls the output, while the routine can go on with
+//! its I/O.
 //!
 //! # Close vs Flush
 //!
-//! Flush calls `routine.flush()` and polls until Ready — graceful
-//! wrap-up. Close is a *fast* path: no flush, no poll. Output drains
-//! whatever is already buffered in `routine.next()` and closes the
-//! downstream edge; output an edge still refuses is dropped. The routine
-//! drops with the node, so its `Drop` is responsible for cancelling any
-//! in-flight async work.
+//! A Flush lets the routine finish and delivers everything. Close is the fast way out. We send what
+//! the routine has ready until an edge refuses, and drop the rest together with the routine. So the
+//! `Drop` of a routine is the place to cancel async work that is still running.
 //!
-//! Input reads the close only after everything queued before it: a message the routine refuses
-//! is held until the routine makes room, so a Flush followed by a Close always lands. For a
-//! lossless end, Flush before closing.
+//! A close is only read after everything queued in front of it. So if you need all of your output,
+//! flush before you close.
 //!
 //! # Marker ordering
 //!
-//! Markers are synchronization primitives — all data naturally produced
-//! before the marker should arrive downstream before it. For sync routines
-//! this is guaranteed: TrySend produces output immediately, Output drains it,
-//! then forwards the marker.
-//!
-//! For async routines (e.g. FutureRoutine), the guarantee is **best-effort**:
-//! Work is woken for a poll, but Output may forward the marker before that
-//! poll runs, so data the routine produces from input accepted before the
-//! marker can land after it. If strict ordering is required with async
-//! routines, use Flush instead.
+//! A Marker goes out after the data the routine has already made. An async routine may still be
+//! working on earlier input at that point, and what it makes of that comes after the Marker. Use a
+//! Flush if that matters to you.
 
 use crate::edge::rotate::Rotate;
 use crate::graph::{Receivable, Schedule};
@@ -75,12 +50,11 @@ pub trait Types {
     type ThreadId: ThreadId;
     type Routine: LineRoutine<Self::In, Self::Out>;
     type Inlet: Receivable<Message = Message<Self::In, Self::Signal>>;
-    /// The node's output: a [Fanout](crate::edge::fanout::Fanout) over several edges (`Out:
-    /// Clone`), or a [Single](crate::edge::single::Single) edge taking the move.
+    /// Where output goes, a single edge that takes each message or several that each get a clone.
     type Output: Rotate<Message = Message<Self::Out, Self::Signal>>;
 }
 
-/// [Types] from its parts, so [PhaseConstraint::phases] infers them from its arguments.
+/// Never created, it only carries the types so that [PhaseConstraint::phases] can infer them.
 pub struct PhaseConstraint<
     InType,
     OutType,
@@ -129,7 +103,7 @@ where
     type Output = OutputType;
 }
 
-/// Shared state between Input, Work, and Output phases.
+/// What the phases share. They run one at a time on the same thread, so a [RefCell] will do.
 pub(crate) struct SharedState<T: Types> {
     input: Phase<T::Inlet>,
     /// The input still feeds the node; cleared once its edge closes.
@@ -142,7 +116,6 @@ pub(crate) struct SharedState<T: Types> {
 
 type Shared<T> = Rc<RefCell<SharedState<T>>>;
 
-/// The three phase pollables of one line node.
 pub type Phases<T> = (Input<T>, Work<T>, Output<T>);
 
 impl<InType, OutType, SignalType, ThreadIdType, RoutineType, InletType, OutputType>
@@ -154,9 +127,9 @@ where
     InletType: Receivable<Message = Message<InType, SignalType>>,
     OutputType: Rotate<Message = Message<OutType, SignalType>>,
 {
-    /// Create Input, Work, and Output phase pollables sharing state. Binds every output edge to
-    /// `output_wake` before anything is pushed, so no refusal goes unwoken. Here, not at
-    /// `pushes`: the node's wakers don't exist yet then.
+    /// Also gives `output_wake` to every output edge before anything is pushed, so that one that
+    /// refused a message can wake us when it has room. We can't do it earlier, as the waker does
+    /// not exist before the graph is built.
     pub fn phases(
         input: Phase<InletType>,
         work: Phase<RoutineType>,

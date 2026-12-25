@@ -5,8 +5,8 @@ use core::future::Future;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-/// [RoutineFactory] of a [FutureRoutine], with its options. Made by [FutureRoutine::factory] or
-/// [once::factory](super::once::factory).
+/// An `async fn` with its options, not running yet. The routine is made from it once we are on the
+/// poll thread.
 pub struct Factory<InputType, OutputType, F, Fut> {
     futures: F,
     bound: Option<NonZeroUsize>,
@@ -23,10 +23,13 @@ impl<InputType, OutputType, F, Fut> Factory<InputType, OutputType, F, Fut> {
         }
     }
 
-    /// Caps every input and output queue at `bound`, each on its own; `None`, the default, is
-    /// unbounded. The routine's queues, not the node's input edges (those are the node builder's
-    /// `.bounded`). Close drops what the queues hold; Flush before closing to deliver it.
-    /// See `bounded_line` in `src/tests/backpreassure/future.rs`.
+    /// Keep at most `bound` messages waiting in each queue between the node and the `async fn`, so
+    /// they can't grow forever when one side is slow. Unbounded unless you set it. The input edge
+    /// of the node has a bound of its own.
+    ///
+    /// When the node closes the `async fn` does not run again. Input it has not read yet is
+    /// dropped, and output it has sent is only delivered until an edge refuses. Flush first if you
+    /// need all of it.
     pub fn bounded(mut self, bound: impl Into<Option<NonZeroUsize>>) -> Self {
         self.bound = bound.into();
         self

@@ -1,5 +1,5 @@
-//! An async fn as a poll node's routine: a [FutureRoutine], made by its [Factory], runs the
-//! [Futures] from the node's [Receivers] to its [Senders].
+//! Run an `async fn` as the routine of a poll node. You write the function, and [FutureRoutine]
+//! takes care of wakers, queues and flushing.
 
 mod factory;
 mod futures;

@@ -71,11 +71,10 @@ where
 {
 }
 
-/// Only with an output an owner can take. That its input is wired is asked where it is owned, by
-/// [Upstream]; a thread checks the nodes it takes by [GraphBuilder].
-impl<'params, InKind, T> Threaded for Line<'params, InKind, Deferred, T>
+impl<'params, InKind, OutKind, T> Threaded for Line<'params, InKind, OutKind, T>
 where
     InKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

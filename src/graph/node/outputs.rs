@@ -7,7 +7,7 @@ use crate::graph::{Add, Edge, Multiplicity, Out, Outlet, Unary};
 /// One impl per output [Multiplicity]: a node with two outputs names a sink per side.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` has no output to push from here",
-    label = "no `{MultiplicityType}` output",
+    label = "no output at `{MultiplicityType}`",
     note = "a node with several outputs needs one named: `node.at_mut::<Side>()`; `at` would move the node",
     note = "an output may need opening before it pushes, e.g. by `.output()`"
 )]

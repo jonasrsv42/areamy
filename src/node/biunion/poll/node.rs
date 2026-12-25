@@ -59,14 +59,12 @@ where
 {
 }
 
-/// Only with an output an owner can take. That its inputs are wired is asked where it is owned, by
-/// [Upstream](crate::poll::Upstream); a thread checks the nodes it takes by
-/// [GraphBuilder](crate::poll::graph::GraphBuilder).
-impl<'params, LeftKind, RightKind, T> Threaded
-    for Biunion<'params, LeftKind, RightKind, Deferred, T>
+impl<'params, LeftKind, RightKind, OutKind, T> Threaded
+    for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
     LeftKind: InputKind,
     RightKind: InputKind,
+    OutKind: OutputKind,
     T: Types<'params>,
 {
     type ThreadId = T::ThreadId;

@@ -9,8 +9,8 @@ use crate::work::{DynSink, Workable};
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "owning moves the node: move a side with `at`; `at_mut` / `at_ref` only borrow",
-    note = "to read without owning, use `tee`; a poll node has it after `.output()`",
-    note = "a poll node can't be owned by a work node: bridge with a Sync output (`.output()` + `pushes`)"
+    note = "to read without owning, use `tee`",
+    note = "for another kind of node: bridge with a Sync output (`.output()` + `pushes`) from a poll node, or make a pull chain a work node with `work::Pulled::of(chain)`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Feeds `sink` (from the node's side) and hands the node over to be owned.

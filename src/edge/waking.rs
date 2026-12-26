@@ -14,9 +14,15 @@ use core::task::Waker;
 /// that was the last one the edge has already closed when the consumer looks.
 struct WakeOnDrop(Waker);
 
+impl WakeOnDrop {
+    fn wake(&self) {
+        self.0.wake_by_ref();
+    }
+}
+
 impl Drop for WakeOnDrop {
     fn drop(&mut self) {
-        self.0.wake_by_ref();
+        self.wake();
     }
 }
 
@@ -74,7 +80,7 @@ impl<MessageType> Sender<MessageType> {
     /// is in, so that it finds it.
     pub fn push_back(&self, message: MessageType) -> Result<(), Error> {
         self.inner.push_back(message)?;
-        self.waker.0.wake_by_ref();
+        self.waker.wake();
         Ok(())
     }
 
@@ -82,7 +88,7 @@ impl<MessageType> Sender<MessageType> {
     /// read. Closing twice is fine.
     pub fn close(&mut self) -> Result<(), Error> {
         self.inner.close()?;
-        self.waker.0.wake_by_ref();
+        self.waker.wake();
         Ok(())
     }
 }
@@ -98,7 +104,7 @@ impl<MessageType: graph::Message> TryPushable for Sender<MessageType> {
     fn try_push(&mut self, message: MessageType) -> Result<TryPush<MessageType>, Error> {
         let result = TryPushable::try_push(&mut self.inner, message)?;
         if matches!(result, TryPush::Pushed) {
-            self.waker.0.wake_by_ref();
+            self.waker.wake();
         }
         Ok(result)
     }

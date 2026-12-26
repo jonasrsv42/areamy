@@ -24,7 +24,8 @@ impl<T> Senders for output::Sender<T> {
     type Receivers = output::Receiver<T>;
 
     fn channel(wakers: LocalWaker, home: Context, bound: Option<NonZeroUsize>) -> Self::Receivers {
-        output::channel(wakers, home, bound).1
+        let (_, receiver) = output::channel(wakers, home, bound);
+        receiver
     }
 
     fn senders(receivers: &Self::Receivers) -> Self {

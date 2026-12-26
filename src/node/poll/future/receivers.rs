@@ -39,7 +39,8 @@ impl<T> Receivers for input::Receiver<T> {
     type Senders = input::Sender<T>;
 
     fn channel(wakers: LocalWaker, home: Context, bound: Option<NonZeroUsize>) -> Self::Senders {
-        input::channel(wakers, home, bound).0
+        let (sender, _) = input::channel(wakers, home, bound);
+        sender
     }
 
     fn receivers(senders: &Self::Senders) -> Self {

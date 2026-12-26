@@ -338,51 +338,19 @@ mod tests {
         assert!(!fatal_error.is::<TestErrorB>());
     }
 
+    /// Every macro makes its own kind, and the error tells where it was made.
     #[test]
-    fn test_fatal_macro_formatting() {
-        // Test simple message
-        let error = fatal!("Simple message");
-        match error.kind {
-            ErrorKind::Fatal(ref msg) => {
-                assert_eq!(msg, "Simple message");
-            }
-            _ => panic!("Should be a fatal error"),
-        }
-
-        // Test format arguments
-        let user_id = 42;
-        let error = fatal!("User {} not found", user_id);
-        match error.kind {
-            ErrorKind::Fatal(ref msg) => {
-                assert_eq!(msg, "User 42 not found");
-            }
-            _ => panic!("Should be a fatal error"),
-        }
-
-        // Test a captured argument
-        let error = fatal!("User {user_id} not found");
-        match error.kind {
-            ErrorKind::Fatal(ref msg) => {
-                assert_eq!(msg, "User 42 not found");
-            }
-            _ => panic!("Should be a fatal error"),
-        }
-
-        // Test multiple format arguments
-        let host = "localhost";
-        let port = 8080;
-        let attempts = 3;
-        let error = fatal!(
-            "Failed to connect to {}:{} after {} attempts",
-            host,
-            port,
-            attempts
-        );
-        match error.kind {
-            ErrorKind::Fatal(ref msg) => {
-                assert_eq!(msg, "Failed to connect to localhost:8080 after 3 attempts");
-            }
-            _ => panic!("Should be a fatal error"),
+    fn an_error_tells_what_went_wrong_and_where() {
+        let code = 42;
+        let any = Box::new(TestErrorB { code }) as Box<dyn AnyErr>;
+        for (error, line, told) in [
+            (fatal!("{} {code}", "no"), line!(), "Fatal\n\nno 42"),
+            (any_err!(any), line!(), "TestErrorB: 42"),
+            (closed!(), line!(), "Closed"),
+        ] {
+            let told_where = format!("{told}\n\nAt: {}:{line}\n", file!());
+            assert!(error.to_string().starts_with(&told_where), "{error}");
+            assert_eq!(error.is_closed(), told == "Closed");
         }
     }
 

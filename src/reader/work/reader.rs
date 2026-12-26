@@ -138,50 +138,23 @@ mod tests {
     }
 
     #[test]
-    fn reader_basic() {
-        let (mock_node, output) = MockNode::new(Message::Data(5));
-        let mut reader = mock_node.reader().unwrap();
+    fn reads_what_the_node_pushes() {
+        for (first, then) in [
+            (Message::Data(5), Message::Data(8)),
+            (Message::Flush("hi".into()), Message::Flush("bye".into())),
+            (Message::Marker("hi".into()), Message::Marker("bye".into())),
+        ] {
+            let (mock_node, output) = MockNode::new(first.clone());
+            let mut reader = mock_node.reader().unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(5));
-        assert_eq!(reader.read().unwrap(), Message::Data(5));
+            assert_eq!(reader.read().unwrap(), first);
+            assert_eq!(reader.read().unwrap(), first);
 
-        *output.lock().unwrap() = Message::Data(8);
+            *output.lock().unwrap() = then.clone();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
-
-        *output.lock().unwrap() = Message::Data(10);
-
-        assert_eq!(reader.read().unwrap(), Message::Data(10));
-        assert_eq!(reader.read().unwrap(), Message::Data(10));
-    }
-
-    #[test]
-    fn reader_flush() {
-        let (mock_node, output) = MockNode::new(Message::Flush("hi".into()));
-        let mut reader = mock_node.reader().unwrap();
-
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-
-        *output.lock().unwrap() = Message::Flush("bye".into());
-
-        assert_eq!(reader.read().unwrap(), Message::Flush("bye".into()));
-        assert_eq!(reader.read().unwrap(), Message::Flush("bye".into()));
-    }
-
-    #[test]
-    fn reader_mark() {
-        let (mock_node, output) = MockNode::new(Message::Marker("hi".into()));
-        let mut reader = mock_node.reader().unwrap();
-
-        assert_eq!(reader.read().unwrap(), Message::Marker("hi".into()));
-        assert_eq!(reader.read().unwrap(), Message::Marker("hi".into()));
-
-        *output.lock().unwrap() = Message::Marker("bye".into());
-
-        assert_eq!(reader.read().unwrap(), Message::Marker("bye".into()));
-        assert_eq!(reader.read().unwrap(), Message::Marker("bye".into()));
+            assert_eq!(reader.read().unwrap(), then);
+            assert_eq!(reader.read().unwrap(), then);
+        }
     }
 
     /// Pushes two messages per work, so a `read` leaves one buffered.
@@ -231,6 +204,11 @@ mod tests {
             crate::reader::Reader::poll(&mut reader).unwrap(),
             Some(Message::Data(2))
         );
+        assert_eq!(crate::reader::Reader::poll(&mut reader).unwrap(), None);
+
+        // Neither does a `read`, or the second round would leave two more in the buffer.
+        assert_eq!(reader.read().unwrap(), Message::Data(1));
+        assert_eq!(reader.read().unwrap(), Message::Data(2));
         assert_eq!(crate::reader::Reader::poll(&mut reader).unwrap(), None);
     }
 

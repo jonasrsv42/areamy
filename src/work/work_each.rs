@@ -29,50 +29,26 @@ pub(crate) fn work_each<'params, ThreadIdType: ThreadId>(
 mod tests {
     use super::*;
     use crate::closed;
-    use crate::graph;
-    use crate::thread::Threaded;
+    use crate::thread::fixtures::node;
     use alloc::sync::Arc;
     use core::mem;
     use std::sync::Mutex;
 
     crate::thread_id!(TestThread);
 
-    /// Logs its id each time it is worked; reports Closed if `closes`.
-    struct Logged {
-        id: usize,
-        log: Arc<Mutex<Vec<usize>>>,
-        closes: bool,
-    }
-
-    impl graph::Node for Logged {}
-
-    impl Threaded for Logged {
-        type ThreadId = TestThread;
-    }
-
-    impl Workable for Logged {
-        fn work(&mut self) -> Result<(), Error> {
-            self.log.lock().unwrap().push(self.id);
-            if self.closes {
-                return Err(closed!());
-            }
-            Ok(())
-        }
-    }
-
     type Workables = Vec<Box<dyn Workable<ThreadId = TestThread>>>;
 
-    /// One workable per `(id, closes)`, all logging into the returned log.
+    /// One workable per `(id, closes)`. Each logs its id when it is worked, all into the returned log.
     fn logged(specs: &[(usize, bool)]) -> (Workables, Arc<Mutex<Vec<usize>>>) {
         let log = Arc::new(Mutex::new(Vec::new()));
         let workables = specs
             .iter()
             .map(|&(id, closes)| {
-                Box::new(Logged {
-                    id,
-                    log: log.clone(),
-                    closes,
-                }) as Box<dyn Workable<ThreadId = TestThread>>
+                let log = log.clone();
+                Box::new(node(move || {
+                    log.lock().unwrap().push(id);
+                    if closes { Err(closed!()) } else { Ok(()) }
+                })) as Box<dyn Workable<ThreadId = TestThread>>
             })
             .collect();
         (workables, log)

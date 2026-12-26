@@ -50,61 +50,25 @@ pub(super) fn inject<'params>(
 #[cfg(test)]
 mod tests {
     use super::super::ThreadBundle;
+    use crate::error::Error;
+    use crate::tests::support::DEADLINE;
     use crate::thread::Failure;
-    use crate::thread::fixtures::{Bomb, ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
-    use crate::work::{Streams, ThreadStream};
-    use alloc::sync::Arc;
+    use crate::thread::fixtures::{Bomb, ThreadA, ThreadB, closes, defused, fails, node, panics};
+    use crate::work::Streams;
     use core::sync::atomic::{AtomicUsize, Ordering};
     use std::panic::panic_any;
-    use std::sync::Mutex;
-
-    #[test]
-    fn fires_on_thread_error() {
-        let thread_a = WorkError::<ThreadA>::new().stream();
-        let thread_b = ThreadStream::<'_, ThreadB>::new();
-
-        let count = Arc::new(AtomicUsize::new(0));
-        let count_cb = count.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b).on_first_error(move |_| {
-            count_cb.fetch_add(1, Ordering::SeqCst);
-        });
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(count.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn fires_on_panic() {
-        let thread_a = Panicker::<ThreadA>::new().stream();
-        let thread_b = ThreadStream::<'_, ThreadB>::new();
-
-        let count = Arc::new(AtomicUsize::new(0));
-        let count_cb = count.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b).on_first_error(move |_| {
-            count_cb.fetch_add(1, Ordering::SeqCst);
-        });
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(count.load(Ordering::SeqCst), 1);
-    }
+    use std::sync::{Mutex, mpsc};
 
     #[test]
     fn does_not_fire_on_clean_exit() {
-        let thread_a = ImmediateClose::<ThreadA>::new().stream();
-        let thread_b = ImmediateClose::<ThreadB>::new().stream();
-
-        let count = Arc::new(AtomicUsize::new(0));
-        let count_cb = count.clone();
+        let count = AtomicUsize::new(0);
         let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b).on_first_error(move |_| {
-            count_cb.fetch_add(1, Ordering::SeqCst);
-        });
+        bundle
+            .add(node::<ThreadA>(closes).stream())
+            .add(node::<ThreadB>(closes).stream())
+            .on_first_error(|_| {
+                count.fetch_add(1, Ordering::SeqCst);
+            });
 
         std::thread::scope(|s| {
             let _ = bundle.start(s).join();
@@ -112,109 +76,47 @@ mod tests {
         assert_eq!(count.load(Ordering::SeqCst), 0);
     }
 
+    /// The second thread fails in the other way, and only once every callback has run. Each of them
+    /// hears of the first failure only, in order, also when the one before it panics or the thread was
+    /// added later.
     #[test]
-    fn fires_at_most_once_even_with_many_errors() {
-        let thread_a = WorkError::<ThreadA>::new().stream();
-        let thread_b = Panicker::<ThreadB>::new().stream();
-
-        let count = Arc::new(AtomicUsize::new(0));
-        let count_cb = count.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b).on_first_error(move |_| {
-            count_cb.fetch_add(1, Ordering::SeqCst);
-        });
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(count.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn multiple_registrations_all_fire_in_order() {
-        let thread_a = WorkError::<ThreadA>::new().stream();
-
-        let order = Mutex::new(Vec::<u32>::new());
-
-        let mut bundle = ThreadBundle::new();
-        bundle
-            .add(thread_a)
-            .on_first_error(|_| order.lock().unwrap().push(1))
-            .on_first_error(|_| order.lock().unwrap().push(2))
-            .on_first_error(|_| order.lock().unwrap().push(3));
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(*order.lock().unwrap(), vec![1, 2, 3]);
-    }
-
-    #[test]
-    fn callback_receives_error_reference() {
-        let thread_a = WorkError::<ThreadA>::new().stream();
-
-        let captured = Arc::new(Mutex::new(None::<String>));
-        let cap = captured.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).on_first_error(move |failure| {
-            let label = match failure {
-                Failure::Error(e) => format!("error: {}", e),
-                Failure::Panic => "panic".to_string(),
+    fn every_callback_hears_the_first_failure_once() {
+        type Turn = fn() -> Result<(), Error>;
+        let cases: [(Turn, Turn, &str); 2] = [
+            (fails, panics, "Fatal\n\nwork failed"),
+            (panics, fails, "panic"),
+        ];
+        for (first, second, failure) in cases {
+            let (called, all_called) = mpsc::channel::<()>();
+            let heard = Mutex::new(Vec::new());
+            let hear = |name: &'static str| {
+                let heard = &heard;
+                move |failure: &Failure| {
+                    let failure = match failure {
+                        Failure::Error(e) => e.kind.to_string(),
+                        Failure::Panic => "panic".into(),
+                    };
+                    heard.lock().unwrap().push((name, failure));
+                }
             };
-            *cap.lock().unwrap() = Some(label);
-        });
+            let second = move || {
+                let _ = all_called.recv_timeout(DEADLINE);
+                second()
+            };
 
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        let got = captured.lock().unwrap().clone().unwrap();
-        assert!(got.starts_with("error: "));
-        assert!(got.contains("work failed"));
-    }
+            let mut bundle = ThreadBundle::new();
+            bundle
+                .add(node::<ThreadB>(second).stream())
+                .on_first_error(hear("1"))
+                .on_first_error(|_| panic_any(Bomb))
+                .on_first_error(hear("2"))
+                .on_first_error(move |_| drop(called))
+                .add(node::<ThreadA>(first).stream());
+            let joins = defused(|| std::thread::scope(|s| bundle.start(s).join()));
 
-    /// A panicking on_first_error callback must not prevent its
-    /// siblings from running.
-    #[test]
-    fn panicking_callback_does_not_block_siblings() {
-        let thread_a = Panicker::<ThreadA>::new().stream();
-
-        let seen = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let s1 = seen.clone();
-        let s3 = seen.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle
-            .add(thread_a)
-            .on_first_error(move |_| {
-                s1.lock().unwrap().push(1);
-            })
-            .on_first_error(|_| panic_any(Bomb))
-            .on_first_error(move |_| {
-                s3.lock().unwrap().push(3);
-            });
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(*seen.lock().unwrap(), vec![1, 3]);
-    }
-
-    #[test]
-    fn callback_receives_panic_marker() {
-        let thread_a = Panicker::<ThreadA>::new().stream();
-
-        let captured = Arc::new(Mutex::new(None::<&'static str>));
-        let cap = captured.clone();
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).on_first_error(move |failure| {
-            *cap.lock().unwrap() = Some(match failure {
-                Failure::Error(_) => "error",
-                Failure::Panic => "panic",
-            });
-        });
-
-        std::thread::scope(|s| {
-            let _ = bundle.start(s).join();
-        });
-        assert_eq!(*captured.lock().unwrap(), Some("panic"));
+            assert_eq!(joins.errors().len(), 2);
+            let expected = ["1", "2"].map(|name| (name, failure.to_string()));
+            assert_eq!(*heard.lock().unwrap(), expected);
+        }
     }
 }

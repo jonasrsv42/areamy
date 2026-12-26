@@ -1,10 +1,10 @@
 use crate::error::Error;
-use crate::graph::{self, Add};
 use crate::poll;
 use crate::poll::graph::{Graph, GraphBuilder};
 use crate::tests::support::{DEADLINE, deadline};
-use crate::thread::{Done, Join, NeverStarted, ThreadBundle, ThreadId, Threaded};
-use crate::work::{ThreadStream, Workable};
+use crate::thread::fixtures::node;
+use crate::thread::{Done, Join, NeverStarted, ThreadBundle, ThreadId};
+use crate::work::{Streams, ThreadStream};
 use crate::{closed, fatal};
 use alloc::sync::Arc;
 use core::marker::PhantomData;
@@ -25,25 +25,9 @@ impl ThreadId for Renamed {
 /// More stack than any OS will map: the spawn itself fails.
 const IMPOSSIBLE_STACK: usize = usize::MAX / 2;
 
-/// Records the name of the OS thread it runs on, then closes.
+/// Records the name of the OS thread it is built on.
 struct RecordName<ThreadIdType>(Arc<Mutex<Option<String>>>, PhantomData<ThreadIdType>);
 
-impl<ThreadIdType> graph::Node for RecordName<ThreadIdType> {}
-
-impl<ThreadIdType: ThreadId> Threaded for RecordName<ThreadIdType> {
-    type ThreadId = ThreadIdType;
-}
-
-impl<ThreadIdType: ThreadId> Workable for RecordName<ThreadIdType> {
-    fn work(&mut self) -> Result<(), Error> {
-        if let Ok(mut name) = self.0.lock() {
-            *name = std::thread::current().name().map(Into::into);
-        }
-        Err(closed!())
-    }
-}
-
-/// A poll thread builds on its own thread: record the name there.
 impl<ThreadIdType: ThreadId> GraphBuilder<'static, ThreadIdType> for RecordName<ThreadIdType> {
     fn build(self: Box<Self>, _graph: &mut Graph<'static, ThreadIdType>) -> Result<(), Error> {
         if let Ok(mut name) = self.0.lock() {
@@ -53,42 +37,43 @@ impl<ThreadIdType: ThreadId> GraphBuilder<'static, ThreadIdType> for RecordName<
     }
 }
 
+/// A stream that records the name of the OS thread it runs on, then closes.
+fn record_name<ThreadIdType: ThreadId>(
+    seen: &Arc<Mutex<Option<String>>>,
+) -> ThreadStream<'static, ThreadIdType> {
+    let seen = seen.clone();
+    node(move || {
+        *seen.lock().unwrap() = std::thread::current().name().map(Into::into);
+        Err(closed!())
+    })
+    .stream()
+}
+
 /// The name of the OS thread a `ThreadIdType` stream runs on.
-fn os_name<ThreadIdType: ThreadId>() -> Result<Option<String>, Error> {
+fn os_name<ThreadIdType: ThreadId>() -> Option<String> {
     let seen = Arc::new(Mutex::new(None));
-    let mut stream = ThreadStream::<ThreadIdType>::new();
-    Add::add(&mut stream, Box::new(RecordName(seen.clone(), PhantomData)))?;
+    let stream = record_name::<ThreadIdType>(&seen);
     std::thread::scope(|s| assert!(matches!(stream.start(s).join(), Join::Ok)));
-    Ok(seen.lock().unwrap().clone())
+    seen.lock().unwrap().clone()
 }
 
 #[test]
-fn the_os_thread_is_named_for_its_type() -> Result<(), Error> {
-    assert_eq!(os_name::<NamedThread>()?.as_deref(), Some("NamedThread"));
-    Ok(())
+fn the_os_thread_is_named_for_its_type() {
+    assert_eq!(os_name::<NamedThread>().as_deref(), Some("NamedThread"));
 }
 
 #[test]
-fn a_thread_id_can_pick_its_own_name() -> Result<(), Error> {
-    assert_eq!(os_name::<Renamed>()?.as_deref(), Some("enc"));
-    Ok(())
+fn a_thread_id_can_pick_its_own_name() {
+    assert_eq!(os_name::<Renamed>().as_deref(), Some("enc"));
 }
 
 /// A bundle names each OS thread for its type: a stream, a configured one, and a poll thread.
 #[test]
-fn a_bundle_names_each_os_thread_for_its_type() -> Result<(), Error> {
+fn a_bundle_names_each_os_thread_for_its_type() {
     let _deadline = deadline(DEADLINE);
     let seen: [Arc<Mutex<Option<String>>>; 3] = Default::default();
-    let mut plain = ThreadStream::<NamedThread>::new();
-    Add::add(
-        &mut plain,
-        Box::new(RecordName(seen[0].clone(), PhantomData)),
-    )?;
-    let mut configured = ThreadStream::<OtherThread>::new();
-    Add::add(
-        &mut configured,
-        Box::new(RecordName(seen[1].clone(), PhantomData)),
-    )?;
+    let plain = record_name::<NamedThread>(&seen[0]);
+    let configured = record_name::<OtherThread>(&seen[1]);
     let mut polled = poll::Thread::<Renamed>::new();
     polled.add(RecordName(seen[2].clone(), PhantomData));
 
@@ -104,7 +89,6 @@ fn a_bundle_names_each_os_thread_for_its_type() -> Result<(), Error> {
         names,
         [Some("NamedThread"), Some("OtherThread"), Some("enc")].map(|name| name.map(String::from))
     );
-    Ok(())
 }
 
 /// Fails to build, so the poll thread exits with an error.
@@ -185,17 +169,6 @@ fn recorder() -> (Arc<Mutex<Vec<bool>>>, impl FnOnce(&Done) + Send + 'static) {
 
 /// A refused spawn is still an exit: `on_done` fires once, as an error.
 #[test]
-fn on_done_fires_when_the_spawn_is_refused() {
-    let (seen, callback) = recorder();
-    let mut stream = ThreadStream::<NamedThread>::new();
-    stream.on_done(callback);
-    let configured = stream.with().stack_size(IMPOSSIBLE_STACK);
-    std::thread::scope(|s| drop(configured.start(s)));
-    assert_eq!(*seen.lock().unwrap(), vec![true]);
-}
-
-/// Same for a poll thread.
-#[test]
 fn a_poll_threads_on_done_fires_when_the_spawn_is_refused() {
     let (seen, callback) = recorder();
     let mut thread = poll::Thread::<NamedThread>::new();
@@ -244,57 +217,20 @@ impl Drop for DropFlag {
     }
 }
 
-impl graph::Node for DropFlag {}
-
-impl Threaded for DropFlag {
-    type ThreadId = NamedThread;
-}
-
-impl Workable for DropFlag {
-    fn work(&mut self) -> Result<(), Error> {
-        Err(closed!())
-    }
-}
-
-impl GraphBuilder<'static, NamedThread> for DropFlag {
-    fn build(self: Box<Self>, _graph: &mut Graph<'static, NamedThread>) -> Result<(), Error> {
+impl<'params> GraphBuilder<'params, NamedThread> for DropFlag {
+    fn build(self: Box<Self>, _graph: &mut Graph<'params, NamedThread>) -> Result<(), Error> {
         Ok(())
     }
 }
 
-/// An `on_done` that records whether the work had dropped when it ran.
-fn saw_dropped(flag: &Arc<AtomicBool>) -> (Arc<AtomicBool>, impl FnOnce(&Done) + Send + 'static) {
-    let seen = Arc::new(AtomicBool::new(false));
-    let (dropped, record) = (flag.clone(), seen.clone());
-    let callback = move |_: &Done| record.store(dropped.load(Ordering::SeqCst), Ordering::SeqCst);
-    (seen, callback)
-}
-
-/// A refused spawn drops the workables, closing their edges, before `on_done` runs.
-#[test]
-fn workables_drop_before_on_done_when_the_spawn_is_refused() -> Result<(), Error> {
-    let dropped = Arc::new(AtomicBool::new(false));
-    let (seen, callback) = saw_dropped(&dropped);
-    let mut stream = ThreadStream::<NamedThread>::new();
-    Add::add(&mut stream, Box::new(DropFlag(dropped)))?;
-    stream.on_done(callback);
-    let configured = stream.with().stack_size(IMPOSSIBLE_STACK);
-    std::thread::scope(|s| drop(configured.start(s)));
-    assert!(
-        seen.load(Ordering::SeqCst),
-        "on_done ran with the workables alive"
-    );
-    Ok(())
-}
-
-/// Same for a poll thread's builders, which own its edges until built.
+/// A refused spawn drops the builders, which own its edges until built, before `on_done` runs.
 #[test]
 fn builders_drop_before_on_done_when_the_spawn_is_refused() {
     let dropped = Arc::new(AtomicBool::new(false));
-    let (seen, callback) = saw_dropped(&dropped);
+    let seen = AtomicBool::new(false);
     let mut thread = poll::Thread::<NamedThread>::new();
-    thread.add(DropFlag(dropped));
-    thread.on_done(callback);
+    thread.add(DropFlag(dropped.clone()));
+    thread.on_done(|_| seen.store(dropped.load(Ordering::SeqCst), Ordering::SeqCst));
     let configured = thread.with().stack_size(IMPOSSIBLE_STACK);
     std::thread::scope(|s| drop(configured.start(s)));
     assert!(

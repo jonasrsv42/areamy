@@ -89,24 +89,30 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Pushable, TryPush, TryPushable};
+    use crate::graph::{Closeable, Pushable, TryPush, TryPushable};
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::work::Writer;
     use crate::{DefaultThread, Message};
 
     #[test]
     fn writer_buffer_can_be_pushed_and_pulled() {
+        let _deadline = deadline(DEADLINE);
         let mut buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
         let mut writer = Writer::of(&buffer).unwrap();
 
         writer.push(Message::Data(5)).unwrap();
         writer.push(Message::Data(6)).unwrap();
 
+        writer.close().unwrap();
+
         assert_eq!(buffer.pull().unwrap(), Message::Data(5));
         assert_eq!(buffer.pull().unwrap(), Message::Data(6));
+        assert!(buffer.pull().unwrap_err().is_closed());
     }
 
     #[test]
     fn a_bounded_writer_buffer_refuses_until_pulled() {
+        let _deadline = deadline(DEADLINE);
         let mut buffer =
             WriterBuffer::<Message<usize, usize>, DefaultThread>::bounded(NonZeroUsize::MIN);
         let mut writer = Writer::of(&buffer).unwrap();

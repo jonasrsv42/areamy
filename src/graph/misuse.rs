@@ -238,6 +238,54 @@ pub struct DroppedReader;
 /// ```
 pub struct DroppedStream;
 
+/// The rest of what is lost if we drop it. Each line expects its warning, so this one compiles, but
+/// only while all of them warn.
+///
+/// ```no_run
+/// #![deny(unfulfilled_lint_expectations)]
+/// # use areamy::poll::{self, Deferred};
+/// # use areamy::{Accept, DefaultThread, Pullable, Spawn, TryPush, graph::Select, work};
+/// fn returned<T>() -> T {
+///     unimplemented!()
+/// }
+/// # fn main() {}
+/// # fn dropped<
+/// #     'p,
+/// #     L: work::line::Types,
+/// #     U: work::biunion::Types,
+/// #     F: work::bifurcation::Types,
+/// #     PL: poll::line::Types<'p>,
+/// #     PU: poll::biunion::Types<'p>,
+/// #     P: Pullable,
+/// # >() {
+/// #[expect(unused_must_use)]
+/// returned::<work::Line<'_, L>>();
+/// #[expect(unused_must_use)]
+/// returned::<work::Biunion<'_, U>>();
+/// #[expect(unused_must_use)]
+/// returned::<work::Bifurcation<'_, F>>();
+/// #[expect(unused_must_use)]
+/// returned::<work::Pulled<'_, P>>();
+/// #[expect(unused_must_use)]
+/// returned::<poll::Line<'p, Deferred, Deferred, PL>>();
+/// #[expect(unused_must_use)]
+/// returned::<poll::Biunion<'p, Deferred, Deferred, Deferred, PU>>();
+/// #[expect(unused_must_use)]
+/// returned::<poll::LineBuilder<'_, '_, DefaultThread>>();
+/// #[expect(unused_must_use)]
+/// returned::<poll::BiunionBuilder<'_, '_, DefaultThread>>();
+/// #[expect(unused_must_use)]
+/// returned::<Select<(), ()>>();
+/// #[expect(unused_must_use)]
+/// returned::<Spawn<()>>();
+/// #[expect(unused_must_use)]
+/// returned::<Accept<()>>();
+/// #[expect(unused_must_use)]
+/// returned::<TryPush<()>>();
+/// # }
+/// ```
+pub struct DroppedRest;
+
 /// We can only [Get](crate::graph::Get) a connection as a `dyn Trait`, a concrete type is not
 /// something we can box as.
 ///

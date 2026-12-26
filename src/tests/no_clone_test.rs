@@ -67,9 +67,13 @@ fn pull_chain_moves_data_and_signals() {
 
     writer.push(Message::Data(Owned(1))).unwrap();
     writer.push(Message::Flush(OwnedSignal)).unwrap();
+    drop(writer);
 
+    // There is no buffer to look in, and it doesn't pull.
+    assert_eq!(crate::Reader::poll(&mut reader).unwrap(), None);
     assert_eq!(reader.pull().unwrap(), Message::Data(Owned(3)));
     assert_eq!(reader.pull().unwrap(), Message::Flush(OwnedSignal));
+    assert!(reader.pull().unwrap_err().is_closed());
 }
 
 #[test]

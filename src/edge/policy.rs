@@ -108,13 +108,20 @@ mod tests {
     use core::num::NonZeroUsize;
 
     #[test]
-    fn try_push_hands_back_when_full() {
-        let mut edge = FollowData::new(Bounded::new(1));
-        assert_eq!(edge.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
+    fn try_push_hands_data_back_when_full_and_forgets_it() {
+        let mut edge = FollowData::new(Bounded::new(0));
         assert_eq!(
-            edge.try_push(Message::Data(2)).unwrap(),
-            TryPush::Full(Message::Data(2))
+            edge.try_push(Message::Data(1)).unwrap(),
+            TryPush::Full(Message::Data(1))
         );
+        edge.inner.bound = 1;
+
+        // The data never got through, so this Flush doesn't follow any.
+        assert_eq!(
+            edge.try_push(Message::Flush("f".into())).unwrap(),
+            TryPush::Pushed
+        );
+        assert!(edge.inner.items.is_empty());
     }
 
     #[test]

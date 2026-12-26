@@ -38,86 +38,85 @@ impl<MessageType> Awaitable for Receiver<MessageType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::ErrorKind;
+    use crate::edge::sync::tests::{join_within, wait_until};
+    use crate::edge::waking::Sender;
     use crate::message::Message;
-    use crate::tests::support::{DEADLINE, deadline};
-    use std::thread;
+    use std::thread::{self, JoinHandle};
 
-    type Signal = &'static str;
+    type Msg = Message<usize, &'static str>;
 
-    fn pair() -> (
-        Parker,
-        Receiver<Message<usize, Signal>>,
-        Receiver<Message<usize, Signal>>,
-    ) {
+    /// Two edges of one parker, with a sender each.
+    fn pair() -> (Parker, [Receiver<Msg>; 2], [Sender<Msg>; 2]) {
         let parker = Parker::new();
-        let left = Receiver::new(parker.waker(), None);
-        let right = Receiver::new(parker.waker(), None);
-        (parker, left, right)
+        let edges = [(); 2].map(|()| Receiver::new(parker.waker(), None));
+        let senders = [edges[0].sender(), edges[1].sender()];
+        (parker, edges, senders)
+    }
+
+    /// Waits on its own thread, so that a wait which never ends fails instead of hanging.
+    fn wait(
+        parker: Parker,
+        edges: [Receiver<Msg>; 2],
+    ) -> JoinHandle<(Result<(), Error>, [Receiver<Msg>; 2])> {
+        thread::spawn(move || (wait_any(&parker, &[&edges[0], &edges[1]]), edges))
     }
 
     #[test]
-    fn wait_any_returns_when_left_has_data() -> Result<(), Error> {
-        let (parker, left, right) = pair();
-        let tx = left.sender();
-        let _keep = right.sender();
-        tx.push_back(Message::Data(1))?;
-        wait_any(&parker, &[&left, &right])?;
-        assert_eq!(left.poll()?, Some(Message::Data(1)));
-        Ok(())
+    fn wait_any_returns_when_either_edge_has_data() {
+        for side in 0..2 {
+            let (parker, edges, senders) = pair();
+            senders[side].push_back(Message::Data(1)).unwrap();
+            let (result, edges) = join_within(wait(parker, edges));
+            result.unwrap();
+            assert_eq!(edges[side].poll().unwrap(), Some(Message::Data(1)));
+        }
     }
 
     #[test]
-    fn wait_any_wakes_on_right_from_other_thread() -> Result<(), Error> {
-        let _deadline = deadline(DEADLINE);
-        let (parker, left, right) = pair();
-        let _keep = left.sender();
-        let tx = right.sender();
-        thread::scope(|s| -> Result<(), Error> {
-            s.spawn(move || tx.push_back(Message::Data(2)));
-            wait_any(&parker, &[&left, &right])?;
-            assert_eq!(right.poll()?, Some(Message::Data(2)));
-            Ok(())
-        })
+    fn wait_any_sleeps_until_either_edge_gets_data() {
+        for side in 0..2 {
+            let (parker, edges, senders) = pair();
+            let parked = parker.parked_probe();
+            let waiter = wait(parker, edges);
+            wait_until(parked);
+            senders[side].push_back(Message::Data(2)).unwrap();
+            let (result, edges) = join_within(waiter);
+            result.unwrap();
+            assert_eq!(edges[side].poll().unwrap(), Some(Message::Data(2)));
+        }
     }
 
     #[test]
     fn wait_any_closed_without_producers() {
-        let _deadline = deadline(DEADLINE);
-        let (parker, left, right) = pair();
-        let result = wait_any(&parker, &[&left, &right]);
-        assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+        let parker = Parker::new();
+        let edges = [(); 2].map(|()| Receiver::new(parker.waker(), None));
+        assert!(join_within(wait(parker, edges)).0.unwrap_err().is_closed());
     }
 
+    /// One edge closing leaves us waiting on the other, until that one closes too or has data.
     #[test]
-    fn wait_any_closed_after_last_sender_drops() -> Result<(), Error> {
-        let _deadline = deadline(DEADLINE);
-        let (parker, left, right) = pair();
-        let left_tx = left.sender();
-        let right_tx = right.sender();
-        thread::scope(|s| -> Result<(), Error> {
-            s.spawn(move || {
-                drop(left_tx);
-                drop(right_tx);
-            });
-            let result = wait_any(&parker, &[&left, &right]);
-            assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
-            Ok(())
-        })
-    }
+    fn wait_any_waits_for_the_last_open_edge() {
+        for push in [false, true] {
+            let (parker, edges, [first, last]) = pair();
+            let parked = parker.parked_probe();
+            let waiter = wait(parker, edges);
+            wait_until(&parked);
+            // Wakes it, and it goes back to sleep.
+            drop(first);
+            wait_until(|| parked() || waiter.is_finished());
+            assert!(!waiter.is_finished());
 
-    #[test]
-    fn wait_any_keeps_waiting_while_one_side_is_live() -> Result<(), Error> {
-        let _deadline = deadline(DEADLINE);
-        let (parker, left, right) = pair();
-        let left_tx = left.sender();
-        let right_tx = right.sender();
-        drop(left_tx);
-        thread::scope(|s| -> Result<(), Error> {
-            s.spawn(move || right_tx.push_back(Message::Flush("f")));
-            wait_any(&parker, &[&left, &right])?;
-            assert_eq!(right.poll()?, Some(Message::Flush("f")));
-            Ok(())
-        })
+            if push {
+                last.push_back(Message::Flush("f")).unwrap();
+            }
+            drop(last);
+            let (result, edges) = join_within(waiter);
+            if push {
+                result.unwrap();
+                assert_eq!(edges[1].poll().unwrap(), Some(Message::Flush("f")));
+            } else {
+                assert!(result.unwrap_err().is_closed());
+            }
+        }
     }
 }

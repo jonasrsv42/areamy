@@ -72,7 +72,6 @@ impl<OutletType: TryPushable + Schedule + Closeable> Rotate for Single<OutletTyp
 mod tests {
     use super::*;
     use crate::edge::sync::{Receiver, Sender};
-    use crate::error::ErrorKind;
     use crate::message::Message;
     use crate::wake::mock::counting_waker;
     use core::num::NonZeroUsize;
@@ -95,7 +94,7 @@ mod tests {
             Rotation::Complete
         );
         assert_eq!(single.suspended(), None);
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(1)));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(1))));
     }
 
     #[test]
@@ -112,10 +111,10 @@ mod tests {
         assert_eq!(single.suspended(), Some(0));
         // Still full: refused again, still held.
         assert_eq!(single.retry().unwrap(), Rotation::Suspended(0));
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(1)));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(1))));
         assert_eq!(single.retry().unwrap(), Rotation::Complete);
         assert_eq!(single.suspended(), None);
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(2)));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(2))));
         // Nothing held: retry has nothing to do.
         assert_eq!(single.retry().unwrap(), Rotation::Complete);
     }
@@ -126,9 +125,9 @@ mod tests {
         let _ = single.rotate(Message::Data(Owned(1))).unwrap();
         let _ = single.rotate(Message::Data(Owned(2))).unwrap();
         assert!(single.rotate(Message::Data(Owned(3))).is_err());
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(1)));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(1))));
         assert_eq!(single.retry().unwrap(), Rotation::Complete);
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(2)));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(2))));
     }
 
     #[test]
@@ -138,11 +137,22 @@ mod tests {
         let _ = single.rotate(Message::Data(Owned(2))).unwrap();
         single.close().unwrap();
         assert_eq!(single.suspended(), None);
-        assert_eq!(receiver.read_front().unwrap(), Message::Data(Owned(1)));
-        assert!(matches!(
-            receiver.read_front().unwrap_err().kind,
-            ErrorKind::Closed
-        ));
+        assert_eq!(receiver.poll().unwrap(), Some(Message::Data(Owned(1))));
+        assert!(receiver.poll().unwrap_err().is_closed());
+    }
+
+    #[test]
+    fn a_closed_edge_errors_without_holding() {
+        let (mut single, receiver) = single(1);
+        let _ = single.rotate(Message::Data(Owned(1))).unwrap();
+        let _ = single.rotate(Message::Data(Owned(2))).unwrap();
+        drop(receiver);
+        // First the held message, then a new one.
+        assert!(single.retry().unwrap_err().is_closed());
+        assert_eq!(single.suspended(), None);
+        let error = single.rotate(Message::Data(Owned(3))).unwrap_err();
+        assert!(error.is_closed());
+        assert_eq!(single.suspended(), None);
     }
 
     #[test]
@@ -153,7 +163,7 @@ mod tests {
         let _ = single.rotate(Message::Data(Owned(1))).unwrap();
         let _ = single.rotate(Message::Data(Owned(2))).unwrap();
         // The refusal owes the bound waker a wake at the next pop.
-        let _ = receiver.read_front().unwrap();
+        let _ = receiver.poll().unwrap();
         assert_eq!(wakes.load(Ordering::SeqCst), 1);
     }
 }

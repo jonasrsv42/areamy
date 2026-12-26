@@ -376,24 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn resume_yields_on_full_after_progress() {
-        let (mut fanout, receivers) = fan::<usize>(&[Some(1)]);
-        let other = receivers[0].sender();
-        other.push_back(Message::Data(0)).unwrap();
-        assert_eq!(
-            fanout.ready().unwrap().push(Message::Data(1)).unwrap(),
-            Rotation::Suspended(0)
-        );
-
-        // The consumer drained, but another producer refilled: `Full`, so yield, don't block.
-        receivers[0].poll().unwrap();
-        other.push_back(Message::Data(2)).unwrap();
-        let resumer = thread::spawn(move || fanout.resume(NODE).map(|rotation| (fanout, rotation)));
-        let (_fanout, rotation) = join_within(resumer).unwrap();
-        assert_eq!(rotation, Rotation::Suspended(0));
-    }
-
-    #[test]
     fn resume_blocks_on_stuck_until_a_pop_then_finishes() {
         let (mut fanout, receivers) = fan::<usize>(&[Some(1), None]);
         // Kept alive: dropping the last sender would close the edge.
@@ -417,15 +399,37 @@ mod tests {
 
     #[test]
     fn closed_edge_errors_without_suspending() {
-        let (mut fanout, mut receivers) = fan::<usize>(&[None, None, None]);
-        drop(receivers.remove(1));
+        for closed in 0..3 {
+            let (mut fanout, mut receivers) = fan::<usize>(&[None, None, None]);
+            drop(receivers.remove(closed));
 
-        let error = fanout.ready().unwrap().push(Message::Data(7)).unwrap_err();
-        assert!(error.is_closed());
-        assert_eq!(fanout.suspended(), None);
-        assert_eq!(receivers[0].poll().unwrap(), Some(Message::Data(7)));
-        // The edge after the closed one never got it.
-        assert_eq!(receivers[1].poll().unwrap(), None);
+            let error = fanout.ready().unwrap().push(Message::Data(7)).unwrap_err();
+            assert!(error.is_closed());
+            assert_eq!(fanout.suspended(), None);
+            // Those before the closed edge got it, and those after it never did.
+            for (index, receiver) in receivers.iter().enumerate() {
+                let expected = (index < closed).then_some(Message::Data(7));
+                assert_eq!(receiver.poll().unwrap(), expected);
+            }
+        }
+    }
+
+    /// The edge that refused the message closes, and then we try again.
+    #[test]
+    fn a_held_message_for_a_closed_edge_errors_and_is_dropped() {
+        for again in [Fanout::retry, |fanout: &mut Fanout<_>| fanout.resume(NODE)] {
+            let (mut fanout, mut receivers) = fan::<usize>(&[Some(1), None]);
+            receivers[0].sender().push_back(Message::Data(0)).unwrap();
+            assert_eq!(
+                fanout.ready().unwrap().push(Message::Data(7)).unwrap(),
+                Rotation::Suspended(0)
+            );
+            drop(receivers.remove(0));
+
+            assert!(again(&mut fanout).unwrap_err().is_closed());
+            assert_eq!(fanout.suspended(), None);
+            assert_eq!(receivers[0].poll().unwrap(), None);
+        }
     }
 
     /// Suspend at edge 1, drain it, and retry: the rotation must suspend again at `expected`,
@@ -463,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn resume_on_full_keeps_the_later_edges() {
+    fn resume_yields_on_full_and_keeps_the_later_edges() {
         let (mut fanout, receivers) = fan::<usize>(&[None, Some(1), None]);
         let other = receivers[1].sender();
         other.push_back(Message::Data(0)).unwrap();
@@ -472,10 +476,13 @@ mod tests {
             Rotation::Suspended(1)
         );
 
-        // Progress plus a refill: `Full`, so resume suspends again, still owing edge 2.
+        // The consumer took something but another producer refilled the edge: `Full`, so we don't
+        // block, and edge 2 is still owed its copy.
         receivers[1].poll().unwrap();
         other.push_back(Message::Data(0)).unwrap();
-        assert_eq!(fanout.resume(NODE).unwrap(), Rotation::Suspended(1));
+        let resumer = thread::spawn(move || fanout.resume(NODE).map(|rotation| (fanout, rotation)));
+        let (mut fanout, rotation) = join_within(resumer).unwrap();
+        assert_eq!(rotation, Rotation::Suspended(1));
         receivers[1].poll().unwrap();
         assert_eq!(fanout.retry().unwrap(), Rotation::Complete);
         assert_eq!(receivers[2].poll().unwrap(), Some(Message::Data(7)));
@@ -597,14 +604,16 @@ mod tests {
         for receiver in &receivers {
             fanout.add(Box::new(receiver.sender()));
         }
-        assert_eq!(
-            fanout.ready().unwrap().push(Message::Data(7)).unwrap(),
-            Rotation::Suspended(1)
-        );
+        let rotation = fanout.rotate(Message::Data(7)).unwrap();
+        assert_eq!(rotation, Rotation::Suspended(1));
+        assert!(rotation.is_suspended());
+        // A new message can't overtake the held one, and doesn't replace it either.
+        assert!(fanout.rotate(Message::Data(8)).is_err());
         receivers[1].poll().unwrap();
         assert_eq!(fanout.retry().unwrap(), Rotation::Complete);
         for receiver in &receivers {
             assert_eq!(receiver.poll().unwrap(), Some(Message::Data(7)));
+            assert_eq!(receiver.poll().unwrap(), None);
         }
     }
 

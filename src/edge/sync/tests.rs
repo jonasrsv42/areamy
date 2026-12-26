@@ -1,7 +1,7 @@
 use super::shared::Shared;
 use super::*;
 use crate::Trackable;
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use crate::graph::{Closeable, Get, Pushable, Schedule, TryPush, TryPushable};
 use crate::message::Message;
 use crate::poll;
@@ -15,6 +15,7 @@ use core::num::NonZeroUsize;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::task::Waker as SyncWaker;
 use core::time::Duration;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Instant;
 
@@ -27,6 +28,7 @@ fn bounded(bound: usize) -> Receiver<Message<usize>> {
 }
 
 /// Spin until `condition` holds; fails after `TIMEOUT` so a broken edge doesn't hang.
+#[track_caller]
 pub(crate) fn wait_until(condition: impl Fn() -> bool) {
     let deadline = Instant::now() + TIMEOUT;
     while !condition() {
@@ -36,20 +38,25 @@ pub(crate) fn wait_until(condition: impl Fn() -> bool) {
 }
 
 /// Join a thread, failing instead of hanging if it never finishes.
+#[track_caller]
 pub(crate) fn join_within<T>(handle: thread::JoinHandle<T>) -> T {
     wait_until(|| handle.is_finished());
     handle.join().unwrap()
 }
 
-fn is_closed(result: Result<(), Error>) -> bool {
-    matches!(
-        result,
-        Err(Error {
-            kind: ErrorKind::Closed,
-            ..
-        })
-    )
+fn is_closed<T>(result: Result<T, Error>) -> bool {
+    matches!(result, Err(e) if e.is_closed())
 }
+
+/// Every read that waits, with what it left us with.
+pub(crate) const READS: [fn(&Receiver<Message<usize>>) -> Result<Vec<Message<usize>>, Error>; 3] = [
+    |rx| rx.read_front().map(|message| vec![message]),
+    |rx| rx.read_all(),
+    |rx| {
+        rx.wait_front()?;
+        Ok(rx.poll()?.into_iter().collect())
+    },
+];
 
 #[test]
 fn try_push_full_at_bound() {
@@ -69,7 +76,9 @@ fn pop_makes_room() {
     let rx = bounded(1);
     let mut tx = rx.sender();
     assert_eq!(tx.try_push_back(Message::Data(1)).unwrap(), TryPush::Pushed);
+    assert!(!rx.is_empty().unwrap());
     assert_eq!(rx.read_front().unwrap(), Message::Data(1));
+    assert!(rx.is_empty().unwrap());
     assert_eq!(tx.try_push_back(Message::Data(2)).unwrap(), TryPush::Pushed);
 }
 
@@ -179,13 +188,7 @@ fn closed_beats_full() {
     let mut tx = rx.sender();
     tx.push_back(Message::Data(1)).unwrap();
     rx.close().unwrap();
-    assert!(matches!(
-        tx.try_push_back(Message::Data(2)),
-        Err(Error {
-            kind: ErrorKind::Closed,
-            ..
-        })
-    ));
+    assert!(is_closed(tx.try_push_back(Message::Data(2))));
 }
 
 #[test]
@@ -198,8 +201,10 @@ fn blocking_push_waits_for_read_front() {
     let producer = thread::spawn(move || tx.push_back(Message::Data(2)));
 
     wait_until(|| rx.producers_waiting() == 1);
-    // Still blocked: the second message isn't queued yet.
-    assert_eq!(rx.len().unwrap(), 1);
+    // Woken while the edge is full, as when another producer took the slot: it waits on.
+    first.shared.not_full.notify_all();
+    thread::sleep(Duration::from_millis(20));
+    assert_eq!((rx.len().unwrap(), rx.producers_waiting()), (1, 1));
 
     assert_eq!(rx.read_front().unwrap(), Message::Data(1));
     join_within(producer).unwrap();
@@ -248,31 +253,32 @@ fn read_all_wakes_every_blocked_producer() {
 }
 
 #[test]
-fn receiver_close_releases_blocked_producer() {
-    let rx = bounded(1);
-    // Kept alive: dropping the last sender would close the edge.
-    let first = rx.sender();
-    first.push_back(Message::Data(1)).unwrap();
-    let tx = rx.sender();
-    let producer = thread::spawn(move || tx.push_back(Message::Data(2)));
+fn a_closing_receiver_releases_every_blocked_producer() {
+    // `close` hands the receiver back, since its drop closes too.
+    let closes: [fn(Receiver<Message<usize>>) -> Option<Receiver<Message<usize>>>; 2] = [
+        |rx| {
+            rx.close().unwrap();
+            Some(rx)
+        },
+        |rx| {
+            drop(rx);
+            None
+        },
+    ];
+    for close in closes {
+        let rx = bounded(1);
+        // Kept alive: dropping the last sender would close the edge.
+        let first = rx.sender();
+        first.push_back(Message::Data(1)).unwrap();
+        let blocked = [rx.sender(), rx.sender()]
+            .map(|tx| thread::spawn(move || tx.push_back(Message::Data(2))));
 
-    wait_until(|| rx.producers_waiting() == 1);
-    rx.close().unwrap();
-    assert!(is_closed(join_within(producer)));
-}
-
-#[test]
-fn receiver_drop_releases_blocked_producer() {
-    let rx = bounded(1);
-    // Kept alive: dropping the last sender would close the edge.
-    let first = rx.sender();
-    first.push_back(Message::Data(1)).unwrap();
-    let tx = rx.sender();
-    let producer = thread::spawn(move || tx.push_back(Message::Data(2)));
-
-    wait_until(|| rx.producers_waiting() == 1);
-    drop(rx);
-    assert!(is_closed(join_within(producer)));
+        wait_until(|| rx.producers_waiting() == 2);
+        let _rx = close(rx);
+        for producer in blocked {
+            assert!(is_closed(join_within(producer)));
+        }
+    }
 }
 
 /// One producer finishing doesn't end the others: a blocked producer stays blocked until room,
@@ -293,7 +299,7 @@ fn sender_close_leaves_other_producers_open() {
     assert_eq!(rx.read_front().unwrap(), Message::Data(1));
     join_within(producer).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(2));
-    assert!(is_closed(rx.read_front().map(drop)));
+    assert!(is_closed(rx.poll()));
 }
 
 /// Close, clone-after-close, close again and drop, across threads: every producer counts once,
@@ -318,7 +324,7 @@ fn release_accounting_holds_under_races() {
                 drop(c);
             });
         });
-        assert!(is_closed(rx.read_front().map(drop)));
+        assert!(is_closed(rx.poll()));
         assert_eq!(rx.state().unwrap(), State::Exhausted);
     }
 }
@@ -326,19 +332,22 @@ fn release_accounting_holds_under_races() {
 /// Pushes through a closed handle fail, and its clones are done too: they can't reopen it.
 #[test]
 fn a_closed_sender_and_its_clones_are_done() {
-    let _deadline = deadline(DEADLINE);
     let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     let other = rx.sender();
     tx.close().unwrap();
-    let clone = tx.clone();
-    assert!(is_closed(tx.push_back(Message::Data(1))));
-    assert!(is_closed(clone.push_back(Message::Data(1))));
-    // The other producer keeps the edge open.
+    let mut clone = tx.clone();
+    for handle in [&mut tx, &mut clone] {
+        assert!(is_closed(handle.push_back(Message::Data(1))));
+        assert!(is_closed(handle.try_push_back(Message::Data(1))));
+    }
+    // Each only counts out once, so the other producer still keeps the edge open.
+    tx.close().unwrap();
+    drop((tx, clone));
     other.push_back(Message::Data(2)).unwrap();
-    assert_eq!(rx.read_front().unwrap(), Message::Data(2));
-    drop((clone, other));
-    assert!(is_closed(rx.read_front().map(drop)));
+    assert_eq!(rx.poll().unwrap(), Some(Message::Data(2)));
+    drop(other);
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -412,12 +421,17 @@ fn _assert_receiver_send() {
     require_send::<Receiver<Message<usize>>>();
 }
 
+/// Implemented twice for a `Sync` type, so that naming the impl below is ambiguous.
+trait NotSync<Which> {
+    fn check() {}
+}
+impl<T> NotSync<()> for T {}
+impl<T: Sync> NotSync<u8> for T {}
+
+/// Two threads can't read at once. This doesn't compile if they could.
 #[test]
-fn roundtrip() {
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-    tx.push_back(Message::Data(42)).unwrap();
-    assert_eq!(rx.read_front().unwrap(), Message::Data(42));
+fn a_receiver_is_not_sync() {
+    <Receiver<Message<usize>> as NotSync<_>>::check();
 }
 
 #[test]
@@ -425,34 +439,59 @@ fn dropping_last_sender_closes_receiver() {
     let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(tx);
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
+}
+
+/// Every blocking read against every way that its wait can end.
+#[test]
+fn a_waiting_read_ends_with_a_push_or_the_last_close() {
+    // Each hands the sender back unless it drops it, since the drop would end the wait too.
+    let ends: [(
+        fn(Sender<Message<usize>>) -> Option<Sender<Message<usize>>>,
+        bool,
+    ); 4] = [
+        (|tx| tx.push_back(Message::Data(1)).map(|()| tx).ok(), true),
+        (
+            |mut tx| tx.try_push_back(Message::Data(1)).map(|_| tx).ok(),
+            true,
+        ),
+        (|mut tx| tx.close().map(|()| tx).ok(), false),
+        (
+            |tx| {
+                drop(tx);
+                None
+            },
+            false,
+        ),
+    ];
+    for read in READS {
+        for (end, pushes) in ends {
+            let rx = Receiver::<Message<usize>>::new();
+            let tx = rx.sender();
+            let reader = thread::spawn(move || read(&rx));
+            wait_until(|| tx.shared.inner.lock().unwrap().consumer_waiting);
+            let _tx = end(tx);
+            let result = join_within(reader);
+            if pushes {
+                assert_eq!(result.unwrap(), vec![Message::Data(1)]);
+            } else {
+                assert!(is_closed(result));
+            }
+        }
+    }
 }
 
 #[test]
-fn dropping_last_sender_unblocks_waiting_receiver() {
-    let _deadline = deadline(DEADLINE);
+fn state_is_ready_until_empty_then_exhausted_once_nothing_can_arrive() {
     let rx = Receiver::<Message<usize>>::new();
+    assert_eq!(rx.state().unwrap(), State::Exhausted, "no sender yet");
     let tx = rx.sender();
-
-    let received = Arc::new(AtomicBool::new(false));
-    let received_clone = received.clone();
-
-    let reader = thread::spawn(move || {
-        let result = rx.read_front();
-        received_clone.store(true, Ordering::SeqCst);
-        result
-    });
-
-    thread::sleep(Duration::from_millis(50));
-    assert!(!received.load(Ordering::SeqCst));
-
-    drop(tx);
-
-    let result = reader.join().unwrap();
-    assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+    assert_eq!(rx.state().unwrap(), State::Idle);
+    tx.push_back(Message::Data(1)).unwrap();
+    rx.close().unwrap();
+    assert_eq!(rx.state().unwrap(), State::Ready, "closed with a message");
+    rx.poll().unwrap();
+    assert_eq!(rx.state().unwrap(), State::Exhausted, "closed by us");
 }
 
 #[test]
@@ -460,10 +499,7 @@ fn dropping_receiver_closes_sender() {
     let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     drop(rx);
-    assert!(matches!(
-        tx.push_back(Message::Data(1)).unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(tx.push_back(Message::Data(1))));
 }
 
 #[test]
@@ -481,10 +517,7 @@ fn multi_sender_only_closes_on_last_drop() {
 
     drop(tx3);
 
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -504,10 +537,7 @@ fn explicit_close_on_sender() {
     let rx = Receiver::<Message<usize>>::new();
     let mut tx = rx.sender();
     tx.close().unwrap();
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
     tx.close().unwrap();
 }
 
@@ -516,10 +546,7 @@ fn explicit_close_on_receiver() {
     let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
     rx.close().unwrap();
-    assert!(matches!(
-        tx.push_back(Message::Data(1)).unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(tx.push_back(Message::Data(1))));
     rx.close().unwrap();
 }
 
@@ -533,10 +560,7 @@ fn buffered_data_readable_after_sender_drop() {
 
     assert_eq!(rx.read_front().unwrap(), Message::Data(1));
     assert_eq!(rx.read_front().unwrap(), Message::Data(2));
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -554,7 +578,7 @@ fn poll_returns_closed_after_sender_drop_and_drain() {
     drop(tx);
 
     assert_eq!(rx.poll().unwrap(), Some(Message::Data(1)));
-    assert!(matches!(rx.poll().unwrap_err().kind, ErrorKind::Closed));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -575,10 +599,7 @@ fn closeable_trait_closes_edge() {
     Closeable::close(closeable.as_mut()).unwrap();
 
     assert_eq!(rx.read_front().unwrap(), Message::Data(1));
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -607,18 +628,6 @@ fn dyn_sink_try_push_hands_back_on_full_bounded_edge() {
 }
 
 #[test]
-fn get_dyn_closeable_returns_working_handle() {
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-    let handle: Box<DynSink<'static, Message<usize>>> = Get::get(&tx).unwrap();
-    // Original tx still alive — handle is an additional clone.
-    drop(handle);
-    // tx still alive, edge still open.
-    tx.push_back(Message::Data(1)).unwrap();
-    assert_eq!(rx.read_front().unwrap(), Message::Data(1));
-}
-
-#[test]
 fn dropping_boxed_pushable_decrements_count() {
     let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
@@ -626,95 +635,22 @@ fn dropping_boxed_pushable_decrements_count() {
     drop(tx);
     assert_eq!(rx.poll().unwrap(), None);
     drop(handle);
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
-}
-
-#[test]
-fn wait_front_unblocked_by_last_sender_drop() {
-    let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-
-    let reached = Arc::new(AtomicBool::new(false));
-    let reached_clone = reached.clone();
-
-    let waiter = thread::spawn(move || {
-        let result = rx.wait_front();
-        reached_clone.store(true, Ordering::SeqCst);
-        result
-    });
-
-    thread::sleep(Duration::from_millis(50));
-    assert!(!reached.load(Ordering::SeqCst));
-
-    drop(tx);
-
-    let result = waiter.join().unwrap();
-    assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
-}
-
-#[test]
-fn read_all_unblocked_by_last_sender_drop() {
-    let _deadline = deadline(DEADLINE);
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-
-    let reached = Arc::new(AtomicBool::new(false));
-    let reached_clone = reached.clone();
-
-    let reader = thread::spawn(move || {
-        let result = rx.read_all();
-        reached_clone.store(true, Ordering::SeqCst);
-        result
-    });
-
-    thread::sleep(Duration::from_millis(50));
-    assert!(!reached.load(Ordering::SeqCst));
-
-    drop(tx);
-
-    let result = reader.join().unwrap();
-    assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
-}
-
-#[test]
-fn push_back_after_explicit_sender_close_returns_closed() {
-    let rx = Receiver::<Message<usize>>::new();
-    let mut tx = rx.sender();
-    tx.close().unwrap();
-    assert!(matches!(
-        tx.push_back(Message::Data(1)).unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
 fn receiver_moved_cross_thread_reads() {
     let rx = Receiver::<Message<usize>>::new();
     let tx = rx.sender();
-
-    let reader = thread::spawn(move || {
-        let mut got = Vec::new();
-        loop {
-            match rx.read_front() {
-                Ok(Message::Data(v)) => got.push(v),
-                Err(e) if e.is_closed() => break,
-                other => panic!("unexpected {:?}", other),
-            }
-        }
-        got
-    });
+    let reader = thread::spawn(move || core::iter::from_fn(|| rx.read_front().ok()).collect());
 
     for i in 0..3 {
         tx.push_back(Message::Data(i)).unwrap();
     }
     drop(tx);
 
-    let got = reader.join().unwrap();
-    assert_eq!(got, vec![0, 1, 2]);
+    let got: Vec<_> = join_within(reader);
+    assert_eq!(got, (0..3).map(Message::Data).collect::<Vec<_>>());
 }
 
 #[test]
@@ -729,26 +665,13 @@ fn receiver_first_then_last_sender_drop_is_safe() {
 }
 
 #[test]
-fn drop_both_ends_immediately() {
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-    drop(rx);
-    drop(tx);
-    // Constructing and tearing down a channel with no traffic
-    // must not panic, leak, or deadlock.
-}
-
-#[test]
 fn get_on_receiver_mints_sender() {
     let rx = Receiver::<Message<usize>>::new();
     let mut pushable: Box<DynSink<'static, Message<usize>>> = Get::get(&rx).unwrap();
     pushable.push(Message::Data(9)).unwrap();
     assert_eq!(rx.read_front().unwrap(), Message::Data(9));
     drop(pushable);
-    assert!(matches!(
-        rx.read_front().unwrap_err().kind,
-        ErrorKind::Closed
-    ));
+    assert!(is_closed(rx.poll()));
 }
 
 #[test]
@@ -765,17 +688,11 @@ fn cross_thread_fan_in() {
     drop(tx);
 
     for h in handles {
-        h.join().unwrap();
+        join_within(h);
     }
 
-    let mut got = Vec::new();
-    loop {
-        match rx.read_front() {
-            Ok(Message::Data(v)) => got.push(v),
-            Err(e) if e.is_closed() => break,
-            other => panic!("unexpected {:?}", other),
-        }
-    }
+    let mut got = Message::data_from_iter(rx.read_all().unwrap().into_iter());
+    assert!(is_closed(rx.poll()));
     got.sort();
     assert_eq!(got, vec![0, 1, 2, 3, 4]);
 }
@@ -1127,6 +1044,49 @@ fn wakes_run_after_unlocking() {
         path(rx, tx);
         assert_eq!(unlocked.free.load(Ordering::SeqCst), 1);
     }
+}
+
+/// Pushes from inside its own wake until it is refused again, and keeps what that refusal said.
+#[derive(Default)]
+struct Retry {
+    tx: Mutex<Option<Sender<Message<usize>>>>,
+    refusals: Mutex<Vec<TryPush<Message<usize>>>>,
+}
+
+impl Wake for Retry {
+    fn wake(self: Arc<Self>) {
+        let mut tx = self.tx.lock().unwrap();
+        let Some(tx) = tx.as_mut() else { return };
+        assert_eq!(tx.try_push_back(Message::Data(2)).unwrap(), TryPush::Pushed);
+        let refusal = tx.try_push_back(Message::Data(3)).unwrap();
+        self.refusals.lock().unwrap().push(refusal);
+    }
+}
+
+/// The pop has moved on before it wakes, so a refusal from inside the wake counts for the next pop.
+/// If it were `Stuck` then nobody would wake that sender again.
+#[test]
+fn a_sender_refused_inside_its_wake_is_woken_by_the_next_pop() {
+    let rx = bounded(1);
+    let mut tx = rx.sender();
+    let retry = Arc::new(Retry::default());
+    Schedule::schedule(&mut tx, bundle(SyncWaker::from(retry.clone())));
+    assert_eq!(tx.try_push_back(Message::Data(1)).unwrap(), TryPush::Pushed);
+    let refusal = tx.try_push_back(Message::Data(2)).unwrap();
+    assert_eq!(refusal, TryPush::Full(Message::Data(2)));
+    *retry.tx.lock().unwrap() = Some(tx);
+
+    // On its own thread, so that a wake under the lock fails instead of hanging.
+    let pops = thread::spawn(move || {
+        rx.poll().unwrap();
+        rx.poll().unwrap();
+        rx
+    });
+    let _rx = join_within(pops);
+    let full = || TryPush::Full(Message::Data(3));
+    assert_eq!(*retry.refusals.lock().unwrap(), vec![full(), full()]);
+    // The waker holds the sender, which holds the waker.
+    let _tx = retry.tx.lock().unwrap().take();
 }
 
 /// Park until woken; fail instead of hanging if the wake never comes.

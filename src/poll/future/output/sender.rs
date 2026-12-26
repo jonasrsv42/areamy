@@ -11,11 +11,15 @@ use core::task::{Context, Poll};
 use core::time::Duration;
 
 /// Where the async fn writes its output.
-pub struct Sender<T>(pub(super) Rc<Shared<T>>);
+pub struct Sender<T> {
+    pub(super) shared: Rc<Shared<T>>,
+}
 
 impl<T> Clone for Sender<T> {
     fn clone(&self) -> Self {
-        Self(self.0.clone())
+        Self {
+            shared: self.shared.clone(),
+        }
     }
 }
 
@@ -35,7 +39,7 @@ impl<T> Sender<T> {
         timeout: Duration,
     ) -> impl Future<Output = Result<Option<T>, Error>> + '_ {
         let mut item = Some(item);
-        let mut alarm = self.0.timers.alarm(deadline_after(timeout));
+        let mut alarm = self.shared.timers.alarm(deadline_after(timeout));
         poll_fn(move |cx| match self.poll_send(&mut item, cx) {
             Poll::Ready(sent) => Poll::Ready(sent.map(|()| None)),
             // A send that waits leaves the item here, so we can hand it back when time runs out.
@@ -47,9 +51,9 @@ impl<T> Sender<T> {
     /// wakes you when there is room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let armed = {
-            let mut inner = self.0.borrow()?;
+            let mut inner = self.shared.borrow()?;
             if self
-                .0
+                .shared
                 .bound
                 .is_some_and(|bound| inner.buffer.len() >= bound.get())
             {
@@ -59,7 +63,7 @@ impl<T> Sender<T> {
             mem::take(&mut inner.armed)
         };
         if armed {
-            self.0.output.wake();
+            self.shared.output.wake();
         }
         Ok(Accept::Accepted)
     }
@@ -73,9 +77,9 @@ impl<T> Sender<T> {
         match self.try_send(value) {
             Ok(Accept::Accepted) => Poll::Ready(Ok(())),
             // Nothing else runs on this thread before we have parked, so the next pop sees it.
-            Ok(Accept::Full(value)) => match self.0.borrow() {
+            Ok(Accept::Full(value)) => match self.shared.borrow() {
                 Ok(mut inner) => {
-                    inner.waiters.park(cx.waker(), &self.0.home);
+                    inner.waiters.park(cx.waker(), &self.shared.home);
                     *item = Some(value);
                     Poll::Pending
                 }

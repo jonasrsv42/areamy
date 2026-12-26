@@ -124,7 +124,10 @@ mod tests {
     }
 
     /// Maps a counter's `n` to `2n + offset`, so two counters stay distinguishable.
-    struct Tag<P>(P, usize);
+    struct Tag<P> {
+        parent: P,
+        offset: usize,
+    }
 
     impl<P: Threaded> Threaded for Tag<P> {
         type ThreadId = P::ThreadId;
@@ -138,8 +141,8 @@ mod tests {
         type Message = Message<usize, SignalType>;
 
         fn pull(&mut self) -> Result<Message<usize, SignalType>, Error> {
-            Ok(match self.0.pull()? {
-                Message::Data(n) => Message::Data(2 * n + self.1),
+            Ok(match self.parent.pull()? {
+                Message::Data(n) => Message::Data(2 * n + self.offset),
                 other => other,
             })
         }
@@ -153,8 +156,18 @@ mod tests {
             .bounded(NonZeroUsize::MIN)
             .build(MockWaitLine::new(1));
         // `a` yields evens, `b` odds. Whoever pushes second is refused (`Full`) every round.
-        let line = work::Pulled::of(Tag(a, 0)).via(line).unwrap();
-        let line = work::Pulled::of(Tag(b, 1)).via(line).unwrap();
+        let line = work::Pulled::of(Tag {
+            parent: a,
+            offset: 0,
+        })
+        .via(line)
+        .unwrap();
+        let line = work::Pulled::of(Tag {
+            parent: b,
+            offset: 1,
+        })
+        .via(line)
+        .unwrap();
         let mut reader = line.reader().unwrap();
 
         // A parent blocking on the owner's input, filled by its sibling, would deadlock here.

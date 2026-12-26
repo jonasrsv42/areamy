@@ -70,17 +70,21 @@ mod tests {
     }
 
     /// Pending once, then ready with the value.
-    struct Staged<T>(Option<T>, bool);
+    struct Staged<T> {
+        value: Option<T>,
+        polled: bool,
+    }
+
     impl<T: Unpin> Future for Staged<T> {
         type Output = Result<T, Error>;
         fn poll(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-            if self.1 {
-                match self.0.take() {
+            if self.polled {
+                match self.value.take() {
                     Some(value) => Poll::Ready(Ok(value)),
                     None => Poll::Pending,
                 }
             } else {
-                self.1 = true;
+                self.polled = true;
                 Poll::Pending
             }
         }
@@ -96,9 +100,13 @@ mod tests {
 
     #[test]
     fn waits_for_slowest_arm() {
-        let mut fut = Box::pin(try_join(Staged(Some(1usize), false), async {
-            Ok::<_, Error>(2usize)
-        }));
+        let mut fut = Box::pin(try_join(
+            Staged {
+                value: Some(1usize),
+                polled: false,
+            },
+            async { Ok::<_, Error>(2usize) },
+        ));
         assert!(matches!(poll_once(&mut fut), Poll::Pending));
         assert!(matches!(poll_once(&mut fut), Poll::Ready(Ok((1, 2)))));
     }
@@ -146,7 +154,13 @@ mod tests {
     fn nesting_gives_n_arity() {
         let mut fut = Box::pin(try_join(
             async { Ok::<_, Error>(1usize) },
-            try_join(Staged(Some("mid"), false), async { Ok::<_, Error>(3.0f32) }),
+            try_join(
+                Staged {
+                    value: Some("mid"),
+                    polled: false,
+                },
+                async { Ok::<_, Error>(3.0f32) },
+            ),
         ));
         assert!(matches!(poll_once(&mut fut), Poll::Pending));
         assert!(matches!(

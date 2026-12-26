@@ -7,15 +7,15 @@ pub fn read_until<MessageType: PartialEq>(
     pullable: &mut impl Pullable<Message = MessageType>,
     condition: MessageType,
 ) -> Result<Vec<MessageType>, Error> {
-    let mut a = Vec::new();
+    let mut messages = Vec::new();
     loop {
         let message = pullable.pull()?;
 
         if message == condition {
-            return Ok(a);
+            return Ok(messages);
         }
 
-        a.push(message)
+        messages.push(message)
     }
 }
 

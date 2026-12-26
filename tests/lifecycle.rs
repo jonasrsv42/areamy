@@ -144,7 +144,8 @@ fn build_graph<'params>(
     tx: mpsc::Sender<GraphEvent>,
     generation: usize,
 ) -> GenerationHandles<'params> {
-    // Pull segment on the main thread.
+    // Pull segment. It runs on the work thread, since `Pulled` moves it into the work graph. Only
+    // the writer stays with us.
     let buffer = WriterBuffer::new();
     let writer = buffer.writer().unwrap();
     let pull_line = buffer.then(PullIdentity::new());
@@ -160,9 +161,8 @@ fn build_graph<'params>(
     let mut poll_thread = poll::Thread::<PollThread>::new();
     let mut poll_node = poll_thread.line(double).input().output();
 
-    // Sink-side `Receiver` on the main thread, drained by a helper
-    // thread so the orchestrator can verify real data flowed in
-    // each generation.
+    // Sink-side `Receiver`, drained by a helper thread so the
+    // orchestrator can verify real data flowed in each generation.
     let sink_recv = sync::Receiver::new();
     bridged.pushes(&poll_node).unwrap();
     poll_node.pushes(&sink_recv).unwrap();
@@ -206,11 +206,11 @@ fn build_graph<'params>(
     }
 }
 
-/// Tear down the current generation: close the writer so the cascade
-/// propagates through the graph, join the bundle (blocks until every
-/// thread has exited), then join the drain thread (which exits when
-/// it sees Closed on the sink-side Receiver). Returns the values the
-/// drain thread observed.
+/// Tear down the current generation: close the writer (the failed
+/// graph closes its other edges by itself), join the bundle (blocks
+/// until every thread has exited), then join the drain thread (which
+/// exits when it sees Closed on the sink-side Receiver). Returns the
+/// values the drain thread observed.
 fn teardown(mut gen_handles: GenerationHandles<'_>) -> Vec<usize> {
     let _ = Closeable::close(&mut gen_handles.writer);
     let _ = gen_handles.bundle.join();

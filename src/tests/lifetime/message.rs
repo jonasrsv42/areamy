@@ -9,7 +9,7 @@ use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::poll;
 use crate::poll::future::{Input, input, output};
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::{Join, ThreadBundle};
 use crate::work;
 use crate::writer::pull::WriterBuffer;
@@ -76,8 +76,8 @@ fn owning_chain_carries_borrowed_messages() {
 #[test]
 fn pushes_carry_borrowed_messages_between_threads() {
     let _deadline = deadline(DEADLINE);
-    let text = String::from("path=home");
-    let cue = String::from("end");
+    let text = &String::from("path=home");
+    let cue = &String::from("end");
 
     let mut feed = work::Line::of(Trim::default());
     let mut writer = work::Writer::of(&feed).unwrap();
@@ -102,18 +102,18 @@ fn pushes_carry_borrowed_messages_between_threads() {
     bundle.add(router.stream::<RouteThread>());
     bundle.add(merge.stream::<MergeThread>());
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         writer
             .push(Message::Data(Cell::new(text.as_str())))
             .unwrap();
-        writer.push(Message::Flush(Cue(&cue))).unwrap();
+        writer.push(Message::Flush(Cue(cue))).unwrap();
         writer.close().unwrap();
 
         // The sides race into the merge, so only the set of messages is fixed.
         let mut words = Vec::new();
-        while let Ok(message) = output.read_front() {
+        while let Ok(message) = next(|| output.poll()) {
             match message {
                 Message::Data(word) => words.push(word.get()),
                 signal => assert_eq!(signal, Message::Flush(Cue("end"))),
@@ -181,9 +181,9 @@ async fn alternate<'a>(
 #[test]
 fn poll_nodes_carry_borrowed_messages() {
     let _deadline = deadline(DEADLINE);
-    let text = String::from(" path ");
-    let note = String::from("home");
-    let cue = String::from("end");
+    let text = &String::from(" path ");
+    let note = &String::from("home");
+    let cue = &String::from("end");
 
     let mut thread = poll::Thread::<PollThread>::new();
     let head = thread.line(trim).input();
@@ -197,17 +197,20 @@ fn poll_nodes_carry_borrowed_messages() {
     merge.pushes(&output).unwrap();
     thread.add(merge);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = thread.start(s);
 
         left.push(Message::Data(Cell::new(text.as_str()))).unwrap();
         right.push(Message::Data(Cell::new(note.as_str()))).unwrap();
         for word in ["path", "home"] {
-            assert_eq!(output.read_front().unwrap(), Message::Data(Cell::new(word)));
+            assert_eq!(
+                next(|| output.poll()).unwrap(),
+                Message::Data(Cell::new(word))
+            );
             assert_eq!(seen.read().unwrap(), Message::Data(Cell::new(word)));
         }
-        left.push(Message::Flush(Cue(&cue))).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Flush(Cue("end")));
+        left.push(Message::Flush(Cue(cue))).unwrap();
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Flush(Cue("end")));
 
         left.close().unwrap();
         right.close().unwrap();
@@ -220,8 +223,8 @@ fn poll_nodes_carry_borrowed_messages() {
 #[test]
 fn borrowed_messages_bridge_work_and_poll() {
     let _deadline = deadline(DEADLINE);
-    let text = String::from("path = home");
-    let cue = String::from("end");
+    let text = &String::from("path = home");
+    let cue = &String::from("end");
 
     let mut router = work::Bifurcation::of(SplitKey::default());
     let mut writer = work::Writer::of(&router).unwrap();
@@ -245,16 +248,19 @@ fn borrowed_messages_bridge_work_and_poll() {
     bundle.add(tail.stream::<MergeThread>());
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         writer
             .push(Message::Data(Cell::new(text.as_str())))
             .unwrap();
-        writer.push(Message::Flush(Cue(&cue))).unwrap();
+        writer.push(Message::Flush(Cue(cue))).unwrap();
         for (output, word) in [(&keys, "path"), (&values, "home")] {
-            assert_eq!(output.read_front().unwrap(), Message::Data(Cell::new(word)));
-            assert_eq!(output.read_front().unwrap(), Message::Flush(Cue("end")));
+            assert_eq!(
+                next(|| output.poll()).unwrap(),
+                Message::Data(Cell::new(word))
+            );
+            assert_eq!(next(|| output.poll()).unwrap(), Message::Flush(Cue("end")));
         }
 
         writer.close().unwrap();

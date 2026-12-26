@@ -2,7 +2,7 @@
 
 use super::mock::{BorrowingBifurcation, BorrowingBiunion, BorrowingLine, LifetimeThread};
 use crate::edge::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::ThreadBundle;
 use crate::work;
 use crate::{
@@ -25,14 +25,14 @@ fn line_work_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         input.push(Message::Data(4)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(12));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(12));
 
         input.push(Message::Data(7)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(21));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(21));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -64,15 +64,15 @@ fn multi_thread_shared_borrow() {
     bundle.add(thread_a);
     bundle.add(thread_b);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         // 2 → ×3 (thread_a) → 6 → ×3 (thread_b) → 18
         input.push(Message::Data(2)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(18));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(18));
 
         input.push(Message::Data(5)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(45));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(45));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -100,14 +100,14 @@ fn biunion_work_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         left.push(Message::Data(1)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(11)); // 1 + 10
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(11)); // 1 + 10
 
         right.push(Message::Data(2)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(20)); // 2 * 10
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(20)); // 2 * 10
 
         left.close().unwrap();
         right.close().unwrap();
@@ -138,14 +138,14 @@ fn bifurcation_work_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         writer.push(Message::Data(3)).unwrap();
         writer.push(Message::Data(7)).unwrap();
 
-        assert_eq!(low.read_front().unwrap(), Message::Data(3));
-        assert_eq!(high.read_front().unwrap(), Message::Data(7));
+        assert_eq!(next(|| low.poll()).unwrap(), Message::Data(3));
+        assert_eq!(next(|| high.poll()).unwrap(), Message::Data(7));
 
         writer.close().unwrap();
         assert!(handle.join().errors().is_empty());

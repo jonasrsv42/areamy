@@ -4,7 +4,7 @@ use crate::error::Error;
 use crate::graph::{Schedule, TryPush};
 use crate::poll;
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::Join;
 use crate::wake;
 use crate::work;
@@ -59,15 +59,15 @@ fn async_fan_out_via_sync_bridge() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         // 5 → sync Double → 10 → node_a PollDouble → 20
         //   → node_b PollDouble → 40
         //   → node_c PollDouble → 40
         writer.push(Message::Data(5))?;
-        assert_eq!(output_b.read_front()?, Message::Data(40));
-        assert_eq!(output_c.read_front()?, Message::Data(40));
+        assert_eq!(next(|| output_b.poll())?, Message::Data(40));
+        assert_eq!(next(|| output_c.poll())?, Message::Data(40));
 
         writer.close()?;
         let errors = handle.join().errors();
@@ -118,16 +118,16 @@ fn merge_two_parents_into_child() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_a).add(sync_b).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         // writer_a: 5 → Double → 10 → PollDouble → 20 → PollDouble → 40
         writer_a.push(Message::Data(5))?;
-        assert_eq!(output.read_front()?, Message::Data(40));
+        assert_eq!(next(|| output.poll())?, Message::Data(40));
 
         // writer_b: 3 → Double → 6 → PollDouble → 12 → PollDouble → 24
         writer_b.push(Message::Data(3))?;
-        assert_eq!(output.read_front()?, Message::Data(24));
+        assert_eq!(next(|| output.poll())?, Message::Data(24));
 
         writer_a.close()?;
         writer_b.close()?;
@@ -188,18 +188,18 @@ fn merge_three_parents_via_linked() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         // writer_a: 1 → Double → 2 → PollDouble → 4
         //   → linked PollDouble → 8 → child PollDouble → 16
         writer_a.push(Message::Data(1))?;
-        assert_eq!(output.read_front()?, Message::Data(16));
+        assert_eq!(next(|| output.poll())?, Message::Data(16));
 
         // writer_c: 2 → Double → 4 → PollDouble → 8
         //   → linked PollDouble → 16 → child PollDouble → 32
         writer_c.push(Message::Data(2))?;
-        assert_eq!(output.read_front()?, Message::Data(32));
+        assert_eq!(next(|| output.poll())?, Message::Data(32));
 
         writer_a.close()?;
         writer_b.close()?;
@@ -229,7 +229,7 @@ fn node_sink_deferred_output() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         writer.push(Message::Data(5))?;
@@ -302,7 +302,7 @@ fn async_only_multiple_sinks() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         writer_a.push(Message::Data(1))?;
@@ -392,7 +392,7 @@ fn node_direct_sink_moves_output_and_closes() -> Result<(), Error> {
     let mut writer = node.writer()?;
     async_thread.add(node);
 
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = async_thread.start(s);
 
         writer.push(Message::Data(Moved("a")))?;

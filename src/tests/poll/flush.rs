@@ -3,7 +3,7 @@
 use crate::error::Error;
 use crate::poll;
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::work;
 use crate::{
     Accept, Closeable, DefaultThread, Message, Pushable, Pushes, Streams, ThreadBundle, Via, Writes,
@@ -139,7 +139,7 @@ fn flush_waits_for_routine_ready() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         // Send data then flush
@@ -151,10 +151,10 @@ fn flush_waits_for_routine_ready() -> Result<(), Error> {
         writer.push(Message::Flush("segment-1".into()))?;
 
         // Data(20) arrives at child (PollDouble) → 40
-        assert_eq!(output.read_front()?, Message::Data(40));
+        assert_eq!(next(|| output.poll())?, Message::Data(40));
 
         // Flush signal arrives at child after handshake completes
-        assert_eq!(output.read_front()?, Message::Flush("segment-1".into()));
+        assert_eq!(next(|| output.poll())?, Message::Flush("segment-1".into()));
 
         // Verify handshake completed exactly once
         assert_eq!(*flush_count.lock().unwrap(), 1);
@@ -263,7 +263,7 @@ fn multi_flush_then_close() -> Result<(), Error> {
 
     let mut bundle = ThreadBundle::new();
     bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
+    std::thread::scope(move |s| -> Result<(), Error> {
         let handle = bundle.start(s);
 
         // Segment 1: Data(1), Data(2), Flush
@@ -274,8 +274,8 @@ fn multi_flush_then_close() -> Result<(), Error> {
         writer.push(Message::Data(2))?;
         writer.push(Message::Flush("s1".into()))?;
 
-        assert_eq!(output.read_front()?, Message::Data(12));
-        assert_eq!(output.read_front()?, Message::Flush("s1".into()));
+        assert_eq!(next(|| output.poll())?, Message::Data(12));
+        assert_eq!(next(|| output.poll())?, Message::Flush("s1".into()));
 
         // Segment 2: Data(3), Flush
         // Double: 3→6. Batch accumulates 6.
@@ -284,8 +284,8 @@ fn multi_flush_then_close() -> Result<(), Error> {
         writer.push(Message::Data(3))?;
         writer.push(Message::Flush("s2".into()))?;
 
-        assert_eq!(output.read_front()?, Message::Data(12));
-        assert_eq!(output.read_front()?, Message::Flush("s2".into()));
+        assert_eq!(next(|| output.poll())?, Message::Data(12));
+        assert_eq!(next(|| output.poll())?, Message::Flush("s2".into()));
 
         // Close: flush() called (accumulator=0, nothing emitted).
         // poll() returns Ready → close propagates.

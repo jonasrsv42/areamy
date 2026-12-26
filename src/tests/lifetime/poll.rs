@@ -9,7 +9,7 @@ use crate::edge::sync::Receiver;
 use crate::graph::{Add, Get};
 use crate::poll;
 use crate::tests::mock::WakingOutput;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::ThreadBundle;
 use crate::wake::LocalWaker;
 use crate::work;
@@ -39,14 +39,14 @@ fn line_poll_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         input.push(Message::Data(2)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(10));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(10));
 
         input.push(Message::Data(3)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(15));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(15));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -85,14 +85,14 @@ fn biunion_poll_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         left.push(Message::Data(3)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(10)); // 3 + 7
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(10)); // 3 + 7
 
         right.push(Message::Data(2)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(14)); // 2 * 7
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(14)); // 2 * 7
 
         left.close().unwrap();
         right.close().unwrap();
@@ -138,15 +138,15 @@ fn poll_async_parent_chain_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         // 1 → ×4 (a) → 4 → ×4 (b) → 16
         input.push(Message::Data(1)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(16));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(16));
 
         input.push(Message::Data(3)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(48));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(48));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -188,11 +188,11 @@ fn poll_borrowed_output_sink() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         input.push(Message::Data(6)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(12));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(12));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -234,12 +234,12 @@ fn poll_node_input_from_borrowed_parent() {
     bundle.add(work_thread);
     bundle.add(poll_thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         // 3 → work_line ×2 → 6 → poll_node ×2 → 12
         input.push(Message::Data(3)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(12));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(12));
 
         input.close().unwrap();
         assert!(handle.join().errors().is_empty());

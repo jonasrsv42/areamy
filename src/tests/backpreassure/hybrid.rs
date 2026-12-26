@@ -70,7 +70,7 @@ fn a_stalled_sink_stops_pull_work_and_poll_stages_back_to_the_writer() {
     let pushed = Arc::new(AtomicUsize::new(0));
     let counter = pushed.clone();
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         let writing = s.spawn(move || {
             for value in 0..COUNT {

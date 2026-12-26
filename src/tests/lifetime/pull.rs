@@ -3,7 +3,7 @@
 
 use super::mock::{BorrowingLine, LifetimeThread};
 use crate::edge::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::ThreadBundle;
 use crate::work;
 use crate::writer::pull::WriterBuffer;
@@ -31,12 +31,12 @@ fn line_pull_borrowed() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         // Two ×4 stages = ×16
         writer.push(Message::Data(1)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(16));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(16));
 
         writer.close().unwrap();
         assert!(handle.join().errors().is_empty());

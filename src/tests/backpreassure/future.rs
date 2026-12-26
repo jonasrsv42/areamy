@@ -88,7 +88,7 @@ fn a_stalled_bounded_line_holds_its_bounds_and_loses_nothing() {
     let pushed = Arc::new(AtomicUsize::new(0));
     let counter = pushed.clone();
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         let writing = s.spawn(move || {
             for value in 0..COUNT {
@@ -146,7 +146,7 @@ fn a_flush_lands_behind_sends_waiting_for_room() {
     let pushed = Arc::new(AtomicUsize::new(0));
     let pushes = pushed.clone();
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         let writing = s.spawn(move || {
             for value in 0..COUNT {
@@ -197,7 +197,7 @@ fn closing_while_a_send_waits_shuts_down() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         push(&mut writer, Message::Data(0));
         let waiting = stopped(&sends);
@@ -242,7 +242,7 @@ fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         push(&mut writer, Message::Data(0));
         let deadline = Instant::now() + TIMEOUT;
@@ -341,7 +341,7 @@ fn a_stalled_bounded_biunion_holds_each_side_to_its_bounds() {
         let pushed = Arc::new(AtomicUsize::new(0));
         let counter = pushed.clone();
 
-        thread::scope(|s| {
+        thread::scope(move |s| {
             let handle = bundle.start(s);
             let writing = s.spawn(move || {
                 for value in 0..COUNT {
@@ -373,7 +373,7 @@ fn a_bounded_biunion_serves_both_sides_through_one_output() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         let left = s.spawn(move || {
             for value in 0..COUNT {
@@ -417,7 +417,7 @@ fn futures_parked_with_their_own_waker_are_woken_through_it() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    thread::scope(|s| {
+    thread::scope(move |s| {
         let handle = bundle.start(s);
         let writing = s.spawn(move || {
             for value in 0..COUNT {

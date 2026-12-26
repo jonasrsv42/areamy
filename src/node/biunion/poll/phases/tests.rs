@@ -190,6 +190,8 @@ struct Bounded {
     refused: Inputs<bool, bool>,
     wakers: Inputs<LocalWaker>,
     flushed: bool,
+    /// `try_send` calls on either side, readable after the routine moves into a node.
+    offers: Rc<Cell<usize>>,
 }
 
 impl Bounded {
@@ -203,6 +205,7 @@ impl Bounded {
             },
             wakers,
             flushed: false,
+            offers: Rc::default(),
         }
     }
 
@@ -219,6 +222,7 @@ impl Bounded {
 
 impl crate::TrySend<usize, biunion::Left> for Bounded {
     fn try_send(&mut self, message: usize) -> Result<Accept<usize>, Error> {
+        self.offers.set(self.offers.get() + 1);
         if self.full(true) {
             self.refused.left = true;
             return Ok(Accept::Full(message));
@@ -230,6 +234,7 @@ impl crate::TrySend<usize, biunion::Left> for Bounded {
 
 impl crate::TrySend<usize, biunion::Right> for Bounded {
     fn try_send(&mut self, message: usize) -> Result<Accept<usize>, Error> {
+        self.offers.set(self.offers.get() + 1);
         if self.full(false) {
             self.refused.right = true;
             return Ok(Accept::Full(message));
@@ -1062,6 +1067,57 @@ fn left_holding_never_stops_right() {
 #[test]
 fn right_holding_never_stops_left() {
     one_side_holding_never_stops_the_other::<Right>();
+}
+
+/// From when S reads a signal until that is downstream, neither side is read.
+fn a_signal_on_its_way_out_holds_back_both_sides<S: TestSide>() {
+    for signal in [Message::Flush("s".into()), Message::Marker("s".into())] {
+        let mut offers = Rc::default();
+        let mut b = Biunion::draining_into(
+            |wakers| {
+                let routine = Bounded::new(Room::Shared(8), wakers);
+                offers = routine.offers.clone();
+                routine
+            },
+            edge::sync::Receiver::bounded(NonZeroUsize::MIN),
+        );
+        let mut cx = noop_context();
+        S::upstream(&mut b).push_back(Message::Data(1)).unwrap();
+        S::upstream(&mut b).push_back(signal.clone()).unwrap();
+        S::upstream(&mut b).push_back(Message::Data(2)).unwrap();
+        let other = Message::Data(5);
+        S::Other::upstream(&mut b).push_back(other).unwrap();
+
+        let poll_both = |b: &mut Biunion<Bounded>| {
+            assert!(S::poll(b).unwrap().is_pending());
+            assert!(S::Other::poll(b).unwrap().is_pending());
+        };
+        poll_both(&mut b);
+        assert_eq!(offers.get(), 1);
+        let _ = b.work.poll(&mut cx).unwrap();
+        poll_both(&mut b);
+        assert_eq!(offers.get(), 1);
+        // 1 fills the edge, and the signal is refused.
+        let _ = b.output.poll(&mut cx).unwrap();
+        poll_both(&mut b);
+        assert_eq!(offers.get(), 1);
+
+        assert_eq!(b.received(), data::<S>([1]));
+        let _ = b.output.poll(&mut cx).unwrap();
+        assert_eq!(b.received(), [signal]);
+        poll_both(&mut b);
+        assert_eq!(offers.get(), 3);
+    }
+}
+
+#[test]
+fn lefts_signal_on_its_way_out_holds_back_both_sides() {
+    a_signal_on_its_way_out_holds_back_both_sides::<Left>();
+}
+
+#[test]
+fn rights_signal_on_its_way_out_holds_back_both_sides() {
+    a_signal_on_its_way_out_holds_back_both_sides::<Right>();
 }
 
 fn held_message_lands_after_the_other_sides_flush<S: TestSide>() {

@@ -3,7 +3,7 @@
 
 use super::mock::{BorrowingLine, LifetimeThread};
 use crate::edge::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, deadline, next};
 use crate::thread::ThreadBundle;
 use crate::work;
 use crate::writer::pull::WriterBuffer;
@@ -25,11 +25,11 @@ fn work_writer_of_borrowed_line() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         writer.push(Message::Data(4)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(12));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(12));
 
         writer.close().unwrap();
         assert!(handle.join().errors().is_empty());
@@ -59,12 +59,12 @@ fn work_writer_from_buffer_with_borrowed_pull() {
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);
 
-    std::thread::scope(|s| {
+    std::thread::scope(move |s| {
         let handle = bundle.start(s);
 
         // 1 → ×2 (pull) → 2 → ×2 (work) → 4
         writer.push(Message::Data(1)).unwrap();
-        assert_eq!(output.read_front().unwrap(), Message::Data(4));
+        assert_eq!(next(|| output.poll()).unwrap(), Message::Data(4));
 
         writer.close().unwrap();
         assert!(handle.join().errors().is_empty());

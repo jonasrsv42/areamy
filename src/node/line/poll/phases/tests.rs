@@ -547,10 +547,15 @@ fn poll_returns_closed_on_closed_input() {
     line.upstream.close().unwrap();
 
     // Fast close: Input detects closed → CloseReady directly,
-    // skipping the Flushing/poll-routine cycle. Work is irrelevant.
+    // skipping the Flushing/poll-routine cycle.
     let result = line.input.poll(&mut cx);
     assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
     assert!(line.output_woken.get(), "Input must wake Output on close");
+
+    // The routine is not polled again.
+    let result = line.work.poll(&mut cx);
+    assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+    assert_eq!(line.work.shared.borrow().work.target.poll_count, 0);
 
     // Output drains buffered output (none here) and closes downstream.
     let result = line.output.poll(&mut cx);
@@ -979,9 +984,9 @@ fn a_flush_before_a_close_lands_under_backpressure() {
     );
 }
 
-/// While Forwarding, Input offers the routine nothing and Drive doesn't poll it.
+/// While a signal is on its way out, Input offers the routine nothing and Drive doesn't poll it.
 #[test]
-fn forwarding_holds_input_and_drive() {
+fn a_signal_on_its_way_out_holds_input_and_drive() {
     let downstream = edge::sync::Receiver::bounded(NonZeroUsize::MIN);
     let mut counts = None;
     let mut node = Parked::with(
@@ -1001,10 +1006,15 @@ fn forwarding_holds_input_and_drive() {
         Message::Flush("f".into()),
         Message::Data(5),
     ]);
-    node.emit();
     let (sent, polled) = (sends.get(), polls.get());
 
     let mut cx = noop_context();
+    // Flushed, but Output has not run yet.
+    let _ = node.input.poll(&mut cx).unwrap();
+    let _ = node.work.poll(&mut cx).unwrap();
+    assert_eq!((sends.get(), polls.get()), (sent, polled));
+
+    node.emit();
     let _ = node.input.poll(&mut cx).unwrap();
     let _ = node.work.poll(&mut cx).unwrap();
     node.emit();

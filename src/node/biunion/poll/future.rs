@@ -67,7 +67,7 @@ mod tests {
     use crate::poll;
     use crate::poll::future::{Input, Receiver, Sender};
     use crate::poll::{Either, race};
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::tests::support::{DEADLINE, deadline, next};
     use crate::thread::ThreadBundle;
     use crate::{
         At, Closeable, Message, Pushable, Pushes, Trackable, Writes, biunion as biu, sync,
@@ -116,16 +116,16 @@ mod tests {
         let mut bundle = ThreadBundle::new();
         bundle.add(thread);
 
-        std::thread::scope(|s| {
+        std::thread::scope(move |s| {
             let handle = bundle.start(s);
             for segment in 0..2 {
                 left_input.push(Message::Data(segment)).unwrap();
                 left_input
                     .push(Message::Flush(Trackable::new("f")))
                     .unwrap();
-                assert_eq!(output.read_front().unwrap(), Message::Data(segment));
+                assert_eq!(next(|| output.poll()).unwrap(), Message::Data(segment));
                 assert_eq!(
-                    output.read_front().unwrap(),
+                    next(|| output.poll()).unwrap(),
                     Message::Flush(Trackable::new("f"))
                 );
             }

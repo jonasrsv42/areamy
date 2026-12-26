@@ -1,7 +1,7 @@
 //! Hands the poll thread its woken nodes, a batch at a time.
 //!
 //! A batch is everything woken since the last one, newest first and each node at most once. Expired
-//! timers are added between batches. A node that wakes itself waits for the next batch, so nobody
+//! timers wake between batches. A node that wakes itself waits for the next batch, so nobody
 //! starves.
 
 use super::treiber::{Link, TreiberStack};
@@ -45,18 +45,21 @@ pub(crate) struct Consumer {
     stack: Arc<TreiberStack>,
     /// What is left of the batch we are going through.
     batch: Link,
-    /// Expired ones are pushed between batches.
+    /// Expired ones wake between batches.
     timers: Timers,
     /// Where we sleep when no node is woken. Every push from another thread ends the sleep.
     ///
-    /// Local pushes and timers don't. They run inside polls on this very thread, and we don't poll
-    /// while asleep. This is only sound because [Local](super::Local), its wakers and timers, and
-    /// the consumer are `!Send` and hence stay on one thread. A local push during a park would
-    /// never be served.
+    /// Local pushes and new timers don't. They are made on this very thread, which is then awake.
+    /// This is only sound because [Local](super::Local), its wakers and timers, and the consumer
+    /// are `!Send` and hence stay on one thread. A local push during a park would never be served.
     parker: Parker,
 }
 
 impl Consumer {
+    pub(crate) fn timers(&self) -> &Timers {
+        &self.timers
+    }
+
     /// The next id to poll. Sleeps while there is none.
     #[allow(clippy::should_implement_trait)]
     pub(crate) fn next(&mut self) -> NodeId {
@@ -77,8 +80,8 @@ impl Consumer {
         if let Some(id) = self.stack.next(&mut self.batch) {
             return Some(id);
         }
-        // We push the expired ones right before we take, so they come first in the next batch.
-        self.timers.expire(|id| self.stack.push(id));
+        // The expired ones wake right before we take, so they come first in the next batch.
+        self.timers.expire();
         self.batch = self.stack.take();
         self.stack.next(&mut self.batch)
     }
@@ -254,117 +257,32 @@ mod tests {
 
     // ---- timers ----
 
-    /// The first boundary pushes it, coalescing with init's push of 2.
-    #[test]
-    fn a_timer_armed_before_init_fires_with_the_first_batch() {
-        let (uninit, local, _) = unstarted();
-        local.context(2).timer.schedule_at(past());
-        let mut s = uninit.init(4);
-        assert_eq!(s.woken(), [0, 1, 2, 3]);
-    }
-
-    /// A timer arms for any id: one past the graph is checked only when it fires, and dropped.
-    #[test]
-    fn a_timer_past_the_graph_is_dropped_when_it_fires() {
-        let (mut s, local, _, _) = Scheduler::started(BITS + 2);
-        local.context(BITS + 2).timer.schedule_at(past());
-        assert!(s.woken().is_empty());
-    }
-
-    #[test]
-    fn an_expired_timer_comes_out_without_parking() {
-        let _deadline = deadline(DEADLINE);
-        let (mut s, local, _, _) = Scheduler::started(14);
-        local.context(13).timer.schedule_at(past());
-        assert_eq!(s.next(), 13);
-    }
-
-    #[test]
-    fn a_timer_due_now_fires_at_the_next_boundary() {
-        let (mut s, local, _, _) = Scheduler::started(4);
-        // The boundary reads the clock later; it never goes back.
-        local.context(2).timer.schedule_at(Instant::now());
-        assert_eq!(s.woken(), [2]);
-    }
-
     /// Pushed in deadline order (each `past()` is later), so out in reverse.
     #[test]
     fn every_expired_timer_comes_out_once() {
         let (mut s, local, _, _) = Scheduler::started(4);
         for id in [3, 1, 2, 1] {
-            local.context(id).timer.schedule_at(past());
+            local.context(id).wake_at(past());
         }
         assert_eq!(s.woken(), [2, 1, 3]);
     }
 
     #[test]
-    fn an_expired_timer_on_an_id_still_queued_polls_it_once() {
+    fn timers_and_local_work_do_not_starve_each_other() {
         let (mut s, local, _, _) = Scheduler::started(4);
-        wake(&s, 3);
-        assert_eq!(s.try_next(), Some(3));
-        // Queued: the timer's push coalesces.
-        wake(&s, 2);
-        local.context(2).timer.schedule_at(past());
-        assert_eq!(s.woken(), [2]);
-    }
-
-    #[test]
-    fn an_expired_timer_is_not_starved_by_busy_local_work() {
-        let (mut s, local, _, _) = Scheduler::started(4);
-        local.context(3).timer.schedule_at(past());
-        // 0 wakes itself every poll: the stack is never empty.
-        wake(&s, 0);
-        let polled: Vec<_> = (0..3)
-            .filter_map(|_| {
-                let id = s.try_next();
-                if id == Some(0) {
-                    wake(&s, 0);
-                }
-                id
-            })
-            .collect();
-        // Pushed at the boundary after 0's wake: out first.
-        assert_eq!(polled, [3, 0, 0]);
-    }
-
-    #[test]
-    fn the_earlier_of_two_timers_on_one_id_fires() {
-        let _deadline = deadline(DEADLINE);
-        let (mut s, local, _, _) = Scheduler::started(6);
-        let start = Instant::now();
-        local
-            .context(5)
-            .timer
-            .schedule_at(start + Duration::from_millis(20));
-        local
-            .context(5)
-            .timer
-            .schedule_at(start + Duration::from_secs(60));
-        assert_eq!(s.next(), 5);
-        let elapsed = start.elapsed();
-        assert!(elapsed >= Duration::from_millis(20), "{elapsed:?}");
-        assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
-    }
-
-    #[test]
-    fn a_cancelled_timer_never_fires() {
-        let (mut s, local, _, _) = Scheduler::started(14);
-        drop(local.context(13).timer.arm(past()));
-        assert!(s.woken().is_empty());
-        assert_eq!(s.timers.earliest(), None);
-    }
-
-    #[test]
-    fn cancelling_one_of_two_timers_leaves_the_other_firing() {
-        let (mut s, local, _, _) = Scheduler::started(3);
-        let guard = local
-            .context(1)
-            .timer
-            .arm(Instant::now() + Duration::from_secs(60));
-        local.context(2).timer.schedule_at(past());
-        drop(guard);
-        assert_eq!(s.woken(), [2]);
-        assert_eq!(s.timers.earliest(), None);
+        // Each poll of 0 wakes it again, and each poll of 3 arms a timer that is already due.
+        let again = |s: &Consumer, id| match id {
+            0 => wake(s, 0),
+            _ => local.context(3).wake_at(past()),
+        };
+        again(&s, 0);
+        again(&s, 3);
+        let polled = [(); 4].map(|()| {
+            let id = s.try_next().unwrap();
+            again(&s, id);
+            id
+        });
+        assert_eq!(polled, [3, 0, 3, 0]);
     }
 
     #[test]
@@ -372,7 +290,7 @@ mod tests {
         let _deadline = deadline(DEADLINE);
         let (mut s, local, producer, parked) = Scheduler::started(BITS + 3);
         let due = Instant::now() + Duration::from_secs(60);
-        local.context(1).timer.schedule_at(due);
+        local.context(1).wake_at(due);
         let handle = thread::spawn(move || {
             // Once it sleeps, so this wake is what releases it.
             wait_until(parked);
@@ -382,13 +300,5 @@ mod tests {
         handle.join().unwrap();
         // Out early, the timer still armed.
         assert_eq!(s.timers.earliest(), Some(due));
-    }
-
-    #[test]
-    fn a_timer_and_a_remote_wake_due_together_poll_once() {
-        let (mut s, local, producer, _) = Scheduler::started(BITS + 3);
-        local.context(1).timer.schedule_at(Instant::now());
-        producer.push(1);
-        assert_eq!(s.woken(), [1]);
     }
 }

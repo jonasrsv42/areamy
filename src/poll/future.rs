@@ -21,7 +21,6 @@
 //! To wait on two things at the same time use [race](fn@super::race) or
 //! [try_join](fn@super::try_join).
 
-mod deadline;
 pub mod input;
 pub mod output;
 mod waiters;

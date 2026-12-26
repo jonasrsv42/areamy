@@ -1,4 +1,4 @@
-/// Which cell of the deadline heap. A type of its own, so that we can't mix it up with a node id.
+/// Which cell of the deadline heap. A type of its own, so that we can't mix it up with other numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(transparent)]
 pub(crate) struct CellId(usize);

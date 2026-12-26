@@ -33,6 +33,6 @@ pub fn channel<T>(
     home: Context,
     bound: Option<NonZeroUsize>,
 ) -> (Sender<T>, Receiver<T>) {
-    let shared = Rc::new(Shared::new(input, home.wake, home.timer, bound));
+    let shared = Rc::new(Shared::new(input, home.wake, home.timers, bound));
     (Sender(shared.clone()), Receiver(shared))
 }

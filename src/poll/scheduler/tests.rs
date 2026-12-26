@@ -1,5 +1,7 @@
 use super::*;
 use crate::edge::sync::tests::wait_until;
+use crate::poll::Context;
+use crate::poll::timer::Alarm;
 use crate::tests::support::{DEADLINE, allocations, deadline, live_bytes};
 use crate::wake::LocalWaker;
 use ::core::sync::atomic::{AtomicBool, Ordering};
@@ -45,6 +47,12 @@ const _: () = {
     let _: fn() = <Local as NotSync<_>>::check;
     let _: fn() = <LocalWaker as NotSend<_>>::check;
     let _: fn() = <LocalWaker as NotSync<_>>::check;
+    let _: fn() = <Context as NotSend<_>>::check;
+    let _: fn() = <Context as NotSync<_>>::check;
+    let _: fn() = <Timers as NotSend<_>>::check;
+    let _: fn() = <Timers as NotSync<_>>::check;
+    let _: fn() = <Alarm as NotSend<_>>::check;
+    let _: fn() = <Alarm as NotSync<_>>::check;
 };
 
 #[test]
@@ -145,11 +153,10 @@ fn a_scheduler_frees_all_it_made() {
             producer.push(id);
             waker.wake();
         }
-        local.context(1).timer.schedule_at(Instant::now());
+        local.context(1).wake_at(Instant::now());
         local
             .context(2)
-            .timer
-            .schedule_at(Instant::now() + Duration::from_secs(60));
+            .wake_at(Instant::now() + Duration::from_secs(60));
         // Newest first: the due timer, pushed at the boundary, then the wakes, each local one
         // coalesced into its remote one.
         assert_eq!(consumer.woken(), [1, len - 1, BITS * BITS + 1, BITS + 1, 0]);
@@ -284,7 +291,7 @@ fn three_threads_serve_every_wake(
         }
         match rng.below(16) {
             0 => local.context(id).wake.local.wake(),
-            1 => local.context(id).timer.schedule_at(Instant::now()),
+            1 => local.context(id).wake_at(Instant::now()),
             _ => {}
         }
     }
@@ -349,20 +356,22 @@ fn ping_pong_serves_every_wake_of(len: usize) {
     assert!(consumer.woken().is_empty());
 }
 
-/// Timers alone drive the consumer, through one timed park after another.
 #[test]
-fn timer_ping_pong_wakes_through_timed_parks() {
+fn timed_parks_end_at_the_earliest_deadline() {
     let _deadline = deadline(DEADLINE);
-    let len = BITS + 3;
-    let (mut consumer, local, _, _) = Scheduler::started(len);
+    let (mut consumer, local, _, _) = Scheduler::started(2);
+    // Within the test's own deadline, so that a park until this one fails the assert below.
+    local.context(0).wake_at(Instant::now() + DEADLINE / 2);
     let mut rng = Rng(3);
-    for _ in 0..100 {
-        let id = rng.below(len);
+    for _ in 0..20 {
         let start = Instant::now();
         let delay = Duration::from_micros(rng.below(1_000) as u64);
-        local.context(id).timer.schedule_at(start + delay);
-        assert_eq!(consumer.next(), id);
-        assert!(start.elapsed() >= delay);
-        assert!(consumer.woken().is_empty());
+        local.context(1).wake_at(start + delay);
+        assert_eq!(consumer.next(), 1);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed >= delay && elapsed < Duration::from_secs(1),
+            "{elapsed:?}"
+        );
     }
 }

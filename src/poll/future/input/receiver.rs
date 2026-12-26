@@ -2,10 +2,11 @@ use super::Input;
 use super::shared::Shared;
 use crate::closed;
 use crate::error::Error;
-use crate::poll::future::deadline::Deadline;
+use crate::poll::limit::deadline_after;
 use alloc::rc::Rc;
 use core::future::{Future, poll_fn};
 use core::mem;
+use core::pin::Pin;
 use core::task::{Context, Poll};
 use core::time::Duration;
 
@@ -25,18 +26,14 @@ impl<T> Receiver<T> {
     }
 
     /// The next item, or `None` if nothing came within `timeout` of this call.
-    ///
-    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
-    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn recv_with_timeout(
         &self,
         timeout: Duration,
     ) -> impl Future<Output = Result<Option<Input<T>>, Error>> + '_ {
-        let mut deadline = Deadline::after(timeout);
-        poll_fn(move |cx| {
-            deadline
-                .poll(self.poll_take(cx), &self.0.timer)
-                .map(Option::transpose)
+        let mut alarm = self.0.timers.alarm(deadline_after(timeout));
+        poll_fn(move |cx| match self.poll_take(cx) {
+            Poll::Ready(item) => Poll::Ready(item.map(Some)),
+            Poll::Pending => Pin::new(&mut alarm).poll(cx).map(|()| Ok(None)),
         })
     }
 

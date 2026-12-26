@@ -1,24 +1,27 @@
-pub(crate) mod deadline;
-mod guard;
+mod alarm;
+mod deadline;
 mod key;
 
-pub use guard::TimerGuard;
-pub(crate) use key::TimerKey;
+pub(crate) use alarm::Alarm;
 
-use crate::poll::graph::NodeId;
 use deadline::DeadlineHeap;
+use key::TimerKey;
 
 use alloc::rc::Rc;
 use core::cell::RefCell;
+use core::task::Waker;
 use std::time::Instant;
 
-/// All the timers of one poll thread, in one heap.
-///
-/// It is borrowed for one call at a time and runs none of the user's code meanwhile, so borrows
-/// never overlap. For the same reason the `wake` given to [Self::expire] must not touch the timers.
+/// All the timers of one poll thread. Clones share them, and so do the nodes of the thread.
 #[derive(Clone)]
 pub(crate) struct Timers {
-    heap: Rc<RefCell<DeadlineHeap>>,
+    /// It is borrowed for one call at a time and runs none of the user's code meanwhile, so borrows
+    /// never overlap. A waker can be the user's code, also when we clone or drop it, so we do that
+    /// outside of the borrow.
+    //
+    // TODO: keep `cx.local_waker()` instead, once std has it on stable (`local_waker`). A timer on
+    // this thread then wakes without the atomics of a waker that is made for other threads.
+    heap: Rc<RefCell<DeadlineHeap<Waker>>>,
 }
 
 impl Timers {
@@ -28,116 +31,174 @@ impl Timers {
         }
     }
 
+    /// A future that is ready at `deadline`.
+    pub(crate) fn alarm(&self, deadline: Instant) -> Alarm {
+        Alarm::new(self.clone(), deadline)
+    }
+
     /// When the next timer is due.
     pub(crate) fn earliest(&self) -> Option<Instant> {
         self.heap.borrow_mut().peek()
     }
 
-    /// Calls `wake` for the node of each expired timer, earliest first.
-    pub(crate) fn expire(&self, mut wake: impl FnMut(NodeId)) {
-        let mut heap = self.heap.borrow_mut();
-        // `peek` throws away dead entries, so we only read the clock when there is a live one.
-        if heap.peek().is_some() {
-            let now = Instant::now();
-            while let Some(id) = heap.pop(now) {
-                wake(id);
-            }
-        }
-    }
-}
-
-/// Gets one node polled again at a later time.
-#[derive(Clone)]
-pub struct Timer {
-    id: NodeId,
-    timers: Timers,
-}
-
-impl Timer {
-    pub(crate) fn new(id: NodeId, timers: &Timers) -> Self {
-        Self {
-            id,
-            timers: timers.clone(),
+    /// Wakes everyone whose timer has expired, earliest first. This can run the user's code.
+    pub(crate) fn expire(&self) {
+        // `earliest` throws away dead entries, so we only read the clock when there is a live one.
+        if self.earliest().is_some() {
+            self.expire_by(Instant::now());
         }
     }
 
-    /// Poll the node again at `deadline`.
-    pub fn schedule_at(&self, deadline: Instant) {
-        self.register(deadline);
+    /// [Self::expire] for those due by `now`.
+    pub(crate) fn expire_by(&self, now: Instant) {
+        while let Some(waker) = self.pop(now) {
+            waker.wake();
+        }
     }
 
-    /// Poll the node again at `deadline`, unless the guard is dropped before that.
-    #[must_use = "dropping the guard cancels the timer"]
-    pub fn arm(&self, deadline: Instant) -> TimerGuard {
-        TimerGuard::new(self.clone(), self.register(deadline))
+    /// A call of its own, so that the borrow ends before we wake.
+    fn pop(&self, now: Instant) -> Option<Waker> {
+        self.heap.borrow_mut().pop(now)
     }
 
-    fn register(&self, deadline: Instant) -> TimerKey {
-        self.timers.heap.borrow_mut().register(self.id, deadline)
+    pub(super) fn register(&self, waker: Waker, deadline: Instant) -> TimerKey {
+        self.heap.borrow_mut().register(waker, deadline)
+    }
+
+    /// Wake `waker` instead, from now on.
+    fn retarget(&self, key: TimerKey, waker: &Waker) {
+        // Usually it is the same one again, and then we save cloning it. This only compares
+        // pointers, so it runs none of the user's code.
+        let same = |old: &Waker| old.will_wake(waker);
+        if self.heap.borrow().target(key).is_some_and(same) {
+            return;
+        }
+        let waker = waker.clone();
+        // Named, so that it is dropped after the borrow has ended.
+        let _old = self.heap.borrow_mut().retarget(key, waker);
     }
 
     /// Call off a timer. One that already fired is ignored.
-    pub(crate) fn cancel(&self, key: TimerKey) {
-        self.timers.heap.borrow_mut().cancel(key);
-    }
-
-    /// True if both poll the same node. The id alone can't tell, since a poll thread that runs
-    /// inside another numbers its nodes from 0 too.
-    #[cfg(any(test, debug_assertions))]
-    pub(crate) fn same_target(&self, other: &Timer) -> bool {
-        self.id == other.id && Rc::ptr_eq(&self.timers.heap, &other.timers.heap)
-    }
-}
-
-/// Mocks for tests. Other crates get them with the `testing` feature, which should only be enabled
-/// from `[dev-dependencies]`.
-#[cfg(any(test, feature = "testing"))]
-pub mod mock {
-    use super::{Timer, Timers};
-
-    /// It takes deadlines but never fires.
-    pub fn noop_timer() -> Timer {
-        Timer::new(0, &Timers::new())
+    fn cancel(&self, key: TimerKey) {
+        // Named, so that it is dropped after the borrow has ended.
+        let _waker = self.heap.borrow_mut().cancel(key);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::poll;
     use crate::poll::scheduler::Scheduler;
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::tests::support::allocations;
+    use crate::wake::mock::counting_waker;
+    use alloc::sync::Arc;
+    use alloc::task::Wake;
+    use core::cell::RefCell;
+    use core::future::Future;
+    use core::pin::Pin;
+    use core::sync::atomic::Ordering;
+    use core::task::{Context, Poll};
     use core::time::Duration;
+    use std::thread;
 
-    #[test]
-    fn schedule_at_drives_consumer() {
-        let _deadline = deadline(DEADLINE);
-        let (mut consumer, local, _, _) = Scheduler::started(43);
-        local
-            .context(42)
-            .timer
-            .schedule_at(Instant::now() - Duration::from_millis(50));
-        // An expired deadline comes out as the node's id.
-        assert_eq!(consumer.next(), 42);
+    fn past() -> Instant {
+        Instant::now() - Duration::from_millis(50)
+    }
+
+    fn soon() -> Instant {
+        Instant::now() + Duration::from_secs(60)
+    }
+
+    fn arm(timers: &Timers, waker: &Waker) -> Alarm {
+        let mut alarm = timers.alarm(soon());
+        assert!(poll(&mut alarm, waker).is_pending());
+        alarm
+    }
+
+    fn poll(alarm: &mut Alarm, waker: &Waker) -> Poll<()> {
+        Pin::new(alarm).poll(&mut Context::from_waker(waker))
+    }
+
+    /// Everything due by [soon] fires.
+    fn expire(timers: &Timers) {
+        timers.expire_by(soon());
     }
 
     #[test]
-    fn a_dropped_guard_cancels_its_timer() {
-        let (mut consumer, local, _, _) = Scheduler::started(4);
-        drop(
-            local
-                .context(3)
-                .timer
-                .arm(Instant::now() - Duration::from_millis(50)),
-        );
+    fn an_alarm_wakes_whoever_polled_last() {
+        let (mut consumer, local, _, _) = Scheduler::started(2);
+        let node = local.context(1);
+        let (branch, woken) = counting_waker();
+
+        let mut into_branch = arm(&node.timers, &node.wake.sync);
+        assert!(poll(&mut into_branch, &branch.sync).is_pending());
+        expire(&node.timers);
         assert!(consumer.woken().is_empty());
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+
+        let mut to_node = arm(&node.timers, &branch.sync);
+        assert!(poll(&mut to_node, &node.wake.sync).is_pending());
+        expire(&node.timers);
+        assert_eq!(consumer.woken(), [1]);
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
     }
 
     #[test]
-    fn same_target_needs_same_node_and_heap() {
-        let timers = Timers::new();
-        let timer = Timer::new(1, &timers);
-        assert!(timer.same_target(&Timer::new(1, &timers)));
-        assert!(!timer.same_target(&Timer::new(2, &timers)));
-        assert!(!timer.same_target(&Timer::new(1, &Timers::new())));
+    fn a_plain_await_allocates_nothing() {
+        let (mut consumer, local, _, _) = Scheduler::started(1);
+        let node = local.context(0);
+        // Makes room in the heap.
+        drop(arm(&node.timers, &node.wake.sync));
+        assert_eq!(node.timers.earliest(), None);
+        let made = allocations();
+        let mut alarm = arm(&node.timers, &node.wake.sync);
+        assert!(poll(&mut alarm, &node.wake.sync).is_pending());
+        assert_eq!(allocations(), made);
+        expire(&node.timers);
+        assert_eq!(consumer.woken(), [0]);
+    }
+
+    #[test]
+    fn a_waker_may_use_the_timers() {
+        thread_local! {
+            static CX: RefCell<Option<poll::Context>> = const { RefCell::new(None) };
+        }
+        struct Reentrant;
+        impl Reentrant {
+            fn schedule() {
+                // Skipped once the thread is gone, where a panic would abort.
+                let _ = CX.try_with(|cx| cx.borrow().as_ref().unwrap().wake_at(past()));
+            }
+        }
+        impl Wake for Reentrant {
+            fn wake(self: Arc<Self>) {
+                Self::schedule();
+            }
+        }
+        impl Drop for Reentrant {
+            fn drop(&mut self) {
+                // A second panic would abort instead of failing the test.
+                if !thread::panicking() {
+                    Self::schedule();
+                }
+            }
+        }
+
+        let (mut consumer, local, _, _) = Scheduler::started(1);
+        let cx = local.context(0);
+        let timers = cx.timers.clone();
+        CX.set(Some(cx));
+        let arm = || arm(&timers, &Arc::new(Reentrant).into());
+
+        // Each would panic if the timers were still borrowed.
+        let _fires = arm();
+        expire(&timers);
+        assert_eq!(consumer.woken(), [0]);
+        drop(arm());
+        assert_eq!(consumer.woken(), [0]);
+        let mut moved = arm();
+        assert!(poll(&mut moved, Waker::noop()).is_pending());
+        assert_eq!(consumer.woken(), [0]);
     }
 }

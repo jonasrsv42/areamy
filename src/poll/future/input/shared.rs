@@ -2,7 +2,7 @@ use super::Input;
 use crate::error::Error;
 use crate::fatal;
 use crate::poll::future::waiters::Waiters;
-use crate::poll::timer::Timer;
+use crate::poll::timer::Timers;
 use crate::wake::{self, LocalWaker};
 use alloc::collections::VecDeque;
 use core::cell::{RefCell, RefMut};
@@ -28,14 +28,14 @@ pub(super) struct Shared<T> {
     /// What the future is polled with.
     pub(super) home: wake::Waker,
     /// For timeouts.
-    pub(super) timer: Timer,
+    pub(super) timers: Timers,
 }
 
 impl<T> Shared<T> {
     pub(super) fn new(
         input: LocalWaker,
         home: wake::Waker,
-        timer: Timer,
+        timers: Timers,
         bound: Option<NonZeroUsize>,
     ) -> Self {
         Self {
@@ -48,7 +48,7 @@ impl<T> Shared<T> {
             bound,
             input,
             home,
-            timer,
+            timers,
         }
     }
 

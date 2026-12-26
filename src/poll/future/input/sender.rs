@@ -73,7 +73,7 @@ impl<T> Sender<T> {
                 self.0 = Rc::new(Shared::new(
                     shared.input.clone(),
                     shared.home.clone(),
-                    shared.timer.clone(),
+                    shared.timers.clone(),
                     shared.bound,
                 ));
             }

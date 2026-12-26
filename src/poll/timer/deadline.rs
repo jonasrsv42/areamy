@@ -10,7 +10,6 @@
 
 use super::TimerKey;
 use super::key::{CellId, Generation};
-use crate::poll::graph::NodeId;
 
 use alloc::collections::BinaryHeap;
 use alloc::vec::Vec;
@@ -54,22 +53,23 @@ impl PartialEq for DeadlineEntry {
 }
 
 /// Room for one timer, reused once it fired or was cancelled.
-struct Cell {
+struct Cell<T> {
     /// Bumped when the timer ends, so that old keys and entries don't match the next one.
     generation: Generation,
     /// `None` while vacant.
-    node_id: Option<NodeId>,
+    target: Option<T>,
 }
 
-pub(crate) struct DeadlineHeap {
+/// `T` is who to wake. We only keep it, and hand it back once the timer ends.
+pub(crate) struct DeadlineHeap<T> {
     heap: BinaryHeap<Reverse<DeadlineEntry>>,
     /// Reused and never freed, so there are as many as there ever were timers at once.
-    cells: Vec<Cell>,
+    cells: Vec<Cell<T>>,
     /// The vacant ones.
     free: Vec<CellId>,
 }
 
-impl DeadlineHeap {
+impl<T> DeadlineHeap<T> {
     pub(crate) fn new() -> Self {
         Self {
             heap: BinaryHeap::new(),
@@ -78,11 +78,11 @@ impl DeadlineHeap {
         }
     }
 
-    /// Wake `node_id` at `deadline`. A node can have many timers. The key is only needed to cancel.
-    pub(crate) fn register(&mut self, node_id: NodeId, deadline: Instant) -> TimerKey {
+    /// Wake `target` at `deadline`. The same one can have many timers.
+    pub(crate) fn register(&mut self, target: T, deadline: Instant) -> TimerKey {
         let cell = match self.free.pop() {
             Some(cell) => {
-                self.cells[cell.index()].node_id = Some(node_id);
+                self.cells[cell.index()].target = Some(target);
                 cell
             }
             None => {
@@ -90,7 +90,7 @@ impl DeadlineHeap {
                 let cell = CellId::new(self.cells.len());
                 self.cells.push(Cell {
                     generation: Generation::first(),
-                    node_id: Some(node_id),
+                    target: Some(target),
                 });
                 cell
             }
@@ -104,10 +104,27 @@ impl DeadlineHeap {
         TimerKey { cell, generation }
     }
 
-    /// Call off a timer. A key whose timer already fired or was cancelled is ignored.
-    pub(crate) fn cancel(&mut self, key: TimerKey) {
-        // `None` for a dead key, which is fine.
-        self.take_live(key.cell, key.generation);
+    /// Call off a timer and get back who it would have woken. `None` if it already fired or was
+    /// cancelled.
+    pub(crate) fn cancel(&mut self, key: TimerKey) -> Option<T> {
+        self.take_live(key.cell, key.generation)
+    }
+
+    /// Who a timer will wake. `None` if it already fired or was cancelled.
+    pub(crate) fn target(&self, key: TimerKey) -> Option<&T> {
+        if !self.is_live(key.cell, key.generation) {
+            return None;
+        }
+        self.cells[key.cell.index()].target.as_ref()
+    }
+
+    /// Wake `target` instead, at the same deadline. Returns the one that won't be woken, which is
+    /// `target` itself if the timer already ended.
+    pub(crate) fn retarget(&mut self, key: TimerKey, target: T) -> Option<T> {
+        if !self.is_live(key.cell, key.generation) {
+            return Some(target);
+        }
+        self.cells[key.cell.index()].target.replace(target)
     }
 
     /// The earliest live deadline. Throws away the dead entries above it.
@@ -122,7 +139,7 @@ impl DeadlineHeap {
     }
 
     /// Take one timer that is due by `now`, or `None` when no more are.
-    pub(crate) fn pop(&mut self, now: Instant) -> Option<NodeId> {
+    pub(crate) fn pop(&mut self, now: Instant) -> Option<T> {
         while let Some(&Reverse(top)) = self.heap.peek() {
             if !self.is_live(top.cell, top.generation) {
                 // Dead, so throw it away and look at the next.
@@ -141,23 +158,23 @@ impl DeadlineHeap {
     /// True while the cell still belongs to the timer it had at `generation`.
     fn is_live(&self, cell: CellId, generation: Generation) -> bool {
         match self.cells.get(cell.index()) {
-            Some(cell) => cell.generation == generation && cell.node_id.is_some(),
+            Some(cell) => cell.generation == generation && cell.target.is_some(),
             None => false,
         }
     }
 
-    /// End a live timer and free its cell. Returns its node, or `None` if it was already dead.
-    fn take_live(&mut self, cell_id: CellId, generation: Generation) -> Option<NodeId> {
+    /// End a live timer and free its cell. Returns its target, or `None` if it was already dead.
+    fn take_live(&mut self, cell_id: CellId, generation: Generation) -> Option<T> {
         if !self.is_live(cell_id, generation) {
             return None;
         }
         let cell = &mut self.cells[cell_id.index()];
-        let node_id = cell.node_id.take();
+        let target = cell.target.take();
         // We bump when the timer ends and not when the cell is reused. That way both the old key
         // and the entry left in the heap are dead before another timer gets the cell.
         cell.generation = cell.generation.next();
         self.free.push(cell_id);
-        node_id
+        target
     }
 }
 
@@ -174,58 +191,20 @@ mod tests {
         Instant::now() - Duration::from_millis(offset_ms)
     }
 
-    // ---- empty / basic ----
-
     #[test]
-    fn empty_heap_has_no_deadline() {
-        let mut heap = DeadlineHeap::new();
-        assert_eq!(heap.peek(), None);
-        assert_eq!(heap.pop(Instant::now()), None);
-    }
-
-    #[test]
-    fn register_single_entry_appears_at_top() {
-        let mut heap = DeadlineHeap::new();
-        let deadline = at(100);
-        heap.register(7, deadline);
-        assert_eq!(heap.peek(), Some(deadline));
-    }
-
-    // ---- min-heap ordering ----
-
-    #[test]
-    fn peek_returns_earliest_deadline() {
-        let mut heap = DeadlineHeap::new();
-        let early = at(10);
-        heap.register(0, at(100));
-        heap.register(1, early);
-        heap.register(2, at(50));
-        assert_eq!(heap.peek(), Some(early));
-    }
-
-    #[test]
-    fn pop_expired_drains_in_deadline_order() {
-        let mut heap = DeadlineHeap::new();
-        heap.register(2, past(10));
-        heap.register(0, past(30));
-        heap.register(1, past(20));
-        let now = Instant::now();
-        assert_eq!(heap.pop(now), Some(0));
-        assert_eq!(heap.pop(now), Some(1));
-        assert_eq!(heap.pop(now), Some(2));
-        assert_eq!(heap.pop(now), None);
-        assert_eq!(heap.peek(), None);
-    }
-
-    #[test]
-    fn pop_expired_leaves_future_entries() {
+    fn the_due_come_out_earliest_first_without_the_cancelled() {
         let mut heap = DeadlineHeap::new();
         let future = at(60_000);
-        heap.register(0, past(10));
-        heap.register(1, future);
+        heap.register(3, future);
+        heap.register(2, past(10));
+        let cancelled = heap.register(1, past(20));
+        heap.register(0, past(30));
+        heap.cancel(cancelled);
         let now = Instant::now();
         assert_eq!(heap.pop(now), Some(0));
+        assert_eq!(heap.pop(now), Some(2));
         assert_eq!(heap.pop(now), None);
+        heap.register(4, at(90_000));
         assert_eq!(heap.peek(), Some(future));
     }
 
@@ -237,73 +216,17 @@ mod tests {
         assert_eq!(heap.pop(now), Some(0));
     }
 
-    // ---- many timers per node ----
-
     #[test]
-    fn same_node_holds_independent_timers() {
+    fn a_fired_cell_is_reused_and_its_key_is_dead() {
         let mut heap = DeadlineHeap::new();
-        let early = at(10);
-        heap.register(5, at(60_000));
-        heap.register(5, early);
-        heap.register(5, at(30_000));
-        // All three live; earliest bounds the park.
-        assert_eq!(heap.peek(), Some(early));
-    }
-
-    #[test]
-    fn same_node_expired_timers_all_fire() {
-        let mut heap = DeadlineHeap::new();
-        heap.register(5, past(30));
-        heap.register(5, past(20));
-        heap.register(5, past(10));
-        let now = Instant::now();
-        assert_eq!(heap.pop(now), Some(5));
-        assert_eq!(heap.pop(now), Some(5));
-        assert_eq!(heap.pop(now), Some(5));
-        assert_eq!(heap.pop(now), None);
-    }
-
-    // ---- cancellation ----
-
-    #[test]
-    fn cancelled_timer_never_fires() {
-        let mut heap = DeadlineHeap::new();
-        let key = heap.register(0, past(10));
-        heap.cancel(key);
-        assert_eq!(heap.peek(), None);
-        assert_eq!(heap.pop(Instant::now()), None);
-    }
-
-    #[test]
-    fn cancel_leaves_other_timers_live() {
-        let mut heap = DeadlineHeap::new();
-        let keep = at(50_000);
-        let key = heap.register(0, at(10));
-        heap.register(1, keep);
-        heap.cancel(key);
-        // Dead earliest entry is drained; live one surfaces.
-        assert_eq!(heap.peek(), Some(keep));
-    }
-
-    #[test]
-    fn cancel_is_idempotent() {
-        let mut heap = DeadlineHeap::new();
-        let key = heap.register(0, at(10));
-        heap.cancel(key);
-        heap.cancel(key);
-        assert_eq!(heap.peek(), None);
-    }
-
-    #[test]
-    fn cancel_after_fire_is_noop() {
-        let mut heap = DeadlineHeap::new();
-        let key = heap.register(0, past(10));
+        let fired = heap.register(0, past(10));
         assert_eq!(heap.pop(Instant::now()), Some(0));
-        heap.cancel(key);
-        assert_eq!(heap.peek(), None);
+        let next = heap.register(1, at(60_000));
+        assert_eq!(next.cell, fired.cell);
+        assert_eq!(heap.cancel(fired), None);
+        assert_eq!(heap.target(next), Some(&1));
+        assert_ne!(heap.register(2, at(60_000)).cell, next.cell);
     }
-
-    // ---- cell reuse / ABA ----
 
     #[test]
     fn recycled_cell_ignores_stale_key_and_entry() {
@@ -314,33 +237,12 @@ mod tests {
         let fresh = heap.register(1, at(50_000));
         assert_eq!(stale.cell, fresh.cell);
         assert_ne!(stale.generation, fresh.generation);
+        assert_eq!(heap.target(stale), None);
+        assert_eq!(heap.retarget(stale, 2), Some(2));
         // Stale key must not kill the new occupant.
         heap.cancel(stale);
         assert!(heap.peek().is_some());
-        // Stale heap entry (expired!) must not fire as the new node.
+        // Stale heap entry (expired!) must not fire as the new timer.
         assert_eq!(heap.pop(Instant::now()), None);
-    }
-
-    #[test]
-    fn fired_cell_is_reused() {
-        let mut heap = DeadlineHeap::new();
-        let first = heap.register(0, past(10));
-        assert_eq!(heap.pop(Instant::now()), Some(0));
-        let second = heap.register(1, past(10));
-        assert_eq!(second.cell, first.cell);
-        assert_eq!(heap.pop(Instant::now()), Some(1));
-    }
-
-    // ---- dead entries ----
-
-    #[test]
-    fn heap_of_corpses_peeks_none() {
-        let mut heap = DeadlineHeap::new();
-        let a = heap.register(0, at(10_000));
-        let b = heap.register(1, at(20_000));
-        heap.cancel(a);
-        heap.cancel(b);
-        // Heap still physically holds both entries; peek sees through.
-        assert_eq!(heap.peek(), None);
     }
 }

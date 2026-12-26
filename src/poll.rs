@@ -15,7 +15,9 @@
 //!
 //! What a node runs is usually an async fn from its input to its output, see [future]. When that
 //! isn't enough we can write the routine by hand and make it from the node's [Wakers], see
-//! [RoutineFactory].
+//! [RoutineFactory]. To wait for a while in one, keep a boxed [sleep](fn@sleep) and poll it from the
+//! routine's own `poll`, with a [std::task::Context] made from `wake.sync`. Don't poll it in the
+//! constructor, since that runs before the poll thread is set up and the sleep would error.
 
 mod budget;
 mod builder;
@@ -32,7 +34,7 @@ pub(crate) mod scheduler;
 pub(crate) mod sink;
 pub mod sleep;
 pub mod thread;
-pub mod timer;
+pub(crate) mod timer;
 pub mod traits;
 pub mod try_join;
 
@@ -46,9 +48,8 @@ pub use phase::Phase;
 pub use pollable::Pollable;
 pub use race::{Either, race};
 pub use sink::{DynSink, Sink};
-pub use sleep::{SleepFut, sleep, sleep_until};
+pub use sleep::{sleep, sleep_until};
 pub use thread::{Thread, ThreadHandle};
-pub use timer::Timer;
 pub use traits::Upstream;
 pub use try_join::try_join;
 

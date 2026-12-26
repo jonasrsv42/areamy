@@ -1,30 +1,28 @@
-//! The timer of the node being polled right now, so that a [sleep](fn@crate::poll::sleep) can find
-//! it.
+//! The timers of the poll thread that runs here, so that a [sleep](fn@crate::poll::sleep) can find
+//! them. If a node runs another poll thread inside its poll, that one sets its own timers and puts
+//! the outer ones back when it is done.
 //!
-//! One is enough, since a thread polls one node at a time. If that poll runs another poll thread
-//! inside of it, the inner nodes set their own timer and the outer one is put back after each.
-//!
-//! This is a stopgap until std lets us put the timer in the `Context` of the future
+//! This is a stopgap until std lets us put the timers in the `Context` of the future
 //! (`context_ext`). But beware that a combinator which makes its own `Context` from a waker would
 //! drop it, and this survives that.
 
-use crate::poll::timer::Timer;
+use crate::poll::timer::Timers;
 
 use core::cell::Cell;
 
 thread_local! {
-    static CURRENT: Cell<Option<Timer>> = const { Cell::new(None) };
+    static CURRENT: Cell<Option<Timers>> = const { Cell::new(None) };
 }
 
-/// Sets the current timer for one poll. Dropping it puts the previous one back, also on a panic.
+/// Sets the current timers. Dropping it puts the previous ones back, also on a panic.
 pub(crate) struct ThreadLocalGuard {
-    prev: Option<Timer>,
+    prev: Option<Timers>,
 }
 
 impl ThreadLocalGuard {
-    pub(crate) fn set(timer: Timer) -> Self {
+    pub(crate) fn set(timers: Timers) -> Self {
         Self {
-            prev: CURRENT.replace(Some(timer)),
+            prev: CURRENT.replace(Some(timers)),
         }
     }
 }
@@ -35,24 +33,13 @@ impl Drop for ThreadLocalGuard {
     }
 }
 
-/// The timer of the node being polled right now, or `None` outside of a poll.
-pub(crate) fn current() -> Option<Timer> {
+/// The timers of the poll thread that runs here, or `None` if there is none.
+pub(crate) fn current() -> Option<Timers> {
     // Take it out and put it back, then there is no borrow that could panic.
     CURRENT.with(|c| {
-        let timer = c.take();
-        let out = timer.clone();
-        c.set(timer);
+        let timers = c.take();
+        let out = timers.clone();
+        c.set(timers);
         out
-    })
-}
-
-/// True if `timer` is for the node being polled right now, `None` outside of a poll.
-#[cfg(debug_assertions)]
-pub(crate) fn current_same_target(timer: &Timer) -> Option<bool> {
-    CURRENT.with(|c| {
-        let current = c.take();
-        let same = current.as_ref().map(|cur| cur.same_target(timer));
-        c.set(current);
-        same
     })
 }

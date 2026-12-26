@@ -1,5 +1,6 @@
 //! Building a poll graph: nodes in any order, forgotten nodes, and optional stages.
 
+use crate::edge::sync::tests::join_within;
 use crate::error::Error;
 use crate::poll;
 use crate::signal::Trackable;
@@ -41,19 +42,19 @@ fn mint_then_wire() -> Result<(), Error> {
 fn forgotten_deferred_node_fails_at_build() -> Result<(), Error> {
     let mut thread = poll::Thread::<IoThread>::new();
     let head = thread.line(PollDouble::new).input();
-    let mut writer = head.writer::<usize>()?;
+    let _writer = head.writer::<usize>()?;
     let tail = head.via(thread.line(PollDouble::new))?;
     thread.add(tail);
     let _orphan = thread.line::<usize, usize, Trackable<&'static str>, _, _, _>(PollDouble::new);
 
-    std::thread::scope(|s| {
-        let handle = thread.start(s);
-        let _ = writer.close();
-        match handle.join() {
-            Join::Error(e) => assert!(e.to_string().contains("is empty"), "{e}"),
-            _ => panic!("expected a slot-empty build error"),
-        }
-    });
+    // Not `start`: its scope would wait for a thread that never fails.
+    let error = join_within(std::thread::spawn(move || thread.run()))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("was never added") && error.contains("slot 2 is empty"),
+        "{error}"
+    );
     Ok(())
 }
 

@@ -119,6 +119,7 @@ fn a_pop_after_a_refusal_wakes_the_producer_once() {
     // No refusal since: the next pop owes nothing.
     push(&mut tx, 2);
     assert_eq!(pop(&mut rx), Some(2));
+    assert_eq!(pop(&mut rx), None);
     assert_eq!(wakes.get(), 1);
 }
 

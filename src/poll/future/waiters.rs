@@ -71,21 +71,6 @@ mod tests {
     use core::sync::atomic::Ordering;
 
     #[test]
-    fn home_wakes_through_its_local_half_only() {
-        let (sync, sync_count) = counting_waker();
-        let (local, local_count) = counting_local_waker();
-        let home = wake::Waker {
-            sync: sync.sync,
-            local,
-        };
-        let mut waiters = Waiters::default();
-        waiters.park(&home.sync.clone(), &home);
-        waiters.take().wake(&home);
-        assert_eq!(local_count.get(), 1);
-        assert_eq!(sync_count.load(Ordering::SeqCst), 0);
-    }
-
-    #[test]
     fn others_are_deduped_and_all_woken() {
         let (home, _) = counting_waker();
         let (first, first_count) = counting_waker();

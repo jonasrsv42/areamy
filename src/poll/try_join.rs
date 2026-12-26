@@ -59,113 +59,81 @@ pub async fn try_join<LeftValue, RightValue, ErrorType>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::Error;
-    use core::pin::Pin;
-    use core::task::Context;
+    use crate::poll::race::tests::{Gate, poll_with};
+    use crate::wake::mock::counting_waker;
+    use core::sync::atomic::Ordering;
 
-    fn poll_once<F: Future>(fut: &mut Pin<Box<F>>) -> Poll<F::Output> {
-        let waker = core::task::Waker::noop();
-        let mut cx = Context::from_waker(waker);
-        fut.as_mut().poll(&mut cx)
-    }
+    type Side = Result<usize, &'static str>;
 
-    /// Pending once, then ready with the value.
-    struct Staged<T> {
-        value: Option<T>,
-        polled: bool,
-    }
-
-    impl<T: Unpin> Future for Staged<T> {
-        type Output = Result<T, Error>;
-        fn poll(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-            if self.polled {
-                match self.value.take() {
-                    Some(value) => Poll::Ready(Ok(value)),
-                    None => Poll::Pending,
+    /// Joins two sides that finish as `rounds` says, the ones in a round right before that poll. It
+    /// has to wait until the last round, be woken for each, and then drop both sides at once.
+    fn joined(rounds: &[[Option<Side>; 2]]) -> Result<(usize, usize), &'static str> {
+        let sides = [Gate::new(), Gate::new()];
+        let (waker, wakes) = counting_waker();
+        let mut fut = Box::pin(try_join(sides[0].future(), sides[1].future()));
+        let mut expected_wakes = 0;
+        for (round, finished) in rounds.iter().enumerate() {
+            for (side, value) in sides.iter().zip(finished) {
+                if let Some(value) = *value {
+                    side.open(value);
+                    // Before the first poll there is nobody to wake.
+                    expected_wakes += usize::from(round > 0);
                 }
-            } else {
-                self.polled = true;
-                Poll::Pending
             }
+            assert_eq!(wakes.load(Ordering::SeqCst), expected_wakes, "{rounds:?}");
+            if let Poll::Ready(result) = poll_with(&mut fut, &waker.sync) {
+                assert_eq!(round + 1, rounds.len(), "too early: {rounds:?}");
+                assert!(sides.iter().all(|side| side.is_dropped()), "{rounds:?}");
+                return result;
+            }
+        }
+        panic!("still pending: {rounds:?}");
+    }
+
+    #[test]
+    fn waits_for_both_values_whichever_comes_last() {
+        let (left, right) = (Some(Ok(1)), Some(Ok(2)));
+        for rounds in [
+            &[[left, right]] as &[_],
+            &[[None, None], [left, right]],
+            &[[left, None], [None, right]],
+            &[[None, right], [left, None]],
+            &[[None, None], [left, None], [None, None], [None, right]],
+            &[[None, None], [None, right], [None, None], [left, None]],
+        ] {
+            assert_eq!(joined(rounds), Ok((1, 2)), "{rounds:?}");
         }
     }
 
     #[test]
-    fn returns_heterogeneous_values() {
-        let mut fut = Box::pin(try_join(async { Ok::<_, Error>(7usize) }, async {
-            Ok::<_, Error>("s")
-        }));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Ok((7, "s")))));
-    }
-
-    #[test]
-    fn waits_for_slowest_arm() {
-        let mut fut = Box::pin(try_join(
-            Staged {
-                value: Some(1usize),
-                polled: false,
-            },
-            async { Ok::<_, Error>(2usize) },
-        ));
-        assert!(matches!(poll_once(&mut fut), Poll::Pending));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Ok((1, 2)))));
-    }
-
-    #[test]
-    fn first_error_wins() {
-        let mut fut = Box::pin(try_join(
-            async { Err::<usize, _>(crate::fatal!("boom")) },
-            core::future::pending::<Result<usize, Error>>(),
-        ));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Err(_))));
-    }
-
-    #[test]
-    fn error_drops_the_other_arm_eagerly() {
-        use alloc::rc::Rc;
-        use core::cell::Cell;
-
-        struct DropFlag(Rc<Cell<bool>>);
-        impl Drop for DropFlag {
-            fn drop(&mut self) {
-                self.0.set(true);
-            }
+    fn the_first_error_wins_whichever_side_it_is_on() {
+        let (value, error) = (Some(Ok(1)), Some(Err("first")));
+        for rounds in [
+            &[[error, None]] as &[_],
+            &[[None, error]],
+            &[[value, error]],
+            &[[value, None], [None, error]],
+            &[[None, value], [error, None]],
+            // Both at once: left is polled first.
+            &[[error, Some(Err("second"))]],
+        ] {
+            assert_eq!(joined(rounds), Err("first"), "{rounds:?}");
         }
-        impl Future for DropFlag {
-            type Output = Result<usize, Error>;
-            fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-                Poll::Pending
-            }
-        }
-
-        let dropped = Rc::new(Cell::new(false));
-        let mut fut = Box::pin(try_join(
-            async { Err::<usize, _>(crate::fatal!("boom")) },
-            DropFlag(dropped.clone()),
-        ));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Err(_))));
-        // Eager: the completing frame dropped its pinned locals — the
-        // loser died on error resolution, not on drop of the
-        // combinator.
-        assert!(dropped.get());
     }
 
     #[test]
     fn nesting_gives_n_arity() {
+        let last = Gate::new();
         let mut fut = Box::pin(try_join(
-            async { Ok::<_, Error>(1usize) },
-            try_join(
-                Staged {
-                    value: Some("mid"),
-                    polled: false,
-                },
-                async { Ok::<_, Error>(3.0f32) },
-            ),
+            async { Ok::<_, ()>(1usize) },
+            try_join(last.future(), async { Ok(3.0f32) }),
         ));
-        assert!(matches!(poll_once(&mut fut), Poll::Pending));
-        assert!(matches!(
-            poll_once(&mut fut),
-            Poll::Ready(Ok((1, ("mid", x)))) if x == 3.0
-        ));
+        let waker = counting_waker().0.sync;
+        assert!(poll_with(&mut fut, &waker).is_pending());
+        last.open(Ok("mid"));
+        assert_eq!(
+            poll_with(&mut fut, &waker),
+            Poll::Ready(Ok((1, ("mid", 3.0))))
+        );
     }
 }

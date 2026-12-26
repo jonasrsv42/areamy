@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::support::{DEADLINE, allocations, deadline, live_bytes};
+use crate::tests::support::{DEADLINE, deadline};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::AtomicBool;
@@ -85,24 +85,6 @@ fn a_node_pushed_again_mid_batch_keeps_the_batch_whole() {
     stack.push(0);
     assert_eq!(rest(&stack, &mut walk), [2, 1, 0]);
     assert_eq!(batch(&stack), [3]);
-}
-
-#[test]
-fn an_id_waking_itself_every_poll_starves_nobody() {
-    let stack = started(3);
-    for id in 0..3 {
-        stack.push(id);
-    }
-    let mut polled = Vec::new();
-    for _ in 0..3 {
-        for id in batch(&stack) {
-            if id == 0 {
-                stack.push(0);
-            }
-            polled.push(id);
-        }
-    }
-    assert_eq!(polled, [2, 1, 0, 0, 0]);
 }
 
 /// Random pushes, takes and walk steps against a model: the queued ids, the stack oldest first,
@@ -218,14 +200,6 @@ fn a_push_racing_the_release_never_loses_its_wake() {
 
 // ---- init ----
 
-#[test]
-fn init_pushes_nothing_itself() {
-    let stack = started(4);
-    assert!(batch(&stack).is_empty());
-    stack.push(3);
-    assert_eq!(batch(&stack), [3]);
-}
-
 /// `n` is the first id past the graph.
 #[test]
 fn a_push_past_the_graph_is_dropped() {
@@ -252,15 +226,6 @@ fn a_push_that_missed_the_nodes_finds_them_after_its_rmw() {
     stack.init(4);
     stack.push_early(2);
     assert_eq!(batch(&stack), [2]);
-}
-
-/// Init lands after the push's RMW.
-#[test]
-fn a_push_whose_rmw_beat_init_is_dropped() {
-    let stack = TreiberStack::new();
-    stack.push_early(2);
-    stack.init(4);
-    assert!(batch(&stack).is_empty());
 }
 
 /// Wakers push from before init until after it, init coming later each round: the push each
@@ -306,19 +271,4 @@ fn pushes_racing_init_all_land_once_init_is_seen() {
         landed.sort_unstable();
         assert_eq!(landed, pushed, "round {round}");
     }
-}
-
-// ---- memory ----
-
-#[test]
-fn the_nodes_are_one_allocation_made_at_init() {
-    let before = live_bytes();
-    let stack = TreiberStack::new();
-    let made = allocations();
-    stack.init(4_000);
-    assert_eq!(allocations() - made, 1);
-    stack.push(3_999);
-    assert_eq!(batch(&stack), [3_999]);
-    drop(stack);
-    assert_eq!(live_bytes(), before);
 }

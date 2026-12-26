@@ -250,9 +250,12 @@ impl<'params, ThreadIdType: ThreadId> BundledThread<'params> for Thread<'params,
 mod tests {
     use super::*;
     use crate::edge::sync::Receiver;
+    use crate::edge::sync::tests::join_within;
     use crate::graph::Get;
     use crate::node::line::poll::routine::tests::MockLine;
+    use crate::poll::{Context, Graph, Pollable};
     use crate::tests::support::{DEADLINE, deadline};
+    use crate::thread::Threaded;
     use crate::work::DynSink;
     use crate::{Closeable, Message, Pushes, Via};
 
@@ -311,36 +314,87 @@ mod tests {
         Panic,
     }
 
-    fn record(seen: Arc<Mutex<Vec<Observed>>>) -> impl FnOnce(&Done) + Send + 'static {
-        move |done| {
-            let obs = match done {
-                Done::Close => Observed::Close,
-                Done::Error(e) => Observed::Error(e.to_string()),
-                Done::Panic => Observed::Panic,
-            };
-            seen.lock().unwrap().push(obs);
+    fn observe(done: &Done) -> Observed {
+        match done {
+            Done::Close => Observed::Close,
+            Done::Error(e) => Observed::Error(e.kind.to_string()),
+            Done::Panic => Observed::Panic,
+        }
+    }
+
+    /// A node that ends its thread on the first poll. Its `Arc` tells whether it is dropped.
+    struct Ending {
+        end: fn() -> Result<core::task::Poll<()>, Error>,
+        _alive: Arc<()>,
+    }
+
+    impl Threaded for Ending {
+        type ThreadId = IoThread;
+    }
+
+    impl Pollable for Ending {
+        fn poll(&mut self, _cx: &mut Context) -> Result<core::task::Poll<()>, Error> {
+            (self.end)()
+        }
+    }
+
+    impl<'params> GraphBuilder<'params, IoThread> for Ending {
+        fn build(self: Box<Self>, graph: &mut Graph<'params, IoThread>) -> Result<(), Error> {
+            let slot = graph.slot();
+            graph.add(slot, *self);
+            Ok(())
         }
     }
 
     #[test]
-    fn on_done_fires_close_on_clean_exit() {
+    fn on_done_hears_how_it_ended_once_the_nodes_are_dropped() {
         let _deadline = deadline(DEADLINE);
+        type End = fn() -> Result<core::task::Poll<()>, Error>;
+        let ends: [(End, Observed); 3] = [
+            (|| Ok(core::task::Poll::Ready(())), Observed::Close),
+            (
+                || Err(fatal!("broke")),
+                Observed::Error(fatal!("broke").kind.to_string()),
+            ),
+            (|| panic!("on purpose"), Observed::Panic),
+        ];
+        for (end, expected) in ends {
+            let node = Arc::new(());
+            let seen = Mutex::new(Vec::new());
+            let mut thread = Thread::<IoThread>::new();
+            thread.add(Ending {
+                end,
+                _alive: node.clone(),
+            });
+            thread.on_done(|done| {
+                let dropped = Arc::strong_count(&node) == 1;
+                seen.lock().unwrap().push((observe(done), dropped));
+            });
+            std::thread::scope(|s| drop(thread.start(s).join()));
+            assert_eq!(*seen.lock().unwrap(), [(expected, true)]);
+        }
+    }
+
+    #[test]
+    fn a_started_thread_is_named_for_its_type() {
+        let _deadline = deadline(DEADLINE);
+        let name = Mutex::new(None);
         let mut thread = Thread::<IoThread>::new();
-        let node = thread.line(MockLine::new).input().output();
-
-        let mut input: InputHandle = Get::get(&node).unwrap();
-        thread.add(node);
-
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        thread.on_done(record(seen.clone()));
-
-        std::thread::scope(|s| {
-            let handle = thread.start(s);
-            input.close().unwrap();
-            let _ = handle.join();
+        thread.add(Ending {
+            end: || Ok(core::task::Poll::Ready(())),
+            _alive: Arc::new(()),
         });
+        thread.on_done(|_| {
+            *name.lock().unwrap() = std::thread::current().name().map(String::from);
+        });
+        std::thread::scope(|s| drop(thread.start(s).join()));
+        assert_eq!(name.lock().unwrap().as_deref(), Some("IoThread"));
+    }
 
-        assert_eq!(*seen.lock().unwrap(), vec![Observed::Close]);
+    #[test]
+    fn a_thread_without_nodes_ends_at_once() {
+        let run = std::thread::spawn(|| Thread::<IoThread>::new().run());
+        join_within(run).unwrap();
     }
 
     #[test]

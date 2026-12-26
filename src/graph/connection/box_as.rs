@@ -5,7 +5,7 @@
 /// trait.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be boxed as `{ConnectionType}`",
-    label = "can only be boxed as `dyn work::Sink` or `dyn poll::Sink` (+ Send + Sync)"
+    label = "only a sink can be boxed here, as a `dyn` sink such as `dyn work::Sink + Send + Sync`"
 )]
 pub trait BoxAs<ConnectionType: ?Sized> {
     fn box_as(self) -> Box<ConnectionType>;

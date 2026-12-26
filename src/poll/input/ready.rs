@@ -17,7 +17,7 @@ pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
     label = "has an input that is not connected",
     note = "connect each input, e.g. `.input()` to take pushes or `up.via(node)` to own a parent; name one of several with `at`: `node.at(Multiplicity)`"
 )]
-pub(crate) trait Wired: InputKind {
+pub(crate) trait Connected: InputKind {
     /// What the node reads from once it runs.
     type Target<'params, MessageType: graph::Message + 'params>: Receivable<Message = MessageType>
         + 'params;
@@ -33,7 +33,7 @@ pub(crate) trait Wired: InputKind {
 }
 
 /// This is already an edge, so there is nothing to build.
-impl Wired for Sync {
+impl Connected for Sync {
     type Target<'params, MessageType: graph::Message + 'params> = sync::Receiver<MessageType>;
 
     fn ready<'params, MessageType, ThreadIdType>(
@@ -52,7 +52,7 @@ impl Wired for Sync {
 }
 
 /// Building a node builds the nodes it owns too, each with an edge that wakes it.
-impl Wired for Async {
+impl Connected for Async {
     type Target<'params, MessageType: graph::Message + 'params> = Vec<edge::Receiver<MessageType>>;
 
     fn ready<'params, MessageType, ThreadIdType>(

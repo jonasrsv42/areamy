@@ -10,7 +10,7 @@ use crate::node::biunion::poll::types::Types;
 use crate::node::poll::{RoutineFactory, Wakers};
 use crate::poll::edge::{self, Deferred, OutputKind};
 use crate::poll::graph::{Graph, GraphBuilder};
-use crate::poll::input::{Ready, Wired};
+use crate::poll::input::{Connected, Ready};
 use crate::poll::traits::Upstream;
 use crate::poll::{Budget, Phase};
 
@@ -70,8 +70,8 @@ fn assemble<'params, T, LeftTargetType, RightTargetType, OutputType>(
 impl<'params, LeftKind, RightKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Biunion<'params, LeftKind, RightKind, OutKind, T>
 where
-    LeftKind: Wired,
-    RightKind: Wired,
+    LeftKind: Connected,
+    RightKind: Connected,
     OutKind: OutputKind,
     T: Types<'params>,
     OutKind::Built<'params, Message<T::Out, T::Signal>>:
@@ -93,8 +93,8 @@ where
 impl<'params, LeftKind, RightKind, T> Upstream<'params>
     for Biunion<'params, LeftKind, RightKind, Deferred, T>
 where
-    LeftKind: Wired,
-    RightKind: Wired,
+    LeftKind: Connected,
+    RightKind: Connected,
     T: Types<'params>,
     Self: Send,
 {

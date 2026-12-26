@@ -86,7 +86,10 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
     /// Done building. Errors if a slot was never filled.
     pub(crate) fn finish(self) -> Result<(Runtime<'params, ThreadIdType>, Consumer), Error> {
         if let Some(id) = self.nodes.iter().position(Option::is_none) {
-            return Err(fatal!("graph: slot {} is empty", id));
+            return Err(fatal!(
+                "a node of this poll thread was never added, e.g. by `poll::Thread::add` or by a node that owns it (slot {} is empty)",
+                id
+            ));
         }
         let consumer = self.uninit.init(self.nodes.len());
         Ok((Runtime { nodes: self.nodes }, consumer))

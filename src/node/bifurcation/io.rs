@@ -152,57 +152,60 @@ mod tests {
     use super::*;
     use crate::node::bifurcation::routine::tests::MockBifurcation;
     use crate::node::line::routine::tests::MockLine;
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::tests::support::ends;
     use crate::work;
     use crate::{At, Pushable, Tees, Via, Writes, bifurcation};
 
     #[test]
     fn reading_one_side_works_past_output_for_the_other() {
-        let _deadline = deadline(DEADLINE);
-        let mut bifur = work::Bifurcation::of(MockBifurcation::new());
-        let mut writer = bifur.writer().unwrap();
-        let left = bifur.at_mut(bifurcation::Left).tee().unwrap();
-        let line = work::Line::of(MockLine::new());
-        let mut line = bifur.at(bifurcation::Right).via(line).unwrap();
-        // The line has input of its own, so its first round gives the left nothing.
-        line.writer().unwrap().push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(1)).unwrap();
-        let right = line.tee().unwrap();
+        ends(|| {
+            let mut bifur = work::Bifurcation::of(MockBifurcation::new());
+            let mut writer = bifur.writer().unwrap();
+            let left = bifur.at_mut(bifurcation::Left).tee().unwrap();
+            let line = work::Line::of(MockLine::new());
+            let mut line = bifur.at(bifurcation::Right).via(line).unwrap();
+            // The line has input of its own, so its first round gives the left nothing.
+            line.writer().unwrap().push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            let right = line.tee().unwrap();
 
-        let mut io = BifurcationIo::new(writer, left, right, line);
-        assert_eq!(io.left_read().unwrap(), Message::Data(2));
+            let mut io = BifurcationIo::new(writer, left, right, line);
+            assert_eq!(io.left_read().unwrap(), Message::Data(2));
+        });
     }
 
     #[test]
     fn readers_bifurcation_read() {
-        // Same as in sync node.
-        let mut bifur = work::Bifurcation::of(MockBifurcation::new());
+        ends(|| {
+            // Same as in sync node.
+            let mut bifur = work::Bifurcation::of(MockBifurcation::new());
 
-        let writer = bifur.writer().unwrap();
+            let writer = bifur.writer().unwrap();
 
-        let left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
-        let right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
+            let left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
+            let right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
 
-        let mut reader = BifurcationIo::new(writer, left_reader, right_reader, bifur);
+            let mut reader = BifurcationIo::new(writer, left_reader, right_reader, bifur);
 
-        // Add one flush
-        reader.push(Message::Data(1)).unwrap();
-        reader.push(Message::Data(2)).unwrap();
+            // Add one flush
+            reader.push(Message::Data(1)).unwrap();
+            reader.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.left_read().unwrap(), Message::Data(2));
-        assert_eq!(reader.left_read().unwrap(), Message::Data(5));
+            assert_eq!(reader.left_read().unwrap(), Message::Data(2));
+            assert_eq!(reader.left_read().unwrap(), Message::Data(5));
 
-        reader.push(Message::Flush("hi".into())).unwrap();
+            reader.push(Message::Flush("hi".into())).unwrap();
 
-        assert_eq!(reader.right_read().unwrap(), Message::Data(3));
-        assert_eq!(reader.right_read().unwrap(), Message::Data(7));
+            assert_eq!(reader.right_read().unwrap(), Message::Data(3));
+            assert_eq!(reader.right_read().unwrap(), Message::Data(7));
 
-        assert_eq!(reader.right_read().unwrap(), Message::Flush("hi".into()));
-        assert_eq!(reader.left_read().unwrap(), Message::Flush("hi".into()));
+            assert_eq!(reader.right_read().unwrap(), Message::Flush("hi".into()));
+            assert_eq!(reader.left_read().unwrap(), Message::Flush("hi".into()));
 
-        reader.push(Message::Data(2)).unwrap();
+            reader.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.left_read().unwrap(), Message::Data(4));
-        assert_eq!(reader.right_read().unwrap(), Message::Data(6));
+            assert_eq!(reader.left_read().unwrap(), Message::Data(4));
+            assert_eq!(reader.right_read().unwrap(), Message::Data(6));
+        });
     }
 }

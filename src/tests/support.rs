@@ -1,10 +1,13 @@
+use crate::error::Error;
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
 use core::time::Duration;
 use std::alloc::System;
 use std::io::{self, Write};
+use std::panic::resume_unwind;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
+use std::time::Instant;
 
 /// Generous for any test here: the slowest finish well under a second.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(10);
@@ -41,6 +44,38 @@ pub(crate) fn deadline(limit: Duration) -> Deadline {
         }
     });
     Deadline { _disarm: disarm }
+}
+
+/// Runs a test that reads and works a graph on one thread. If it ever waits for something that does
+/// not come it fails after a while, where it would hang on the thread of the test.
+#[track_caller]
+pub(crate) fn ends(test: impl FnOnce() + Send + 'static) {
+    let running = thread::spawn(test);
+    let deadline = Instant::now() + DEADLINE / 2;
+    while !running.is_finished() {
+        assert!(Instant::now() < deadline, "timed out waiting for the test");
+        thread::sleep(Duration::from_millis(1));
+    }
+    if let Err(panic) = running.join() {
+        resume_unwind(panic);
+    }
+}
+
+/// The next message that `poll` gives, for reading what other threads produce. Fails after a while,
+/// where a read that waits would hang.
+///
+/// The failure only gets out of a [`thread::scope`] if it closes the graph on its way. So move the
+/// writers and the output into the scope, where the panic drops them.
+#[track_caller]
+pub(crate) fn next<T>(mut poll: impl FnMut() -> Result<Option<T>, Error>) -> Result<T, Error> {
+    let deadline = Instant::now() + DEADLINE / 2;
+    loop {
+        if let Some(message) = poll()? {
+            return Ok(message);
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for a message");
+        thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// A test that finishes in time disarms its watchdog by dropping the guard.

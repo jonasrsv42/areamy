@@ -340,7 +340,8 @@ pub mod tests {
     use crate::error::ErrorKind;
     use crate::graph::Closeable;
     use crate::node::bifurcation::routine::tests::{HoldBifurcation, MockBifurcation};
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::reader::Reader as _;
+    use crate::tests::support::ends;
     use crate::work::Writer;
     use crate::{At, DefaultThread, Tees, Trackable, Writes};
     use alloc::sync::Arc;
@@ -388,27 +389,6 @@ pub mod tests {
         core::iter::from_fn(|| receiver.poll().unwrap()).collect()
     }
 
-    #[test]
-    fn marker_goes_out_behind_each_sides_outputs() {
-        let (mut bifurcation, mut writer, left, right) = wired(2, None, None);
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Marker("m".into())).unwrap();
-        // Closed, so a round that finds the input empty fails instead of waiting.
-        writer.close().unwrap();
-
-        for _ in 0..3 {
-            bifurcation.work().unwrap();
-        }
-        let expected = vec![
-            Message::Data(1),
-            Message::Data(2),
-            Message::Marker("m".into()),
-        ];
-        assert_eq!(drain(&left), expected);
-        assert_eq!(drain(&right), expected);
-    }
-
     /// A parent that only counts how often it is worked.
     struct Counted(Arc<AtomicUsize>);
 
@@ -441,145 +421,185 @@ pub mod tests {
         assert_eq!(calls.load(Ordering::Relaxed), 0);
     }
 
-    #[test]
-    fn flush_goes_out_after_everything_it_released_on_each_side() {
-        let (mut bifurcation, mut writer, left, right) = wired(10, None, None);
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Flush("f".into())).unwrap();
-        // Closed, so a round that finds the input empty fails instead of waiting.
-        writer.close().unwrap();
-
-        for _ in 0..3 {
-            bifurcation.work().unwrap();
+    /// [wired] with the left side bounded to one message, or the right. Gives the edge of that slow
+    /// side and then that of the other one.
+    fn one_side_slow(
+        wait: usize,
+        left: bool,
+    ) -> (
+        Hold,
+        Writer<'static, Message<usize>>,
+        Receiver<Message<usize>>,
+        Receiver<Message<usize>>,
+    ) {
+        let one = NonZeroUsize::new(1);
+        if left {
+            return wired(wait, one, None);
         }
-        // The flush releases both held messages; on each side the Flush comes after them.
-        let expected = vec![
-            Message::Data(1),
-            Message::Data(2),
-            Message::Flush("f".into()),
-        ];
-        assert_eq!(drain(&left), expected);
-        assert_eq!(drain(&right), expected);
+        let (bifurcation, writer, fast, slow) = wired(wait, None, one);
+        (bifurcation, writer, slow, fast)
+    }
+
+    /// Which edge of the slow side holds a refused message.
+    fn suspended(bifurcation: &Hold, left: bool) -> Option<usize> {
+        match left {
+            true => bifurcation.outputs.left.suspended(),
+            false => bifurcation.outputs.right.suspended(),
+        }
     }
 
     #[test]
     fn suspended_side_stops_input_while_the_other_drains() {
-        // Holds 3 inputs, then releases them to both sides; left holds at most one.
-        let (mut bifurcation, mut writer, left, right) = wired(3, NonZeroUsize::new(1), None);
-        let refill = left.sender();
-        for value in 1..=4 {
-            writer.push(Message::Data(value)).unwrap();
+        for left in [true, false] {
+            // Holds 3 inputs, then releases them to both sides; the slow one holds at most one.
+            let (mut bifurcation, mut writer, slow, fast) = one_side_slow(3, left);
+            let refill = slow.sender();
+            for value in 1..=4 {
+                writer.push(Message::Data(value)).unwrap();
+            }
+
+            bifurcation.work().unwrap(); // slow 1, fast 1
+            bifurcation.work().unwrap(); // slow 2 refused (`Full`), fast 2
+            assert_eq!(suspended(&bifurcation, left), Some(0));
+
+            // Slow drains but is refilled: `Full` again, so it stays suspended without blocking.
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(1)));
+            refill.push_back(Message::Data(99)).unwrap();
+            bifurcation.work().unwrap();
+            assert_eq!(suspended(&bifurcation, left), Some(0));
+
+            // Fast still got what the routine had already made for it.
+            assert_eq!(
+                drain(&fast),
+                vec![Message::Data(1), Message::Data(2), Message::Data(3)]
+            );
+            // But no new input was taken while slow is stuck.
+            assert_eq!(bifurcation.input.len().unwrap(), 1);
         }
-
-        bifurcation.work().unwrap(); // left 1, right 1
-        bifurcation.work().unwrap(); // left 2 refused (`Full`), right 2
-        assert_eq!(bifurcation.outputs.left.suspended(), Some(0));
-
-        // Left drains but is refilled: `Full` again, so left stays suspended without blocking.
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(1)));
-        refill.push_back(Message::Data(99)).unwrap();
-        bifurcation.work().unwrap();
-        assert_eq!(bifurcation.outputs.left.suspended(), Some(0));
-
-        // Right still got what the routine had already made for it.
-        assert_eq!(
-            drain(&right),
-            vec![Message::Data(1), Message::Data(2), Message::Data(3)]
-        );
-        // But no new input was taken while left is stuck.
-        assert_eq!(bifurcation.input.len().unwrap(), 1);
     }
 
+    /// The side that is done has nothing left to push, but the round still ends once the other has
+    /// pushed: going on to the input could block.
     #[test]
     fn each_side_sends_the_flush_behind_its_own_outputs() {
-        let (mut bifurcation, mut writer, left, right) = wired(10, NonZeroUsize::new(1), None);
-        let refill = left.sender();
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Flush("f".into())).unwrap();
-        // Closed, so a round that finds the input empty fails instead of waiting.
-        writer.close().unwrap();
+        for left in [true, false] {
+            let (mut bifurcation, mut writer, slow, fast) = one_side_slow(10, left);
+            let refill = slow.sender();
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
+            writer.push(Message::Flush("f".into())).unwrap();
+            // Closed, so a round that finds the input empty fails instead of waiting.
+            writer.close().unwrap();
 
-        bifurcation.work().unwrap(); // left 1, right 1
-        bifurcation.work().unwrap(); // left 2 refused, right 2
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(1)));
-        refill.push_back(Message::Data(99)).unwrap();
-        bifurcation.work().unwrap(); // left 2 refused again, right Flush
+            bifurcation.work().unwrap(); // slow 1, fast 1
+            bifurcation.work().unwrap(); // slow 2 refused, fast 2
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(1)));
+            refill.push_back(Message::Data(99)).unwrap();
+            bifurcation.work().unwrap(); // slow 2 refused again, fast Flush
 
-        // Right is done while left still owes 2 and the Flush.
-        assert_eq!(
-            drain(&right),
-            vec![
-                Message::Data(1),
-                Message::Data(2),
-                Message::Flush("f".into())
-            ]
-        );
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(99)));
-        bifurcation.work().unwrap(); // left 2
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(2)));
-        bifurcation.work().unwrap(); // left Flush
-        assert_eq!(left.poll().unwrap(), Some(Message::Flush("f".into())));
+            // Fast is done while slow still owes 2 and the Flush.
+            assert_eq!(
+                drain(&fast),
+                vec![
+                    Message::Data(1),
+                    Message::Data(2),
+                    Message::Flush("f".into())
+                ]
+            );
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(99)));
+            bifurcation.work().unwrap(); // slow 2
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(2)));
+            bifurcation.work().unwrap(); // slow Flush
+            assert_eq!(slow.poll().unwrap(), Some(Message::Flush("f".into())));
+        }
     }
 
     #[test]
     fn full_side_path_yields_once_then_blocks_until_a_pop() {
-        let (mut bifurcation, mut writer, left, _right) = wired(1, NonZeroUsize::new(1), None);
-        for value in 0..3 {
-            writer.push(Message::Data(value)).unwrap();
+        for left in [true, false] {
+            let (mut bifurcation, mut writer, slow, _fast) = one_side_slow(1, left);
+            for value in 0..3 {
+                writer.push(Message::Data(value)).unwrap();
+            }
+
+            bifurcation.work().unwrap();
+            // Refused with `Full`: the bifurcation yields instead of blocking.
+            bifurcation.work().unwrap();
+            assert_eq!(suspended(&bifurcation, left), Some(0));
+
+            // Nothing popped since: `Stuck`, so this round blocks until the consumer pops.
+            let working = thread::spawn(move || bifurcation.work().map(|()| bifurcation));
+            wait_until(|| slow.producers_waiting() == 1);
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(0)));
+            let bifurcation = join_within(working).unwrap();
+            assert_eq!(suspended(&bifurcation, left), None);
+            assert_eq!(slow.poll().unwrap(), Some(Message::Data(1)));
         }
+    }
 
-        bifurcation.work().unwrap();
-        // Refused with `Full`: the bifurcation yields instead of blocking.
-        bifurcation.work().unwrap();
-        assert_eq!(bifurcation.outputs.left.suspended(), Some(0));
-
-        // Nothing popped since: `Stuck`, so this round blocks until the consumer pops.
-        let working = thread::spawn(move || bifurcation.work().map(|()| bifurcation));
-        wait_until(|| left.producers_waiting() == 1);
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(0)));
-        let bifurcation = join_within(working).unwrap();
-        assert_eq!(bifurcation.outputs.left.suspended(), None);
-        assert_eq!(left.poll().unwrap(), Some(Message::Data(1)));
+    /// What goes to a side that nobody reads is dropped, and does not hold back the other side.
+    #[test]
+    fn a_side_with_no_reader_drops_its_output() {
+        for left in [true, false] {
+            let mut bifurcation: Hold = Bifurcation::of(HoldBifurcation::new(1));
+            let mut writer = bifurcation.writer().unwrap();
+            let mut reader = match left {
+                true => bifurcation.at_mut(bifurcation::Left).tee().unwrap(),
+                false => bifurcation.at_mut(bifurcation::Right).tee().unwrap(),
+            };
+            let messages = [
+                Message::Data(1),
+                Message::Marker("m".into()),
+                Message::Data(2),
+            ];
+            for message in &messages {
+                writer.push(message.clone()).unwrap();
+                bifurcation.work().unwrap();
+            }
+            for message in messages {
+                assert_eq!(reader.poll().unwrap(), Some(message));
+            }
+        }
     }
 
     #[test]
     fn run_bifurcation() {
-        let mut bifur = Bifurcation::of(MockBifurcation::new());
+        ends(|| {
+            let mut bifur = Bifurcation::of(MockBifurcation::new());
 
-        let mut writer = bifur.writer().unwrap();
+            let mut writer = bifur.writer().unwrap();
 
-        let mut left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
-        let mut right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
+            let mut left_reader = bifur.at_mut(bifurcation::Left).tee().unwrap();
+            let mut right_reader = bifur.at_mut(bifurcation::Right).tee().unwrap();
 
-        let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(bifur);
+            let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(bifur);
 
-        // Add one flush
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
+            // Add one flush
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
 
-        workable.work().unwrap();
-        workable.work().unwrap();
+            workable.work().unwrap();
+            workable.work().unwrap();
 
-        assert_eq!(left_reader.read().unwrap(), Message::Data(2));
-        assert_eq!(left_reader.read().unwrap(), Message::Data(5));
+            assert_eq!(left_reader.read().unwrap(), Message::Data(2));
+            assert_eq!(left_reader.read().unwrap(), Message::Data(5));
 
-        writer.push(Message::Flush("hi".into())).unwrap();
-        workable.work().unwrap();
+            writer.push(Message::Flush("hi".into())).unwrap();
+            workable.work().unwrap();
 
-        assert_eq!(right_reader.read().unwrap(), Message::Data(3));
-        assert_eq!(right_reader.read().unwrap(), Message::Data(7));
+            assert_eq!(right_reader.read().unwrap(), Message::Data(3));
+            assert_eq!(right_reader.read().unwrap(), Message::Data(7));
 
-        // Now comes the flush
-        assert!(matches!(right_reader.read().unwrap(), Message::Flush(_)));
-        assert!(matches!(left_reader.read().unwrap(), Message::Flush(_)));
+            // Now comes the flush
+            assert!(matches!(right_reader.read().unwrap(), Message::Flush(_)));
+            assert!(matches!(left_reader.read().unwrap(), Message::Flush(_)));
 
-        writer.push(Message::Data(2)).unwrap();
-        workable.work().unwrap();
+            writer.push(Message::Data(2)).unwrap();
+            workable.work().unwrap();
 
-        assert_eq!(left_reader.read().unwrap(), Message::Data(4));
-        assert_eq!(right_reader.read().unwrap(), Message::Data(6));
+            assert_eq!(left_reader.read().unwrap(), Message::Data(4));
+            assert_eq!(right_reader.read().unwrap(), Message::Data(6));
+        });
     }
 
     #[test]
@@ -619,50 +639,54 @@ pub mod tests {
 
     #[test]
     fn close_propagates_through_work_chain() {
-        let _deadline = deadline(DEADLINE);
-        // Create a mock workable that returns Closed error
-        struct ClosingWorkable;
-        impl graph::Node for ClosingWorkable {}
-        impl Threaded for ClosingWorkable {
-            type ThreadId = DefaultThread;
-        }
-
-        impl Workable for ClosingWorkable {
-            fn work(&mut self) -> Result<(), Error> {
-                Err(closed!())
+        ends(|| {
+            // Create a mock workable that returns Closed error
+            struct ClosingWorkable;
+            impl graph::Node for ClosingWorkable {}
+            impl Threaded for ClosingWorkable {
+                type ThreadId = DefaultThread;
             }
-        }
 
-        let mut bifur = Bifurcation::of(MockBifurcation::new());
+            impl Workable for ClosingWorkable {
+                fn work(&mut self) -> Result<(), Error> {
+                    Err(closed!())
+                }
+            }
 
-        // Add a workable that returns Closed
-        Add::<dyn Workable<ThreadId = DefaultThread>>::add(&mut bifur, Box::new(ClosingWorkable))
+            let mut bifur = Bifurcation::of(MockBifurcation::new());
+
+            // Add a workable that returns Closed
+            Add::<dyn Workable<ThreadId = DefaultThread>>::add(
+                &mut bifur,
+                Box::new(ClosingWorkable),
+            )
             .unwrap();
 
-        let left_output = Receiver::<Message<usize>>::new();
-        let right_output = Receiver::<Message<usize>>::new();
+            let left_output = Receiver::<Message<usize>>::new();
+            let right_output = Receiver::<Message<usize>>::new();
 
-        Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
-            &mut bifur,
-            Box::new(left_output.sender()),
-        )
-        .unwrap();
-        Add::<DynSink<'static, Message<usize>>, bifurcation::Right>::add(
-            &mut bifur,
-            Box::new(right_output.sender()),
-        )
-        .unwrap();
+            Add::<DynSink<'static, Message<usize>>, bifurcation::Left>::add(
+                &mut bifur,
+                Box::new(left_output.sender()),
+            )
+            .unwrap();
+            Add::<DynSink<'static, Message<usize>>, bifurcation::Right>::add(
+                &mut bifur,
+                Box::new(right_output.sender()),
+            )
+            .unwrap();
 
-        let result = bifur.work();
-        assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+            let result = bifur.work();
+            assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
 
-        assert!(matches!(
-            left_output.poll().unwrap_err().kind,
-            ErrorKind::Closed
-        ));
-        assert!(matches!(
-            right_output.poll().unwrap_err().kind,
-            ErrorKind::Closed
-        ));
+            assert!(matches!(
+                left_output.poll().unwrap_err().kind,
+                ErrorKind::Closed
+            ));
+            assert!(matches!(
+                right_output.poll().unwrap_err().kind,
+                ErrorKind::Closed
+            ));
+        });
     }
 }

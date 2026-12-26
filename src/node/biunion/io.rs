@@ -110,38 +110,39 @@ where
 mod tests {
     use super::*;
     use crate::node::biunion::routine::tests::MockBiunion;
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::tests::support::ends;
     use crate::work;
     use crate::{At, Reads, Writes, biunion};
 
     #[test]
     fn readers_biunion_read() {
-        let _deadline = deadline(DEADLINE);
-        let biun = work::Biunion::of(MockBiunion::new());
+        ends(|| {
+            let biun = work::Biunion::of(MockBiunion::new());
 
-        let left_writer = biun.at_ref(biunion::Left).writer().unwrap();
-        let right_writer = biun.at_ref(biunion::Right).writer().unwrap();
+            let left_writer = biun.at_ref(biunion::Left).writer().unwrap();
+            let right_writer = biun.at_ref(biunion::Right).writer().unwrap();
 
-        let output = biun.reader().unwrap();
+            let output = biun.reader().unwrap();
 
-        let mut reader = BiunionIo::new(left_writer, right_writer, output);
+            let mut reader = BiunionIo::new(left_writer, right_writer, output);
 
-        reader.left_push(Message::Data(1)).unwrap();
-        reader.right_push(Message::Data(2)).unwrap();
+            reader.left_push(Message::Data(1)).unwrap();
+            reader.right_push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(7));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(7));
 
-        reader.left_push(Message::Flush("left".into())).unwrap();
-        reader.right_push(Message::Flush("right".into())).unwrap();
+            reader.left_push(Message::Flush("left".into())).unwrap();
+            reader.right_push(Message::Flush("right".into())).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Flush("left".into()));
-        assert_eq!(reader.read().unwrap(), Message::Flush("right".into()));
+            assert_eq!(reader.read().unwrap(), Message::Flush("left".into()));
+            assert_eq!(reader.read().unwrap(), Message::Flush("right".into()));
 
-        reader.left_push(Message::Data(2)).unwrap();
-        reader.right_push(Message::Data(1)).unwrap();
+            reader.left_push(Message::Data(2)).unwrap();
+            reader.right_push(Message::Data(1)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+        });
     }
 }

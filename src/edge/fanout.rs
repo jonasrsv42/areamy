@@ -468,24 +468,31 @@ mod tests {
 
     #[test]
     fn resume_yields_on_full_and_keeps_the_later_edges() {
-        let (mut fanout, receivers) = fan::<usize>(&[None, Some(1), None]);
-        let other = receivers[1].sender();
-        other.push_back(Message::Data(0)).unwrap();
-        assert_eq!(
-            fanout.ready().unwrap().push(Message::Data(7)).unwrap(),
-            Rotation::Suspended(1)
-        );
+        for full in 0..3 {
+            let mut bounds = [None; 3];
+            bounds[full] = Some(1);
+            let (mut fanout, receivers) = fan::<usize>(&bounds);
+            let other = receivers[full].sender();
+            other.push_back(Message::Data(0)).unwrap();
+            assert_eq!(
+                fanout.ready().unwrap().push(Message::Data(7)).unwrap(),
+                Rotation::Suspended(full)
+            );
 
-        // The consumer took something but another producer refilled the edge: `Full`, so we don't
-        // block, and edge 2 is still owed its copy.
-        receivers[1].poll().unwrap();
-        other.push_back(Message::Data(0)).unwrap();
-        let resumer = thread::spawn(move || fanout.resume(NODE).map(|rotation| (fanout, rotation)));
-        let (mut fanout, rotation) = join_within(resumer).unwrap();
-        assert_eq!(rotation, Rotation::Suspended(1));
-        receivers[1].poll().unwrap();
-        assert_eq!(fanout.retry().unwrap(), Rotation::Complete);
-        assert_eq!(receivers[2].poll().unwrap(), Some(Message::Data(7)));
+            // The consumer took something but another producer refilled the edge: `Full`, so we
+            // don't block, and the later edges are still owed their copy.
+            receivers[full].poll().unwrap();
+            other.push_back(Message::Data(0)).unwrap();
+            let resumer =
+                thread::spawn(move || fanout.resume(NODE).map(|rotation| (fanout, rotation)));
+            let (mut fanout, rotation) = join_within(resumer).unwrap();
+            assert_eq!(rotation, Rotation::Suspended(full));
+            receivers[full].poll().unwrap();
+            assert_eq!(fanout.retry().unwrap(), Rotation::Complete);
+            for receiver in &receivers {
+                assert_eq!(receiver.poll().unwrap(), Some(Message::Data(7)));
+            }
+        }
     }
 
     #[test]

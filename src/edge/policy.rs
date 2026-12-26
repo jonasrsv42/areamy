@@ -129,6 +129,10 @@ mod tests {
         let mut edge = FollowData::new(Bounded::new(1));
         assert_eq!(edge.try_push(Message::Data(1)).unwrap(), TryPush::Pushed);
 
+        assert_eq!(
+            edge.try_push(Message::Data(2)).unwrap(),
+            TryPush::Full(Message::Data(2))
+        );
         let TryPush::Full(flush) = edge.try_push(Message::Flush("f".into())).unwrap() else {
             panic!("expected Full");
         };

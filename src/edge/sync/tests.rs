@@ -189,6 +189,9 @@ fn closed_beats_full() {
     tx.push_back(Message::Data(1)).unwrap();
     rx.close().unwrap();
     assert!(is_closed(tx.try_push_back(Message::Data(2))));
+    // On its own thread, since a push that waits for room would wait forever.
+    let push = thread::spawn(move || tx.push_back(Message::Data(2)));
+    assert!(is_closed(join_within(push)));
 }
 
 #[test]
@@ -470,6 +473,10 @@ fn a_waiting_read_ends_with_a_push_or_the_last_close() {
             let tx = rx.sender();
             let reader = thread::spawn(move || read(&rx));
             wait_until(|| tx.shared.inner.lock().unwrap().consumer_waiting);
+            // The condvar may return without a reason, and then the read waits on.
+            tx.shared.not_empty.notify_all();
+            thread::sleep(Duration::from_millis(20));
+            assert!(!reader.is_finished());
             let _tx = end(tx);
             let result = join_within(reader);
             if pushes {
@@ -960,19 +967,41 @@ fn every_close_path_wakes_the_refused_sender() {
     assert_eq!(wakes(&counter), 1);
 }
 
-#[test]
-fn a_poisoned_edge_still_wakes_on_drop() {
-    let (rx, tx, counter) = refused();
+/// Panics while it holds the edge's lock.
+fn poison(tx: &Sender<Message<usize>>) {
     let shared = tx.shared.clone();
-    // Poison the edge's lock.
     let _ = thread::spawn(move || {
         let _guard = shared.inner.lock().unwrap();
         panic!("poison");
     })
     .join();
+}
+
+#[test]
+fn a_poisoned_edge_still_wakes_on_drop() {
+    let (rx, tx, counter) = refused();
+    poison(&tx);
     drop(rx);
     assert_eq!(wakes(&counter), 1);
     drop(tx);
+}
+
+/// A poisoned edge is broken and not just closed, so the producer that slept through it says so.
+#[test]
+fn a_producer_blocked_on_a_poisoned_edge_errors_and_counts_out() {
+    let rx = bounded(1);
+    let first = rx.sender();
+    first.push_back(Message::Data(1)).unwrap();
+    let tx = rx.sender();
+    let producer = thread::spawn(move || tx.push_back(Message::Data(2)));
+    wait_until(|| rx.producers_waiting() == 1);
+    poison(&first);
+    drop(rx);
+    assert!(!join_within(producer).unwrap_err().is_closed());
+    let inner = first.shared.inner.lock().err().unwrap().into_inner();
+    assert_eq!(inner.producers_waiting, 0);
+    // Dropping `first` locks the edge again.
+    drop(inner);
 }
 
 /// With both a refused sender and a blocked thread, a pop takes the refused path, which must

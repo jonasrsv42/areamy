@@ -93,6 +93,21 @@ mod tests {
         assert!(join_within(wait(parker, edges)).0.unwrap_err().is_closed());
     }
 
+    #[test]
+    fn wait_any_waits_when_one_edge_has_already_closed() {
+        for closed in 0..2 {
+            let (parker, edges, senders) = pair();
+            let mut senders = senders.map(Some);
+            senders[closed] = None;
+            let parked = parker.parked_probe();
+            let waiter = wait(parker, edges);
+            wait_until(|| parked() || waiter.is_finished());
+            assert!(!waiter.is_finished());
+            drop(senders);
+            assert!(join_within(waiter).0.unwrap_err().is_closed());
+        }
+    }
+
     /// One edge closing leaves us waiting on the other, until that one closes too or has data.
     #[test]
     fn wait_any_waits_for_the_last_open_edge() {

@@ -87,16 +87,18 @@ fn sync_edge_reads_end_when_nothing_can_arrive() {
     }
 }
 
+/// The last sender is gone, but every read still gets what it left behind before `Closed`.
 #[test]
-fn sync_edge_close_by_drop() -> Result<(), Error> {
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-    tx.push_back(Message::Flush("f".into()))?;
-    drop(tx);
+fn sync_edge_close_by_drop() {
+    for read in READS {
+        let rx = Receiver::<Message<usize>>::new();
+        let tx = rx.sender();
+        tx.push_back(Message::Flush("f".into())).unwrap();
+        drop(tx);
 
-    assert_eq!(rx.read_front()?, Message::Flush("f".into()));
-    assert_closed(rx.read_front());
-    Ok(())
+        assert_eq!(read(&rx).unwrap(), vec![Message::Flush("f".into())]);
+        assert_closed(join_within(thread::spawn(move || read(&rx))));
+    }
 }
 
 #[test]

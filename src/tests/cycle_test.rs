@@ -200,8 +200,31 @@ fn test_cycle_with_line_node() {
         io.push(Message::Data(i)).unwrap();
     }
 
-    // A line has a single input queue, so a value that comes back waits behind the ones already in
-    // it. In the first lap only 5 and 6 get above 5, and they leave as 6 and 7. The rest need more
-    // laps.
+    // The expected results for line node: [6, 7, 6, 6, 6, 6]
+    //
+    // IMPORTANT: The line node implementation produces a different result order
+    // compared to the biunion test [6, 6, 6, 6, 6, 7]. Here's why:
+    //
+    // 1. We push values 1-6 to the line node, queuing them for processing
+    // 2. A line has a single input queue, so a value that comes back from the
+    //    bifurcation waits behind the ones already in it
+    // 3. In the first lap each value is incremented once:
+    //    - 1-4 become 2-5 and go back into the queue
+    //    - 5 becomes 6 and 6 becomes 7, and both are sent to output
+    //      (the 6 and the 7 that open our result)
+    // 4. The remaining values keep cycling, one increment per lap:
+    //    - Each cycles until exceeding 5 (becoming 6)
+    //    - Each produces a 6 in the output
+    //
+    // In contrast, the biunion node test produces [6, 6, 6, 6, 6, 7] because:
+    // - Biunion prioritizes the left input (feedback loop) over the right input
+    // - Each value from 1-5 is fully processed (cycling until >5) before
+    //   the next value from the right input is taken
+    // - This means all of values 1-5 complete their cycles before value 6
+    //   is processed, resulting in five 6's followed by one 7
+    //
+    // Key Insight: The different scheduling behaviors between line and biunion
+    // nodes demonstrate how internal queue handling affects the dataflow behavior
+    // even when the logical cycle rules are identical.
     assert_eq!(io.flush("line-cycle-test").unwrap(), vec![6, 7, 6, 6, 6, 6]);
 }

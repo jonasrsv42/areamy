@@ -38,3 +38,18 @@ impl<MessageType> Closeable for Null<MessageType> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_takes_everything_and_closes_without_an_error() {
+        let mut null = Null::<crate::Message<usize>>::new();
+        for value in 0..3 {
+            let pushed = null.try_push(crate::Message::Data(value)).unwrap();
+            assert_eq!(pushed, TryPush::Pushed);
+        }
+        null.close().unwrap();
+    }
+}

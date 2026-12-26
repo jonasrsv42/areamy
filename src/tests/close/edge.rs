@@ -2,6 +2,7 @@
 
 use super::mock::Signal;
 use crate::Message;
+use crate::edge::sync::tests::{READS, join_within};
 use crate::error::Error;
 use crate::graph::{Closeable, Receivable, TryPush, TryPushable};
 use crate::node::routine::Accept;
@@ -12,6 +13,7 @@ use crate::poll::input;
 use crate::sync::Receiver;
 use crate::wake::mock;
 use core::pin::Pin;
+use std::thread;
 
 fn assert_closed<T: core::fmt::Debug>(result: Result<T, Error>) {
     match result {
@@ -63,24 +65,40 @@ fn sync_edge_read_all() -> Result<(), Error> {
     Ok(())
 }
 
-/// No producer can ever wake a blocking read, so it reports Closed.
+/// Every read ends once nothing can arrive, both when nobody ever connected and when the receiver
+/// has closed under a sender that still lives. Only `poll` waits for a first sender.
 #[test]
-fn sync_edge_read_without_producers_is_closed() {
-    let rx = Receiver::<Message<usize>>::new();
-    assert_closed(rx.read_front());
-    assert_closed(rx.wait_front());
+fn sync_edge_reads_end_when_nothing_can_arrive() {
+    for read in READS {
+        let rx = Receiver::<Message<usize>>::new();
+        assert_eq!(rx.poll().unwrap(), None);
+        // On its own thread, so that a read which waits fails instead of hanging.
+        let (rx, unconnected) = join_within(thread::spawn(move || {
+            let result = read(&rx);
+            (rx, result)
+        }));
+        assert_closed(unconnected);
+
+        let tx = rx.sender();
+        tx.push_back(Message::Data(1)).unwrap();
+        rx.close().unwrap();
+        assert_eq!(rx.poll().unwrap(), Some(Message::Data(1)));
+        assert_closed(join_within(thread::spawn(move || read(&rx))));
+    }
 }
 
+/// The last sender is gone, but every read still gets what it left behind before `Closed`.
 #[test]
-fn sync_edge_close_by_drop() -> Result<(), Error> {
-    let rx = Receiver::<Message<usize>>::new();
-    let tx = rx.sender();
-    tx.push_back(Message::Flush("f".into()))?;
-    drop(tx);
+fn sync_edge_close_by_drop() {
+    for read in READS {
+        let rx = Receiver::<Message<usize>>::new();
+        let tx = rx.sender();
+        tx.push_back(Message::Flush("f".into())).unwrap();
+        drop(tx);
 
-    assert_eq!(rx.read_front()?, Message::Flush("f".into()));
-    assert_closed(rx.read_front());
-    Ok(())
+        assert_eq!(read(&rx).unwrap(), vec![Message::Flush("f".into())]);
+        assert_closed(join_within(thread::spawn(move || read(&rx))));
+    }
 }
 
 #[test]

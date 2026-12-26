@@ -141,8 +141,9 @@ impl Wake for Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::edge::sync::tests::wait_until;
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::edge::sync::tests::{join_within, wait_until};
+    use core::ops::Range;
+    use core::sync::atomic::{AtomicBool, Ordering};
     use core::time::Duration;
     use std::thread;
 
@@ -161,10 +162,16 @@ mod tests {
     }
 
     #[test]
-    fn park_returns_after_an_earlier_wake_and_clears_it() {
+    fn park_returns_after_earlier_wakes_and_clears_them() {
         let parker = Parker::new();
+        // Two wakes count as one.
         parker.waker().wake_by_ref();
-        parker.park();
+        parker.waker().wake_by_ref();
+        let sleeper = thread::spawn(move || {
+            parker.park();
+            parker
+        });
+        let parker = join_within(sleeper);
         assert!(!parker.take_woken());
         // Never slept, so later wakes must skip the notify.
         assert!(!parker.parked_probe()());
@@ -172,32 +179,59 @@ mod tests {
 
     #[test]
     fn park_returns_when_woken_while_asleep() {
-        let _deadline = deadline(DEADLINE);
         let parker = Parker::new();
-        let waker = parker.waker();
+        let (waker, inner) = (parker.waker(), parker.inner.clone());
         let parked = parker.parked_probe();
-        thread::scope(|s| {
-            s.spawn(move || {
-                // Wake only once the parker sleeps, so the notify path is what releases it.
-                wait_until(parked);
-                waker.wake();
-            });
+        let sleeper = thread::spawn(move || {
             parker.park();
+            parker
         });
+        // Wake only once the parker sleeps, so the notify path is what releases it.
+        wait_until(parked);
+        // A return of the condvar without a wake doesn't end the sleep.
+        inner.unpark.notify_all();
+        thread::sleep(Duration::from_millis(20));
+        assert!(!sleeper.is_finished());
+        waker.wake();
+        let parker = join_within(sleeper);
         assert!(!parker.parked_probe()());
         // The wake was consumed: the next park sleeps until a later one.
         assert!(!parker.take_woken());
     }
 
+    /// How long a sleep of 100 ms may take, with room for a busy machine.
+    const ON_TIME: Range<Duration> = Duration::from_millis(100)..Duration::from_millis(600);
+
     #[test]
     fn park_until_times_out_without_a_wake() {
         let parker = Parker::new();
         let start = Instant::now();
-        parker.park_until(start + Duration::from_millis(20));
-        assert!(start.elapsed() >= Duration::from_millis(20));
+        parker.park_until(start + ON_TIME.start);
+        assert!(ON_TIME.contains(&start.elapsed()));
         // The parker left: no token, and wakes must not notify it.
         assert!(!parker.take_woken());
         assert!(!parker.parked_probe()());
+    }
+
+    /// Without a wake the condvar may return at any time, and we go back to sleep for what is left.
+    #[test]
+    fn spurious_returns_do_not_move_the_deadline() {
+        let parker = Parker::new();
+        // The parker itself can't be shared.
+        let inner = parker.inner.clone();
+        let awake = AtomicBool::new(false);
+        let start = Instant::now();
+        thread::scope(|s| {
+            s.spawn(|| {
+                while !awake.load(Ordering::SeqCst) && start.elapsed() < 2 * ON_TIME.end {
+                    inner.unpark.notify_all();
+                    thread::sleep(Duration::from_millis(5));
+                }
+            });
+            parker.park_until(start + ON_TIME.start);
+            awake.store(true, Ordering::SeqCst);
+        });
+        assert!(ON_TIME.contains(&start.elapsed()));
     }
 
     #[test]
@@ -214,7 +248,7 @@ mod tests {
         let parker = Parker::new();
         parker.waker().wake_by_ref();
         let start = Instant::now();
-        parker.park_until(start + Duration::from_secs(60));
+        parker.park_until(start + Duration::from_secs(3));
         assert!(start.elapsed() < Duration::from_secs(1));
         assert!(!parker.take_woken());
         assert!(!parker.parked_probe()());
@@ -231,7 +265,6 @@ mod tests {
 
     #[test]
     fn park_until_returns_when_woken_while_asleep() {
-        let _deadline = deadline(DEADLINE);
         let parker = Parker::new();
         let waker = parker.waker();
         let parked = parker.parked_probe();
@@ -241,7 +274,7 @@ mod tests {
                 wait_until(parked);
                 waker.wake();
             });
-            parker.park_until(start + Duration::from_secs(60));
+            parker.park_until(start + Duration::from_secs(3));
         });
         assert!(start.elapsed() < Duration::from_secs(1));
         assert!(!parker.parked_probe()());

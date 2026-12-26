@@ -184,14 +184,14 @@ fn a_scheduled_sender_is_woken_by_the_pop_after_full() {
 #[test]
 fn receiver_close_wakes_producers_not_its_consumer() {
     let (rx, consumer) = counted(NonZeroUsize::new(1));
-    let (tx, producer) = refused(&rx);
+    let (mut tx, producer) = refused(&rx);
     let before = wakes(&consumer);
     // Asserted while `rx` lives: its drop would close too.
     rx.close().unwrap();
     assert_eq!(wakes(&producer), 1);
     assert_eq!(wakes(&consumer), before);
     assert!(matches!(
-        tx.push_back(Message::Data(3)).unwrap_err().kind,
+        tx.try_push(Message::Data(3)).unwrap_err().kind,
         ErrorKind::Closed
     ));
 }

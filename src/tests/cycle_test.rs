@@ -1,14 +1,20 @@
 //! A graph with a cycle: the biunion adds 1, and the bifurcation sends it back until it is above 5.
 //!
 //! The way back uses `pushes`, which only lets a signal pass right behind data. Otherwise a signal
-//! would travel around the loop forever.
+//! would travel around the loop forever. Each graph has its own thread, so that this would fail
+//! instead of hang.
 
+use crate::edge::sync::tests::join_within;
 use crate::error::Error;
 use crate::node::{bifurcation, biunion};
-use crate::tests::support::{DEADLINE, deadline};
-use crate::work;
-use crate::{At, BifurcationRoutine, BiunionRoutine, LineIo, Message, Pushes, Reads, Via, Writes};
+use crate::sync::Receiver;
+use crate::work::{self, LineConstraint, Workable};
+use crate::{
+    At, BifurcationRoutine, BiunionRoutine, DefaultThread, LineIo, Message, Pushable, Pushes,
+    Reads, Trackable, Via, Writes,
+};
 use alloc::collections::VecDeque;
+use std::thread;
 
 struct IncrementBiunion {
     output: VecDeque<usize>,
@@ -99,51 +105,57 @@ impl BifurcationRoutine<usize, usize, usize> for DeciderBifurcation {}
 
 #[test]
 fn test_cycle_with_signal_policies() {
-    let biunion = work::Biunion::of(IncrementBiunion::new());
-    let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
+    let out = join_within(thread::spawn(|| {
+        let biunion = work::Biunion::of(IncrementBiunion::new());
+        let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
 
-    let writer = biunion.at_ref(biunion::Right).writer().unwrap();
+        let writer = biunion.at_ref(biunion::Right).writer().unwrap();
 
-    // bifurcation.left → biunion.left (back-edge, FollowData)
-    bifurcation
-        .at_mut(bifurcation::Left)
-        .pushes(&biunion.at_ref(biunion::Left))
-        .unwrap();
+        // bifurcation.left → biunion.left (back-edge, FollowData)
+        bifurcation
+            .at_mut(bifurcation::Left)
+            .pushes(&biunion.at_ref(biunion::Left))
+            .unwrap();
 
-    // The biunion feeds the bifurcation, which owns it and schedules it.
-    let bifurcation = biunion.via(bifurcation).unwrap();
+        // The biunion feeds the bifurcation, which owns it and schedules it.
+        let bifurcation = biunion.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
-    let mut io = LineIo::new(writer, reader);
+        let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
+        let mut io = LineIo::new(writer, reader);
 
-    io.push(Message::Data(1)).unwrap();
-    assert_eq!(io.flush("hello").unwrap(), vec![6]);
+        io.push(Message::Data(1)).unwrap();
+        io.flush("hello").unwrap()
+    }));
+    assert_eq!(out, vec![6]);
 }
 
 #[test]
 fn test_cycle_with_multiple_values() {
-    let biunion = work::Biunion::of(IncrementBiunion::new());
-    let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
+    let out = join_within(thread::spawn(|| {
+        let biunion = work::Biunion::of(IncrementBiunion::new());
+        let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
 
-    let writer = biunion.at_ref(biunion::Right).writer().unwrap();
+        let writer = biunion.at_ref(biunion::Right).writer().unwrap();
 
-    bifurcation
-        .at_mut(bifurcation::Left)
-        .pushes(&biunion.at_ref(biunion::Left))
-        .unwrap();
+        bifurcation
+            .at_mut(bifurcation::Left)
+            .pushes(&biunion.at_ref(biunion::Left))
+            .unwrap();
 
-    let bifurcation = biunion.via(bifurcation).unwrap();
+        let bifurcation = biunion.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
-    let mut io = LineIo::new(writer, reader);
+        let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
+        let mut io = LineIo::new(writer, reader);
 
-    for i in 1..=6 {
-        io.push(Message::Data(i)).unwrap();
-    }
+        for i in 1..=6 {
+            io.push(Message::Data(i)).unwrap();
+        }
+        io.flush("flush-test").unwrap()
+    }));
 
     // Biunion prioritizes the left (feedback) input, so values 1-5 each
     // fully cycle (becoming 6) before value 6 is processed (becoming 7).
-    assert_eq!(io.flush("flush-test").unwrap(), vec![6, 6, 6, 6, 6, 7]);
+    assert_eq!(out, vec![6, 6, 6, 6, 6, 7]);
 }
 
 struct IncrementLine {
@@ -181,24 +193,26 @@ impl crate::node::line::LineRoutine<usize, usize> for IncrementLine {}
 
 #[test]
 fn test_cycle_with_line_node() {
-    let _deadline = deadline(DEADLINE);
-    let line = work::Line::of(IncrementLine::new());
-    let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
+    let out = join_within(thread::spawn(|| {
+        let line = work::Line::of(IncrementLine::new());
+        let mut bifurcation = work::Bifurcation::of(DeciderBifurcation::new());
 
-    let writer = line.writer().unwrap();
+        let writer = line.writer().unwrap();
 
-    // Bifurcation's left pushes back (FollowData) into the line: values <= 5 cycle
-    bifurcation.at_mut(bifurcation::Left).pushes(&line).unwrap();
+        // Bifurcation's left pushes back (FollowData) into the line: values <= 5 cycle
+        bifurcation.at_mut(bifurcation::Left).pushes(&line).unwrap();
 
-    // The line feeds the bifurcation, which owns it and schedules it.
-    let bifurcation = line.via(bifurcation).unwrap();
+        // The line feeds the bifurcation, which owns it and schedules it.
+        let bifurcation = line.via(bifurcation).unwrap();
 
-    let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
-    let mut io = LineIo::new(writer, reader);
+        let reader = bifurcation.at(bifurcation::Right).reader().unwrap();
+        let mut io = LineIo::new(writer, reader);
 
-    for i in 1..=6 {
-        io.push(Message::Data(i)).unwrap();
-    }
+        for i in 1..=6 {
+            io.push(Message::Data(i)).unwrap();
+        }
+        io.flush("line-cycle-test").unwrap()
+    }));
 
     // The expected results for line node: [6, 7, 6, 6, 6, 6]
     //
@@ -226,5 +240,30 @@ fn test_cycle_with_line_node() {
     // Key Insight: The different scheduling behaviors between line and biunion
     // nodes demonstrate how internal queue handling affects the dataflow behavior
     // even when the logical cycle rules are identical.
-    assert_eq!(io.flush("line-cycle-test").unwrap(), vec![6, 7, 6, 6, 6, 6]);
+    assert_eq!(out, vec![6, 7, 6, 6, 6, 6]);
+}
+
+/// What stops a signal in the cycles above, on an edge that we can look at.
+#[test]
+fn a_pushed_signal_passes_only_right_behind_data() {
+    type Types =
+        LineConstraint<usize, usize, Trackable<&'static str>, DefaultThread, IncrementLine>;
+    let mut line = work::Line::<Types>::of(IncrementLine::new());
+    let output = Receiver::<Message<usize>>::new();
+    let mut writer = line.writer().unwrap();
+    line.pushes(&output).unwrap();
+
+    for message in [
+        Message::Flush("no data yet".into()),
+        Message::Data(1),
+        Message::Flush("behind data".into()),
+        Message::Flush("behind a signal".into()),
+    ] {
+        writer.push(message).unwrap();
+        line.work().unwrap();
+    }
+    assert_eq!(output.poll().unwrap(), Some(Message::Data(2)));
+    let flush = Message::Flush("behind data".into());
+    assert_eq!(output.poll().unwrap(), Some(flush));
+    assert_eq!(output.poll().unwrap(), None);
 }

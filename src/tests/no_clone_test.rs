@@ -1,88 +1,118 @@
-//! Boxed data, and a signal that is not [`Clone`], through a chain of pull lines.
+//! Data that is not [`Clone`] through the connections with a single consumer.
+//!
+//! The output of a work node can go to several consumers, so it has to be `Clone`, also behind
+//! `via`. Its input doesn't.
 
-use crate::Origin;
 use crate::error::Error;
-use crate::graph::Pushable;
 use crate::node::line::LineRoutine;
+use crate::poll::future::{Input, input, output};
 use crate::pull::{Reader, WriterBuffer};
-use crate::work::Writer;
-use crate::{Message, Next, Pullable, Send, Writes};
+use crate::tests::support::{DEADLINE, deadline};
+use crate::work::{self, Writer};
+use crate::{
+    DefaultThread, Message, Next, Origin, Pullable, Pushable, Reads, Send, Tees, Via, Writes, poll,
+};
 use alloc::collections::VecDeque;
 
-struct BoxIncrementer {
-    output: VecDeque<Box<usize>>,
+#[derive(Debug, PartialEq)]
+struct Owned(usize);
+
+#[derive(Debug, PartialEq, Eq)]
+struct OwnedSignal;
+
+impl Origin for OwnedSignal {}
+
+#[derive(Default)]
+struct Increment {
+    output: VecDeque<usize>,
 }
 
-impl BoxIncrementer {
-    fn new() -> Self {
-        Self {
-            output: VecDeque::new(),
-        }
-    }
-}
-
-impl Send<Box<usize>> for BoxIncrementer {
-    fn send(&mut self, message: Box<usize>) -> Result<(), Error> {
-        self.output.push_back(Box::new(*message + 1));
+impl Send<Owned> for Increment {
+    fn send(&mut self, message: Owned) -> Result<(), Error> {
+        self.output.push_back(message.0 + 1);
         Ok(())
     }
 }
 
-impl Next<Box<usize>> for BoxIncrementer {
-    fn next(&mut self) -> Result<Option<Box<usize>>, Error> {
+impl Next<Owned> for Increment {
+    fn next(&mut self) -> Result<Option<Owned>, Error> {
+        Ok(self.output.pop_front().map(Owned))
+    }
+}
+
+impl Next<usize> for Increment {
+    fn next(&mut self) -> Result<Option<usize>, Error> {
         Ok(self.output.pop_front())
     }
 }
 
-impl crate::Flush for BoxIncrementer {
+impl crate::Flush for Increment {
     fn flush(&mut self) -> Result<(), Error> {
         Ok(())
     }
 }
 
-impl LineRoutine<Box<usize>, Box<usize>> for BoxIncrementer {}
+impl LineRoutine<Owned, Owned> for Increment {}
+impl LineRoutine<Owned, usize> for Increment {}
 
-/// Custom non-`Clone` signal type — used by [`test_non_cloneable_pull_signal`]
-/// to prove the pipeline doesn't require `Clone` for signals either.
-#[derive(Debug, PartialEq, Eq)]
-struct BoxedOrigin(Box<usize>);
-
-impl Origin for BoxedOrigin {}
-
-impl From<Box<usize>> for BoxedOrigin {
-    fn from(boxed: Box<usize>) -> Self {
-        BoxedOrigin(boxed)
-    }
-}
-
+/// Here the signal isn't `Clone` either.
 #[test]
-fn test_non_cloneable_pull_pipeline() {
+fn pull_chain_moves_data_and_signals() {
     let buffer = WriterBuffer::new();
-    let mut writer = buffer.writer().unwrap();
+    let mut writer = Writer::of(&buffer).unwrap();
+    let chain = buffer
+        .then::<_, Owned, _, _>(Increment::default())
+        .then::<_, Owned, _, _>(Increment::default());
+    let mut reader = Reader::new(chain);
 
-    // Box<1> → +1 → +1 → +1 → Box<4>
-    let line1 = buffer.then(BoxIncrementer::new());
-    let line2 = line1.then(BoxIncrementer::new());
-    let line3 = line2.then(BoxIncrementer::new());
-    let mut reader = Reader::new(line3);
+    writer.push(Message::Data(Owned(1))).unwrap();
+    writer.push(Message::Flush(OwnedSignal)).unwrap();
 
-    writer.push(Message::Data(Box::new(1))).unwrap();
-
-    let result = Pullable::pull(&mut reader).unwrap();
-    assert!(matches!(result.data().map(|b| *b), Some(4)));
+    assert_eq!(reader.pull().unwrap(), Message::Data(Owned(3)));
+    assert_eq!(reader.pull().unwrap(), Message::Flush(OwnedSignal));
 }
 
 #[test]
-fn test_non_cloneable_pull_signal() {
-    let buffer: WriterBuffer<Message<Box<usize>, BoxedOrigin>, _> = WriterBuffer::new();
-    let mut writer = Writer::of(&buffer).unwrap();
+fn work_line_moves_its_input() {
+    let line = work::Line::of(Increment::default());
+    let mut writer = line.writer().unwrap();
+    let mut reader = line.reader::<usize>().unwrap();
 
-    let line1 = buffer.then(BoxIncrementer::new());
-    let line2 = line1.then(BoxIncrementer::new());
-    let mut reader = Reader::new(line2);
+    writer.push(Message::Data(Owned(1))).unwrap();
 
-    writer.push(Message::Data(Box::new(42))).unwrap();
+    assert_eq!(reader.read().unwrap(), Message::Data(2));
+}
 
-    let result = Pullable::pull(&mut reader).unwrap();
-    assert!(matches!(result.data().map(|b| *b), Some(44)));
+#[test]
+fn poll_via_moves_data() {
+    let _deadline = deadline(DEADLINE);
+    let mut thread = poll::Thread::<DefaultThread>::new();
+    let head = thread
+        .line(
+            |input: input::Receiver<Owned>, output: output::Sender<Owned>| async move {
+                while let Input::Data(data) = input.recv().await? {
+                    output.send(data).await?;
+                }
+                Ok(())
+            },
+        )
+        .input();
+    let mut writer = head.writer().unwrap();
+    let tail = thread.line(
+        |input: input::Receiver<Owned>, output: output::Sender<usize>| async move {
+            while let Input::Data(Owned(value)) = input.recv().await? {
+                output.send(value).await?;
+            }
+            Ok(())
+        },
+    );
+    let mut tail = head.via(tail).unwrap().output();
+    let mut reader = tail.tee().unwrap();
+    thread.add(tail);
+
+    std::thread::scope(move |s| {
+        thread.start(s);
+        writer.push(Message::Data(Owned(1))).unwrap();
+        assert_eq!(reader.read().unwrap(), Message::Data(1));
+    });
 }

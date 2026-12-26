@@ -6,16 +6,18 @@ use crate::node::routine::{Accept, TrySend};
 use alloc::rc::Rc;
 
 /// Where the node writes the input of its async fn.
-pub struct Sender<T>(pub(super) Rc<Shared<T>>);
+pub struct Sender<T> {
+    pub(super) shared: Rc<Shared<T>>,
+}
 
 impl<T> Sender<T> {
     /// Never waits. If the queue is full the item comes back, and the node is woken once there is
     /// room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let awaking = {
-            let mut inner = self.0.borrow()?;
+            let mut inner = self.shared.borrow()?;
             if self
-                .0
+                .shared
                 .bound
                 .is_some_and(|bound| inner.buffer.len() >= bound.get())
             {
@@ -25,25 +27,25 @@ impl<T> Sender<T> {
             inner.buffer.push_back(Input::Data(item));
             inner.waiters.take()
         };
-        awaking.wake(&self.0.home);
+        awaking.wake(&self.shared.home);
         Ok(Accept::Accepted)
     }
 
     /// Always fits, also in a full queue, since a flush can't be refused.
     pub fn flush(&self) -> Result<(), Error> {
         let awaking = {
-            let mut inner = self.0.borrow()?;
+            let mut inner = self.shared.borrow()?;
             inner.buffer.push_back(Input::Flush);
             inner.waiters.take()
         };
-        awaking.wake(&self.0.home);
+        awaking.wake(&self.shared.home);
         Ok(())
     }
 
     /// Errors if the future returned without reading everything up to and including the flush. That
     /// is a bug in the future.
     pub fn ended(&self) -> Result<(), Error> {
-        let inner = self.0.borrow()?;
+        let inner = self.shared.borrow()?;
         if !inner.buffer.is_empty() {
             return Err(fatal!(
                 "input queue still has items at segment end — future returned without draining input"
@@ -58,7 +60,9 @@ impl<T> Sender<T> {
     }
 
     pub fn receiver(&self) -> Receiver<T> {
-        Receiver(self.0.clone())
+        Receiver {
+            shared: self.shared.clone(),
+        }
     }
 
     /// Start over for the next future, if the last one [ended](Self::ended) well. A receiver kept
@@ -66,19 +70,21 @@ impl<T> Sender<T> {
     pub fn renew(&mut self) -> Result<Receiver<T>, Error> {
         self.ended()?;
         // If no old receiver is left to see the reset we can reuse the queue and its buffer.
-        match Rc::get_mut(&mut self.0) {
+        match Rc::get_mut(&mut self.shared) {
             Some(shared) => shared.reset(),
             None => {
-                let shared = &self.0;
-                self.0 = Rc::new(Shared::new(
+                let shared = &self.shared;
+                self.shared = Rc::new(Shared::new(
                     shared.input.clone(),
                     shared.home.clone(),
-                    shared.timer.clone(),
+                    shared.timers.clone(),
                     shared.bound,
                 ));
             }
         }
-        Ok(Receiver(self.0.clone()))
+        Ok(Receiver {
+            shared: self.shared.clone(),
+        })
     }
 }
 

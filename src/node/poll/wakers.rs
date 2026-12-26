@@ -8,8 +8,7 @@ use crate::wake::LocalWaker;
 pub struct Wakers<InputType = LocalWaker, OutputType = LocalWaker> {
     /// Wake it when you have room for more input.
     pub input: InputType,
-    /// The same context the routine is polled with. Use it to wake the routine from outside a poll,
-    /// or to have its timer wake it at a deadline.
+    /// The same context the routine is polled with. Use it to wake the routine from outside a poll.
     pub work: Context,
     /// Wake it when you have output to give.
     pub output: OutputType,

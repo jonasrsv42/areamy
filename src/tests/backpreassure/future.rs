@@ -13,18 +13,15 @@ use crate::graph::Closeable;
 use crate::message::Message;
 use crate::poll::future::{FutureRoutine, Input, input, output};
 use crate::poll::{self, try_join};
+use crate::tests::mock::Branch;
 use crate::tests::support::{DEADLINE, deadline};
 use crate::thread::ThreadBundle;
 use crate::work::Writer;
 use crate::{At, Pushes, Writes};
 use alloc::sync::Arc;
-use alloc::task::Wake;
 use core::future::Future;
-use core::pin::Pin;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use core::task::{Context, Poll, Waker};
+use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
-use std::sync::Mutex;
 use std::thread;
 use std::time::Instant;
 
@@ -409,79 +406,13 @@ fn a_bounded_biunion_serves_both_sides_through_one_output() {
     });
 }
 
-/// One branch of [Unordered]: woken, it marks itself ready and wakes the parent.
-struct Branch {
-    ready: AtomicBool,
-    parent: Mutex<Option<Waker>>,
-}
-
-impl Wake for Branch {
-    fn wake(self: Arc<Self>) {
-        self.wake_by_ref();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.ready.store(true, Ordering::SeqCst);
-        if let Some(parent) = self.parent.lock().unwrap().as_ref() {
-            parent.wake_by_ref();
-        }
-    }
-}
-
-type BranchFut = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
-
-/// Polls two futures with a waker per branch and only the branches woken, as `FuturesUnordered`
-/// does: a branch parked on a queue is re-polled only through its own waker.
-struct Unordered {
-    branches: Vec<(Arc<Branch>, Option<BranchFut>)>,
-}
-
-impl Unordered {
-    fn new(first: BranchFut, second: BranchFut) -> Self {
-        let branch = |fut| {
-            let state = Arc::new(Branch {
-                ready: AtomicBool::new(true),
-                parent: Mutex::new(None),
-            });
-            (state, Some(fut))
-        };
-        Self {
-            branches: vec![branch(first), branch(second)],
-        }
-    }
-}
-
-impl Future for Unordered {
-    type Output = Result<(), Error>;
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        for (state, slot) in &mut self.branches {
-            *state.parent.lock().unwrap() = Some(cx.waker().clone());
-            let Some(fut) = slot else { continue };
-            if !state.ready.swap(false, Ordering::SeqCst) {
-                continue;
-            }
-            let waker = Waker::from(state.clone());
-            if let Poll::Ready(result) = fut.as_mut().poll(&mut Context::from_waker(&waker)) {
-                result?;
-                *slot = None;
-            }
-        }
-        if self.branches.iter().all(|(_, slot)| slot.is_none()) {
-            Poll::Ready(Ok(()))
-        } else {
-            Poll::Pending
-        }
-    }
-}
-
 #[test]
 fn futures_parked_with_their_own_waker_are_woken_through_it() {
     let _deadline = deadline(DEADLINE);
     const COUNT: usize = 50;
     let (thread, mut writer, output) =
         bounded_line(|input: input::Receiver<_>, output: output::Sender<_>| {
-            Unordered::new(Box::pin(echo(input, output)), Box::pin(async { Ok(()) }))
+            Branch::new(echo(input, output))
         });
     let mut bundle = ThreadBundle::new();
     bundle.add(thread);

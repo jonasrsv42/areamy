@@ -6,6 +6,7 @@ use crate::thread::Threaded;
 use alloc::rc::Rc;
 use core::cell::Cell;
 use core::task::Poll;
+use std::time::Instant;
 
 crate::thread_id!(GraphThread);
 
@@ -39,13 +40,13 @@ fn the_runtime_polls_with_the_wakers_handed_out() {
     let late_cx = late.cx().clone();
     graph.add(slot, Idle);
     graph.add(late, Idle);
-    let (runtime, _) = graph.finish().unwrap();
+    let (runtime, consumer) = graph.finish().unwrap();
     let cx = |id: NodeId| &runtime.nodes[id].as_ref().expect("added").cx;
     assert!(early.will_wake(&cx(0).wake.sync));
     assert!(late_cx.wake.sync.will_wake(&cx(1).wake.sync));
     assert!(late_cx.wake.local.will_wake(&cx(1).wake.local));
-    assert!(late_cx.timer.same_target(&cx(1).timer));
-    assert!(!cx(0).timer.same_target(&cx(1).timer));
+    cx(0).wake_at(Instant::now());
+    assert!(consumer.timers().earliest().is_some());
 }
 
 /// As the poll thread runs it: every node polls once first, in id order, whatever order they

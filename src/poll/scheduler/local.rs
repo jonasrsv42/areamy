@@ -5,7 +5,7 @@ use super::Producer;
 use super::treiber::TreiberStack;
 use crate::poll::Context;
 use crate::poll::graph::NodeId;
-use crate::poll::timer::{Timer, Timers};
+use crate::poll::timer::Timers;
 use crate::wake::{self, LocalWake, LocalWaker};
 
 use alloc::sync::Arc;
@@ -31,7 +31,7 @@ impl Local {
                     stack: self.producer.stack.clone(),
                 }),
             },
-            timer: Timer::new(id, &self.timers),
+            timers: self.timers.clone(),
         }
     }
 }

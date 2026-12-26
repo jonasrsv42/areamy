@@ -188,6 +188,8 @@ fn poll_loop<ThreadIdType: ThreadId>(
     runtime: &mut Runtime<ThreadIdType>,
     consumer: &mut Consumer,
 ) -> Result<(), Error> {
+    // So that a `sleep` inside a node finds the timers.
+    let _current = tls::ThreadLocalGuard::set(consumer.timers().clone());
     let mut alive = runtime.nodes.len();
 
     while alive > 0 {
@@ -203,8 +205,6 @@ fn poll_loop<ThreadIdType: ThreadId>(
             continue;
         };
 
-        // So that a `sleep` inside this node finds its timer.
-        let _current = tls::ThreadLocalGuard::set(cx.timer.clone());
         match pollable.poll(cx) {
             Ok(core::task::Poll::Pending) => {}
             Ok(core::task::Poll::Ready(()))

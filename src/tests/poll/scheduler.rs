@@ -11,8 +11,9 @@ use crate::thread::{Join, Threaded};
 use crate::wake::LocalWaker;
 use alloc::sync::Arc;
 use core::cell::{Cell, RefCell};
+use core::pin::pin;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use core::task::Poll;
+use core::task::{self, Poll};
 use core::time::Duration;
 use std::sync::Mutex;
 use std::thread;
@@ -157,6 +158,14 @@ thread_local! {
     static SAME: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
+/// Panics unless a sleep that starts here waits on the timers of `cx`.
+fn sleeps_on_its_timers(cx: &Context) {
+    let mut sleep = pin!(poll::sleep(Duration::from_secs(60)));
+    let mut std_cx = task::Context::from_waker(&cx.wake.sync);
+    assert!(sleep.as_mut().poll(&mut std_cx).is_pending());
+    assert!(cx.timers.earliest().is_some());
+}
+
 /// The inner runtime's only node: wakes itself, then waits on a timer, then wakes the outer node.
 struct Inner {
     polls: u8,
@@ -170,10 +179,13 @@ impl Pollable for Inner {
     fn poll(&mut self, cx: &mut Context) -> Result<Poll<()>, Error> {
         self.polls += 1;
         match self.polls {
-            1 => cx.wake.local.wake(),
+            1 => {
+                sleeps_on_its_timers(cx);
+                cx.wake.local.wake();
+            }
             2 => {
                 let due = Instant::now() + Duration::from_millis(5);
-                cx.timer.schedule_at(due);
+                cx.wake_at(due);
             }
             _ => {
                 OUTER.with_borrow(|outer| {
@@ -210,15 +222,16 @@ impl Pollable for Outer {
         let mut inner = poll::Thread::<InnerThread>::new();
         inner.add(One(Inner { polls: 0 }));
         inner.run()?;
+        sleeps_on_its_timers(cx);
         Ok(Poll::Pending)
     }
 }
 
-/// Both runtimes number their node 0 on one thread, yet keep separate stacks: the inner node's
-/// waker is not the outer's, and its wake of the outer node, made inside the outer node's poll,
-/// polls the outer node again.
+/// Both runtimes number their node 0 on one thread, yet keep separate timers and stacks: a sleep
+/// waits on the timers of the runtime it starts in, the inner node's waker is not the outer's, and
+/// its wake of the outer node, made inside the outer node's poll, polls the outer node again.
 #[test]
-fn a_nested_runtime_wakes_the_outer_node() {
+fn a_nested_runtime_has_its_own_timers_and_wakes_the_outer_node() {
     let _deadline = deadline(DEADLINE);
     let same = Arc::new(Mutex::new(None));
     let mut outer = poll::Thread::<OuterThread>::new();

@@ -2,19 +2,24 @@ use super::shared::Shared;
 use crate::error::Error;
 use crate::fatal;
 use crate::node::routine::Accept;
-use crate::poll::future::deadline::Deadline;
+use crate::poll::limit::deadline_after;
 use alloc::rc::Rc;
 use core::future::{Future, poll_fn};
 use core::mem;
+use core::pin::Pin;
 use core::task::{Context, Poll};
 use core::time::Duration;
 
 /// Where the async fn writes its output.
-pub struct Sender<T>(pub(super) Rc<Shared<T>>);
+pub struct Sender<T> {
+    pub(super) shared: Rc<Shared<T>>,
+}
 
 impl<T> Clone for Sender<T> {
     fn clone(&self) -> Self {
-        Self(self.0.clone())
+        Self {
+            shared: self.shared.clone(),
+        }
     }
 }
 
@@ -28,23 +33,17 @@ impl<T> Sender<T> {
 
     /// Send `item`, but give up if there is no room within `timeout` of this call. Then you get
     /// `item` back, and `None` means that it was sent.
-    ///
-    /// The timeout polls the node again, and not this future. So inside a `FuturesUnordered` it may
-    /// not fire, see [sleep](fn@crate::poll::sleep).
     pub fn send_with_timeout(
         &self,
         item: T,
         timeout: Duration,
     ) -> impl Future<Output = Result<Option<T>, Error>> + '_ {
         let mut item = Some(item);
-        let mut deadline = Deadline::after(timeout);
-        poll_fn(move |cx| {
+        let mut alarm = self.shared.timers.alarm(deadline_after(timeout));
+        poll_fn(move |cx| match self.poll_send(&mut item, cx) {
+            Poll::Ready(sent) => Poll::Ready(sent.map(|()| None)),
             // A send that waits leaves the item here, so we can hand it back when time runs out.
-            match deadline.poll(self.poll_send(&mut item, cx), &self.0.timer) {
-                Poll::Ready(Some(sent)) => Poll::Ready(sent.map(|()| None)),
-                Poll::Ready(None) => Poll::Ready(Ok(item.take())),
-                Poll::Pending => Poll::Pending,
-            }
+            Poll::Pending => Pin::new(&mut alarm).poll(cx).map(|()| Ok(item.take())),
         })
     }
 
@@ -52,9 +51,9 @@ impl<T> Sender<T> {
     /// wakes you when there is room.
     pub fn try_send(&self, item: T) -> Result<Accept<T>, Error> {
         let armed = {
-            let mut inner = self.0.borrow()?;
+            let mut inner = self.shared.borrow()?;
             if self
-                .0
+                .shared
                 .bound
                 .is_some_and(|bound| inner.buffer.len() >= bound.get())
             {
@@ -64,7 +63,7 @@ impl<T> Sender<T> {
             mem::take(&mut inner.armed)
         };
         if armed {
-            self.0.output.wake();
+            self.shared.output.wake();
         }
         Ok(Accept::Accepted)
     }
@@ -78,9 +77,9 @@ impl<T> Sender<T> {
         match self.try_send(value) {
             Ok(Accept::Accepted) => Poll::Ready(Ok(())),
             // Nothing else runs on this thread before we have parked, so the next pop sees it.
-            Ok(Accept::Full(value)) => match self.0.borrow() {
+            Ok(Accept::Full(value)) => match self.shared.borrow() {
                 Ok(mut inner) => {
-                    inner.waiters.park(cx.waker(), &self.0.home);
+                    inner.waiters.park(cx.waker(), &self.shared.home);
                     *item = Some(value);
                     Poll::Pending
                 }

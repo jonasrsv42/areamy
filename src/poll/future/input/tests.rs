@@ -1,7 +1,7 @@
 use super::{Input, Receiver, Sender, channel};
 use crate::node::routine::Accept;
 use crate::poll;
-use crate::poll::timer::mock::noop_timer;
+use crate::poll::timer::Timers;
 use crate::wake::mock::{
     counting_local_waker, counting_waker, local_waker, noop_local_waker, noop_waker,
 };
@@ -15,12 +15,13 @@ use core::sync::atomic::Ordering;
 use core::task::Waker;
 use core::task::{Context, Poll};
 use core::time::Duration;
+use std::time::Instant;
 
 /// The routine's context, waking through `wake`; its timer's deadlines never fire.
 fn home(wake: wake::Waker) -> poll::Context {
     poll::Context {
         wake,
-        timer: noop_timer(),
+        timers: Timers::new(),
     }
 }
 
@@ -230,12 +231,16 @@ fn a_parked_timed_recv_is_woken_by_a_send() {
     assert!(poll_with(&mut fut, &foreign.sync).is_pending());
     accepted(&sender, 1);
     assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        poll_once(&mut fut),
+        Poll::Ready(Ok(Some(Input::Data(1))))
+    ));
 }
 
 // ---- renew ----
 
 #[test]
-fn renew_opens_a_fresh_queue_with_the_same_wakes_and_bound() {
+fn renew_opens_a_fresh_queue_with_the_same_wakes_bound_and_timers() {
     let (input, input_count) = counting_local_waker();
     let (home, home_count) = counting_local_waker();
     let (sync, _) = counting_waker();
@@ -244,7 +249,9 @@ fn renew_opens_a_fresh_queue_with_the_same_wakes_and_bound() {
         sync: sync.sync,
         local: home,
     };
-    let (mut sender, receiver) = channel(input, self::home(wake), NonZeroUsize::new(1));
+    let home = self::home(wake);
+    let timers = home.timers.clone();
+    let (mut sender, receiver) = channel(input, home, NonZeroUsize::new(1));
     sender.flush().unwrap();
     assert!(matches!(
         poll_once(&mut receiver.recv()),
@@ -268,6 +275,10 @@ fn renew_opens_a_fresh_queue_with_the_same_wakes_and_bound() {
         Poll::Ready(Ok(Input::Data(1)))
     ));
     assert_eq!(input_count.get(), 1);
+    // Timers carried over: a timed recv is armed where the poll thread looks.
+    let mut fut = receiver.recv_with_timeout(Duration::from_secs(60));
+    assert!(poll_once(&mut fut).is_pending());
+    assert!(timers.earliest().is_some());
 }
 
 #[test]
@@ -304,7 +315,7 @@ fn renew_rejects_an_undrained_queue() {
 #[test]
 fn renew_reuses_the_block_once_the_receiver_is_gone() {
     let (mut sender, receiver) = bounded(noop_local_waker(), 1);
-    let before = Rc::as_ptr(&sender.0);
+    let before = Rc::as_ptr(&sender.shared);
     sender.flush().unwrap();
     assert!(matches!(
         poll_once(&mut receiver.recv()),
@@ -312,7 +323,7 @@ fn renew_reuses_the_block_once_the_receiver_is_gone() {
     ));
     drop(receiver);
     let receiver = sender.renew().unwrap();
-    assert_eq!(Rc::as_ptr(&sender.0), before);
+    assert_eq!(Rc::as_ptr(&sender.shared), before);
     // Open again, bound kept.
     accepted(&sender, 7);
     assert_eq!(sender.try_send(8).unwrap(), Accept::Full(8));
@@ -325,11 +336,11 @@ fn renew_reuses_the_block_once_the_receiver_is_gone() {
 #[test]
 fn renew_allocates_when_a_receiver_is_kept() {
     let (mut sender, receiver) = unbounded();
-    let before = Rc::as_ptr(&sender.0);
+    let before = Rc::as_ptr(&sender.shared);
     sender.flush().unwrap();
     assert!(poll_once(&mut receiver.recv()).is_ready());
     let _fresh = sender.renew().unwrap();
-    assert_ne!(Rc::as_ptr(&sender.0), before);
+    assert_ne!(Rc::as_ptr(&sender.shared), before);
     // The kept receiver stays on the old, closed queue.
     assert!(matches!(
         poll_once(&mut receiver.recv()),
@@ -348,14 +359,18 @@ fn timeout_duration_max_saturates() {
 }
 
 #[test]
-fn timeout_returns_buffered_item() {
-    let (sender, receiver) = unbounded();
-    accepted(&sender, 7);
-    let mut fut = receiver.recv_with_timeout(Duration::from_secs(60));
-    let Poll::Ready(Ok(Some(Input::Data(n)))) = poll_once(&mut fut) else {
-        panic!("expected Ready(Some(Data))");
-    };
-    assert_eq!(n, 7);
+fn a_timed_recv_counts_from_the_call_and_cancels_on_drop() {
+    let home = home(noop_waker());
+    let timers = home.timers.clone();
+    let (_sender, receiver) = channel::<usize>(noop_local_waker(), home, None);
+    let wait = Duration::from_secs(60);
+    let before = Instant::now();
+    let mut fut = receiver.recv_with_timeout(wait);
+    let called = Instant::now();
+    assert!(poll_once(&mut fut).is_pending());
+    assert!((before + wait..=called + wait).contains(&timers.earliest().unwrap()));
+    drop(fut);
+    assert_eq!(timers.earliest(), None);
 }
 
 #[test]
@@ -370,13 +385,6 @@ fn timeout_returns_flush_and_marks_closed() {
     // After Flush, subsequent recvs see the queue closed.
     let mut next = receiver.recv_with_timeout(Duration::from_secs(60));
     assert!(matches!(poll_once(&mut next), Poll::Ready(Err(_))));
-}
-
-#[test]
-fn timeout_pending_when_empty_and_deadline_future() {
-    let (_sender, receiver) = unbounded();
-    let mut fut = receiver.recv_with_timeout(Duration::from_secs(60));
-    assert!(matches!(poll_once(&mut fut), Poll::Pending));
 }
 
 #[test]
@@ -396,16 +404,4 @@ fn a_buffered_item_beats_an_elapsed_timeout() {
         panic!("expected Ready(Some(Data)) — item beats timeout");
     };
     assert_eq!(n, 99);
-}
-
-#[test]
-fn timeout_push_after_pending_resolves_with_data() {
-    let (sender, receiver) = unbounded();
-    let mut fut = receiver.recv_with_timeout(Duration::from_secs(60));
-    assert!(matches!(poll_once(&mut fut), Poll::Pending));
-    accepted(&sender, 11);
-    let Poll::Ready(Ok(Some(Input::Data(n)))) = poll_once(&mut fut) else {
-        panic!("expected Ready(Some(Data))");
-    };
-    assert_eq!(n, 11);
 }

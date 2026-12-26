@@ -1,7 +1,7 @@
 use super::{Receiver, Sender, channel};
 use crate::node::routine::Accept;
 use crate::poll;
-use crate::poll::timer::mock::noop_timer;
+use crate::poll::timer::Timers;
 use crate::wake::mock::{
     counting_local_waker, counting_waker, local_waker, noop_local_waker, noop_waker,
 };
@@ -15,12 +15,13 @@ use core::sync::atomic::Ordering;
 use core::task::Waker;
 use core::task::{Context, Poll};
 use core::time::Duration;
+use std::time::Instant;
 
 /// The routine's context, waking through `wake`; its timer's deadlines never fire.
 fn home(wake: wake::Waker) -> poll::Context {
     poll::Context {
         wake,
-        timer: noop_timer(),
+        timers: Timers::new(),
     }
 }
 
@@ -270,17 +271,6 @@ fn try_send_wakes_output_like_send() {
 // ---- send_with_timeout ----
 
 #[test]
-fn a_timed_send_with_room_queues_at_once() {
-    let (sender, receiver) = bounded(noop_local_waker(), 1);
-    let mut fut = sender.send_with_timeout(1, Duration::from_secs(60));
-    assert!(matches!(
-        poll_with(&mut fut, Waker::noop()),
-        Poll::Ready(Ok(None))
-    ));
-    assert_eq!(receiver.pop().unwrap(), Some(1));
-}
-
-#[test]
 fn a_timed_send_queues_once_a_pop_frees_room() {
     let (foreign, count) = counting_waker();
     let (sender, receiver) = bounded(noop_local_waker(), 1);
@@ -327,4 +317,20 @@ fn a_timed_send_duration_max_saturates() {
     sent(&sender, 1);
     let mut fut = sender.send_with_timeout(2, Duration::MAX);
     assert!(poll_with(&mut fut, Waker::noop()).is_pending());
+}
+
+#[test]
+fn a_timed_send_counts_from_the_call_and_cancels_on_drop() {
+    let home = home(noop_waker());
+    let timers = home.timers.clone();
+    let (sender, _receiver) = channel(noop_local_waker(), home, NonZeroUsize::new(1));
+    sent(&sender, 1);
+    let wait = Duration::from_secs(60);
+    let before = Instant::now();
+    let mut fut = sender.send_with_timeout(2, wait);
+    let called = Instant::now();
+    assert!(poll_with(&mut fut, Waker::noop()).is_pending());
+    assert!((before + wait..=called + wait).contains(&timers.earliest().unwrap()));
+    drop(fut);
+    assert_eq!(timers.earliest(), None);
 }

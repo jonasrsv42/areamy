@@ -86,7 +86,10 @@ impl<'params, ThreadIdType: ThreadId> Graph<'params, ThreadIdType> {
     /// Done building. Errors if a slot was never filled.
     pub(crate) fn finish(self) -> Result<(Runtime<'params, ThreadIdType>, Consumer), Error> {
         if let Some(id) = self.nodes.iter().position(Option::is_none) {
-            return Err(fatal!("graph: slot {} is empty", id));
+            return Err(fatal!(
+                "a node of this poll thread was never added, e.g. by `poll::Thread::add` or by a node that owns it (slot {} is empty)",
+                id
+            ));
         }
         let consumer = self.uninit.init(self.nodes.len());
         Ok((Runtime { nodes: self.nodes }, consumer))
@@ -105,7 +108,7 @@ fn added_past_the_graph(id: NodeId, n: usize) {
 /// builds once. That is why it must be [Send] while the nodes it adds need not be.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be added to a `{ThreadIdType}` poll thread",
-    note = "a poll thread runs whole poll nodes, not a side of one; another kind runs its own way, e.g. a work node on a thread of its own by `stream`"
+    note = "a poll thread runs whole poll nodes, not a side of one; another kind of node runs its own way, e.g. a work node on a thread of its own by `stream`"
 )]
 pub trait GraphBuilder<'params, ThreadIdType: ThreadId>: Send + 'params {
     fn build(self: Box<Self>, graph: &mut Graph<'params, ThreadIdType>) -> Result<(), Error>;

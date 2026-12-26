@@ -26,7 +26,7 @@ use crate::node::line::poll::phases;
 use crate::node::poll::{IntoRoutineFactory, RoutineFactory, Wakers};
 use crate::poll::edge::{self, Async, Deferred, Direct, InputKind, Null, OutputKind, Sync};
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
-use crate::poll::input::{self, Ready, Wired};
+use crate::poll::input::{self, Connected, Ready};
 use crate::poll::thread::Thread;
 use crate::poll::traits::Upstream;
 use crate::poll::{Budget, DynSink, Phase, Sink};
@@ -329,7 +329,7 @@ fn assemble<'params, T, TargetType, OutputType>(
 impl<'params, InKind, OutKind, T> GraphBuilder<'params, T::ThreadId>
     for Line<'params, InKind, OutKind, T>
 where
-    InKind: Wired,
+    InKind: Connected,
     OutKind: OutputKind,
     T: Types<'params>,
     OutKind::Built<'params, Message<T::Out, T::Signal>>:
@@ -348,7 +348,7 @@ where
 /// the same graph.
 impl<'params, InKind, T> Upstream<'params> for Line<'params, InKind, Deferred, T>
 where
-    InKind: Wired,
+    InKind: Connected,
     T: Types<'params>,
     Self: Send,
 {

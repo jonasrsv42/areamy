@@ -13,7 +13,7 @@ pub trait TryPushable: Outlet {
 }
 
 /// What happened to a message we tried to push.
-#[must_use = "a refused message must be kept (parked) or it is lost"]
+#[must_use = "a refused message must be kept or it is lost"]
 #[derive(Debug, PartialEq)]
 pub enum TryPush<MessageType> {
     /// The message was taken.

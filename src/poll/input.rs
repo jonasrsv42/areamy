@@ -5,4 +5,4 @@ pub mod r#async;
 mod ready;
 pub mod sync;
 
-pub(crate) use ready::{Ready, Wired};
+pub(crate) use ready::{Connected, Ready};

@@ -48,12 +48,12 @@ impl<T> Sender<T> {
         let inner = self.shared.borrow()?;
         if !inner.buffer.is_empty() {
             return Err(fatal!(
-                "input queue still has items at segment end — future returned without draining input"
+                "the future returned without reading all of its input, up to and including the Flush"
             ));
         }
         if !inner.closed {
             return Err(fatal!(
-                "input queue not closed at segment end — future returned without receiving Flush"
+                "the future returned before its input ended with a Flush"
             ));
         }
         Ok(())

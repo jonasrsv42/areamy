@@ -5,7 +5,7 @@ use super::RoutineFactory;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be the routine of this poll node",
     note = "pass an `async fn` from the node's input to its output, e.g. `async fn(Receiver<In>, Sender<Out>) -> Result<(), Error>`",
-    note = "several inputs are one parameter, and so are several outputs: a bundle, e.g. `Inputs<Receiver<Left>, Receiver<Right>>`",
+    note = "several inputs are one parameter, and so are several outputs, e.g. `Inputs<Receiver<Left>, Receiver<Right>>`",
     note = "for a hand-written routine, pass a closure that makes it from `{WakersType}`"
 )]
 pub trait IntoRoutineFactory<'params, WakersType, Marker> {

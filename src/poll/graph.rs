@@ -105,7 +105,7 @@ fn added_past_the_graph(id: NodeId, n: usize) {
 /// builds once. That is why it must be [Send] while the nodes it adds need not be.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be added to a `{ThreadIdType}` poll thread",
-    note = "a poll thread runs whole poll nodes, not a side of one; another kind runs its own way, e.g. a work node on a thread of its own by `stream`"
+    note = "a poll thread runs whole poll nodes, not a side of one; another kind of node runs its own way, e.g. a work node on a thread of its own by `stream`"
 )]
 pub trait GraphBuilder<'params, ThreadIdType: ThreadId>: Send + 'params {
     fn build(self: Box<Self>, graph: &mut Graph<'params, ThreadIdType>) -> Result<(), Error>;

@@ -29,7 +29,7 @@ impl fmt::Display for Exhausted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "once future routine received input after its segment ended"
+            "a `once` routine received more input after the Flush that ended it"
         )
     }
 }

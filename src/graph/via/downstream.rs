@@ -13,8 +13,8 @@ use crate::error::Error;
 ///
 /// See [crate::graph::tests::Node] for a whole node.
 #[diagnostic::on_unimplemented(
-    message = "`{UpstreamType}` cannot be an owning upstream of `{Self}`",
-    label = "no owning edge here",
+    message = "`{UpstreamType}` can't be owned by `{Self}`",
+    label = "can't own another node here",
     note = "a node with several inputs or outputs needs one named by `at`, which moves it: `up.at(Multiplicity).via(down.at(Multiplicity))`; `at_mut` / `at_ref` only borrow"
 )]
 pub trait Downstream<UpstreamType> {

@@ -72,7 +72,7 @@ impl<T> Sender<T> {
     fn poll_send(&self, item: &mut Option<T>, cx: &Context<'_>) -> Poll<Result<(), Error>> {
         // Checked before we look for room, since a send that is done must not park.
         let Some(value) = item.take() else {
-            return Poll::Ready(Err(fatal!("send polled after it resolved")));
+            return Poll::Ready(Err(fatal!("send polled again after it was done")));
         };
         match self.try_send(value) {
             Ok(Accept::Accepted) => Poll::Ready(Ok(())),

@@ -13,9 +13,9 @@ pub(crate) struct Ready<TargetType, ThreadIdType: ThreadId> {
 
 /// Marks an input as connected. A node only builds if all of its inputs are.
 #[diagnostic::on_unimplemented(
-    message = "a poll node's input is not wired",
-    label = "has an input that is not wired",
-    note = "wire each input, e.g. `.input()` to take pushes or `up.via(node)` to own a parent; name one of several with `at`: `node.at(Multiplicity)`"
+    message = "a poll node's input is not connected",
+    label = "has an input that is not connected",
+    note = "connect each input, e.g. `.input()` to take pushes or `up.via(node)` to own a parent; name one of several with `at`: `node.at(Multiplicity)`"
 )]
 pub(crate) trait Wired: InputKind {
     /// What the node reads from once it runs.

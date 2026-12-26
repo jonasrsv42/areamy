@@ -100,12 +100,23 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn race_is_left_biased() {
-        let mut fut = Box::pin(race(async { 1usize }, async { 2usize }));
-        assert_eq!(
-            poll_with(&mut fut, Waker::noop()),
-            Poll::Ready(Either::Left(1))
-        );
+    fn race_is_left_biased_on_every_poll() {
+        for polled_before in [false, true] {
+            let (left, right) = (Gate::new(), Gate::new());
+            let mut fut = Box::pin(race(left.future(), right.future()));
+            if polled_before {
+                assert!(poll_with(&mut fut, Waker::noop()).is_pending());
+            }
+            left.open(1);
+            right.open(2);
+            assert_eq!(
+                poll_with(&mut fut, Waker::noop()),
+                Poll::Ready(Either::Left(1)),
+                "polled before: {polled_before}"
+            );
+            // Also when right was never polled.
+            assert!(right.is_dropped(), "polled before: {polled_before}");
+        }
     }
 
     #[test]
@@ -114,15 +125,18 @@ pub(crate) mod tests {
             let (left, right) = (Gate::new(), Gate::new());
             let (waker, wakes) = counting_waker();
             let mut fut = Box::pin(race(left.future(), right.future()));
-            assert!(poll_with(&mut fut, &waker.sync).is_pending());
+            assert!(
+                poll_with(&mut fut, &waker.sync).is_pending(),
+                "{expected:?}"
+            );
             match expected {
                 Either::Left(value) => left.open(value),
                 Either::Right(value) => right.open(value),
             }
-            assert_eq!(wakes.load(Ordering::SeqCst), 1);
+            assert_eq!(wakes.load(Ordering::SeqCst), 1, "{expected:?}");
             assert_eq!(poll_with(&mut fut, &waker.sync), Poll::Ready(expected));
             // `fut` is still here, so it was the race that dropped them.
-            assert!(left.is_dropped() && right.is_dropped());
+            assert!(left.is_dropped() && right.is_dropped(), "{expected:?}");
         }
     }
 }

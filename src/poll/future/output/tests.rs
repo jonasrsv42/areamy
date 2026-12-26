@@ -106,6 +106,13 @@ fn a_dropped_waiting_send_queues_nothing() {
 }
 
 #[test]
+fn a_send_that_is_never_polled_queues_nothing() {
+    let (sender, receiver) = unbounded(noop_local_waker());
+    drop(sender.send(1));
+    assert_eq!(receiver.pop().unwrap(), None);
+}
+
+#[test]
 fn a_resolved_send_errors_rather_than_parks() {
     let (foreign, count) = counting_waker();
     let (sender, receiver) = bounded(noop_local_waker(), 1);

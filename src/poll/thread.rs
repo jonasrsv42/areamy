@@ -257,7 +257,7 @@ mod tests {
     use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::Threaded;
     use crate::work::DynSink;
-    use crate::{Closeable, Message, Pushes, Via};
+    use crate::{Closeable, Message, Pushes, Via, closed};
 
     crate::thread_id!(IoThread);
 
@@ -350,8 +350,9 @@ mod tests {
     fn on_done_hears_how_it_ended_once_the_nodes_are_dropped() {
         let _deadline = deadline(DEADLINE);
         type End = fn() -> Result<core::task::Poll<()>, Error>;
-        let ends: [(End, Observed); 3] = [
+        let ends: [(End, Observed); 4] = [
             (|| Ok(core::task::Poll::Ready(())), Observed::Close),
+            (|| Err(closed!()), Observed::Close),
             (
                 || Err(fatal!("broke")),
                 Observed::Error(fatal!("broke").kind.to_string()),

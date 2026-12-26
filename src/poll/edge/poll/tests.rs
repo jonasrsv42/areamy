@@ -319,6 +319,53 @@ fn a_push_wakes_outside_the_borrow() {
     let _rx = holder.borrow_mut().take();
 }
 
+/// The sender's close wakes a consumer that already finds the edge closed.
+#[test]
+fn sender_close_is_seen_from_inside_its_wake() {
+    let holder: Rc<RefCell<Option<Receiver<Message<usize, Signal>>>>> = Rc::default();
+    let seen: Seen = Rc::default();
+    let (on_holder, on_seen) = (holder.clone(), seen.clone());
+    let consumer = LocalWaker::new(OnWake(move || {
+        if let Some(rx) = on_holder.borrow_mut().as_mut() {
+            on_seen.borrow_mut().push(is_closed(rx.try_recv()));
+        }
+    }));
+    let (mut tx, rx) = channel(consumer, None);
+    *holder.borrow_mut() = Some(rx);
+    Closeable::close(&mut tx).unwrap();
+    assert_eq!(*seen.borrow(), vec![true]);
+    let _rx = holder.borrow_mut().take();
+}
+
+/// The receiver's close wakes a refused producer that already finds the edge closed.
+#[test]
+fn receiver_close_is_seen_from_inside_its_wake() {
+    let holder: Rc<RefCell<Option<Sender<Message<usize, Signal>>>>> = Rc::default();
+    let seen: Seen = Rc::default();
+    let (on_holder, on_seen) = (holder.clone(), seen.clone());
+    let producer = LocalWaker::new(OnWake(move || {
+        if let Some(tx) = on_holder.borrow_mut().as_mut() {
+            on_seen
+                .borrow_mut()
+                .push(is_closed(tx.try_push(Message::Data(2))));
+        }
+    }));
+    let (mut tx, rx) = bounded(1);
+    Schedule::schedule(
+        &mut tx,
+        Waker {
+            sync: task::Waker::noop().clone(),
+            local: producer,
+        },
+    );
+    push(&mut tx, 1);
+    assert!(is_full(&mut tx, 2));
+    *holder.borrow_mut() = Some(tx);
+    rx.close();
+    assert_eq!(*seen.borrow(), vec![true]);
+    let _tx = holder.borrow_mut().take();
+}
+
 /// A producer that re-schedules from inside its wake keeps the new waker.
 #[test]
 fn a_reschedule_from_inside_the_wake_sticks() {

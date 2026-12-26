@@ -210,9 +210,10 @@ fn forgotten_biunion_fails_at_build() {
     let _writer = node.writer::<usize>().unwrap();
     thread.add(node);
 
-    // Not `start`: its scope would wait for a thread that never fails.
-    let error = join_within(std::thread::spawn(move || thread.run()))
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("slot 0 is empty"), "{error}");
+    // On a thread of its own, since the scope would wait for a thread that never fails.
+    let run = std::thread::spawn(move || std::thread::scope(|s| thread.start(s).join()));
+    match join_within(run) {
+        Join::Error(e) => assert!(e.to_string().contains("slot 0 is empty"), "{e}"),
+        _ => panic!("expected a slot-empty build error"),
+    }
 }

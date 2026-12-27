@@ -88,68 +88,56 @@ mod tests {
         }
     }
 
+    /// The node gets everything we pushed, and only then the close.
     #[test]
-    fn writer_basic() {
+    fn a_close_goes_behind_what_was_pushed() {
         let mock_node = MockNode {
             input: Receiver::new(),
         };
-
-        let mut writer = mock_node.writer().unwrap();
-
-        writer.push(Message::Data(5)).unwrap();
-        writer.push(Message::Data(5)).unwrap();
-
-        assert_eq!(
-            mock_node.input.read_all().unwrap(),
-            vec![Message::Data(5), Message::Data(5)]
-        );
-    }
-
-    #[test]
-    fn writer_can_flush() {
-        let mock_node = MockNode {
-            input: Receiver::new(),
+        let messages = || {
+            [
+                Message::Flush("hi".into()),
+                Message::Marker("hi".into()),
+                Message::Data(5),
+                Message::Data(5),
+            ]
         };
 
         let mut writer = mock_node.writer().unwrap();
+        for message in messages() {
+            writer.push(message).unwrap();
+        }
+        writer.close().unwrap();
+        assert!(writer.push(Message::Data(6)).unwrap_err().is_closed());
 
-        writer.push(Message::Flush("hi".into())).unwrap();
-
-        assert_eq!(
-            mock_node.input.read_all().unwrap(),
-            vec![Message::Flush("hi".into()),]
-        );
+        assert_eq!(mock_node.input.read_all().unwrap(), messages());
+        assert!(mock_node.input.poll().unwrap_err().is_closed());
     }
 
-    #[test]
-    fn writer_can_mark() {
-        let mock_node = MockNode {
-            input: Receiver::new(),
-        };
-
-        let mut writer = mock_node.writer().unwrap();
-
-        writer.push(Message::Marker("hi".into())).unwrap();
-
-        assert_eq!(
-            mock_node.input.read_all().unwrap(),
-            vec![Message::Marker("hi".into()),]
-        );
-    }
-
+    /// Also when we tried before, and were refused.
     #[test]
     fn push_into_a_full_input_waits_then_delivers() {
-        let mock_node = MockNode {
-            input: Receiver::bounded(NonZeroUsize::MIN),
-        };
-        let mut writer = mock_node.writer().unwrap();
-        writer.push(Message::Data(1)).unwrap();
+        for refused_before in [false, true] {
+            let mock_node = MockNode {
+                input: Receiver::bounded(NonZeroUsize::MIN),
+            };
+            let mut writer = mock_node.writer().unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            if refused_before {
+                let refused = writer.try_push(Message::Data(2)).unwrap();
+                assert_eq!(refused, TryPush::Full(Message::Data(2)));
+            }
 
-        // Full: the second push waits for a pop instead of failing or dropping the message.
-        let pushing = thread::spawn(move || writer.push(Message::Data(2)).map(|()| writer));
-        wait_until(|| mock_node.input.producers_waiting() == 1);
-        assert_eq!(mock_node.input.poll().unwrap(), Some(Message::Data(1)));
-        let _writer = join_within(pushing).unwrap();
-        assert_eq!(mock_node.input.poll().unwrap(), Some(Message::Data(2)));
+            // Full: the second push waits for a pop instead of failing or dropping the message.
+            let pushing = thread::spawn(move || writer.push(Message::Data(2)).map(|()| writer));
+            wait_until(|| mock_node.input.producers_waiting() == 1);
+            assert_eq!(mock_node.input.poll().unwrap(), Some(Message::Data(1)));
+            let _writer = join_within(pushing).unwrap();
+            assert_eq!(
+                mock_node.input.poll().unwrap(),
+                Some(Message::Data(2)),
+                "refused before: {refused_before}"
+            );
+        }
     }
 }

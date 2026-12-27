@@ -232,8 +232,12 @@ impl<'params, ThreadIdType: ThreadId> BundledThread<'params>
 mod tests {
     use super::*;
     use crate::closed;
-    use crate::thread::Threaded;
-    use crate::thread::fixtures::{Bomb, ImmediateClose, Panicker, WorkError};
+    use crate::tests::support::{DEADLINE, deadline};
+    use crate::thread::ThreadBundle;
+    use crate::thread::fixtures::{Bomb, closes, defused, fails, node, panics};
+    use alloc::sync::Arc;
+    use std::panic::panic_any;
+    use std::sync::Mutex;
 
     crate::thread_id!(TestThread);
 
@@ -246,257 +250,148 @@ mod tests {
         });
     }
 
-    #[test]
-    fn closed_workable_exits_cleanly() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(ImmediateClose::new())).unwrap();
-        std::thread::scope(|s| {
-            let handle = thread.start(s);
-            assert!(matches!(handle.join(), Join::Ok));
-        });
-    }
+    type Log = Arc<Mutex<Vec<String>>>;
+    type Start = fn(ThreadStream<'static, TestThread>) -> Join;
 
-    #[test]
-    fn stream_infers_thread_from_root() {
-        let thread = ImmediateClose::<TestThread>::new().stream();
-        std::thread::scope(|s| {
-            let handle = thread.start(s);
-            assert!(matches!(handle.join(), Join::Ok));
-        });
-    }
+    /// Logs its own drop.
+    struct Dropped(&'static str, Log);
 
-    crate::thread_id!(MacroThread, pub(crate) OtherMacroThread);
-
-    #[test]
-    fn thread_id_macro_declares_thread_ids() {
-        let _a = ThreadStream::<'_, MacroThread>::new();
-        let _b = ThreadStream::<'_, OtherMacroThread>::new();
-    }
-
-    #[test]
-    fn work_error_is_reported() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(WorkError::new())).unwrap();
-        std::thread::scope(|s| {
-            let handle = thread.start(s);
-            match handle.join() {
-                Join::Error(e) => assert!(e.to_string().contains("work failed")),
-                other => panic!("expected Error, got {:?}", other),
-            }
-        });
-    }
-
-    #[test]
-    fn panic_is_reported_as_panic_variant() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(Panicker::new())).unwrap();
-        std::thread::scope(|s| {
-            let handle = thread.start(s);
-            match handle.join() {
-                Join::Panic(e) => assert!(e.to_string().contains("panicked")),
-                other => panic!("expected Panic, got {:?}", other),
-            }
-        });
-    }
-
-    // ---- on_done callback coverage ----
-
-    use alloc::sync::Arc;
-    use core::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
-
-    /// Records what kind of `Done` the callback observed.
-    #[derive(Debug, PartialEq)]
-    enum Observed {
-        Close,
-        Error(String),
-        Panic,
-    }
-
-    fn record(seen: Arc<Mutex<Vec<Observed>>>) -> impl FnOnce(&Done) + Send + 'static {
-        move |done| {
-            let obs = match done {
-                Done::Close => Observed::Close,
-                Done::Error(e) => Observed::Error(e.to_string()),
-                Done::Panic => Observed::Panic,
-            };
-            seen.lock().unwrap().push(obs);
-        }
-    }
-
-    #[test]
-    fn on_done_fires_close_on_clean_exit() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(ImmediateClose::new())).unwrap();
-
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        thread.on_done(record(seen.clone()));
-
-        std::thread::scope(|s| {
-            let _ = thread.start(s).join();
-        });
-        assert_eq!(*seen.lock().unwrap(), vec![Observed::Close]);
-    }
-
-    #[test]
-    fn on_done_fires_error_on_work_failure() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(WorkError::new())).unwrap();
-
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        thread.on_done(record(seen.clone()));
-
-        std::thread::scope(|s| {
-            let _ = thread.start(s).join();
-        });
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 1);
-        match &seen[0] {
-            Observed::Error(msg) => assert!(msg.contains("work failed")),
-            other => panic!("expected Error, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn on_done_fires_panic_on_panic() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(Panicker::new())).unwrap();
-
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        thread.on_done(record(seen.clone()));
-
-        std::thread::scope(|s| {
-            let _ = thread.start(s).join();
-        });
-        assert_eq!(*seen.lock().unwrap(), vec![Observed::Panic]);
-    }
-
-    #[test]
-    fn on_done_multiple_callbacks_fire_in_registration_order() {
-        let order = Mutex::new(Vec::<u32>::new());
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(ImmediateClose::new())).unwrap();
-
-        thread.on_done(|_| order.lock().unwrap().push(1));
-        thread.on_done(|_| order.lock().unwrap().push(2));
-        thread.on_done(|_| order.lock().unwrap().push(3));
-
-        std::thread::scope(|s| {
-            let _ = thread.start(s).join();
-        });
-        assert_eq!(*order.lock().unwrap(), vec![1, 2, 3]);
-    }
-
-    #[test]
-    fn on_done_no_callback_when_none_registered() {
-        // Sanity: the bookkeeping path works when nothing's registered.
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(ImmediateClose::new())).unwrap();
-        std::thread::scope(|s| {
-            assert!(matches!(thread.start(s).join(), Join::Ok));
-        });
-    }
-
-    /// A workable that holds a sentinel which records its drop order
-    /// — used to verify that callbacks fire *after* workables drop.
-    struct DropMarker {
-        marker: Arc<AtomicUsize>,
-        counter: Arc<AtomicUsize>,
-    }
-    impl graph::Node for DropMarker {}
-    impl Threaded for DropMarker {
-        type ThreadId = TestThread;
-    }
-
-    impl Workable for DropMarker {
-        fn work(&mut self) -> Result<(), Error> {
-            Err(closed!())
-        }
-    }
-    impl Drop for DropMarker {
+    impl Drop for Dropped {
         fn drop(&mut self) {
-            // Stamp this marker with a monotonically increasing tick.
-            let tick = self.counter.fetch_add(1, Ordering::SeqCst);
-            self.marker.store(tick + 1, Ordering::SeqCst);
+            self.1.lock().unwrap().push(format!("{} dropped", self.0));
         }
     }
 
-    /// A panicking on_done callback during clean exit must not
-    /// propagate (would convert Join::Ok to Join::Panic) and must not
-    /// prevent later callbacks from running.
-    #[test]
-    fn on_done_panic_on_normal_path_is_isolated() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(ImmediateClose::new())).unwrap();
-
-        let seen = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let s1 = seen.clone();
-        let s3 = seen.clone();
-        thread.on_done(move |_| s1.lock().unwrap().push(1));
-        thread.on_done(|_| panic!("callback 2 panics"));
-        thread.on_done(move |_| s3.lock().unwrap().push(3));
-
-        std::thread::scope(|s| {
-            assert!(matches!(thread.start(s).join(), Join::Ok));
-        });
-        assert_eq!(*seen.lock().unwrap(), vec![1, 3]);
+    fn bundled(thread: impl BundledThread<'static>) -> Join {
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
+        let joins = std::thread::scope(|s| bundle.start(s).join());
+        joins.into_iter().next().unwrap()
     }
 
-    /// A panicking on_done callback fired from the panic path must
-    /// not double-panic (which would abort the process) and must not
-    /// prevent later callbacks from running.
-    #[test]
-    fn on_done_panic_on_panic_path_is_isolated() {
-        let mut thread = ThreadStream::<'_, TestThread>::new();
-        thread.add(Box::new(Panicker::new())).unwrap();
-
-        let seen = Arc::new(Mutex::new(Vec::<u32>::new()));
-        let s1 = seen.clone();
-        let s3 = seen.clone();
-        thread.on_done(move |_| s1.lock().unwrap().push(1));
-        thread.on_done(|_| std::panic::panic_any(Bomb));
-        thread.on_done(move |_| s3.lock().unwrap().push(3));
-
-        // If `callback::invoke` let the callback's panic or its payload's
-        // out, it would abort and this assert would never run.
-        std::thread::scope(|sc| match thread.start(sc).join() {
-            Join::Panic(_) => {}
-            other => panic!("expected Join::Panic, got {:?}", other),
+    /// Everything that happens to a thread with a node `a` that ends by `end` from its turn `last`, and
+    /// a node `b` that closes on its third, and then what `join` returns.
+    fn life(start: Start, last: usize, end: fn() -> Result<(), Error>) -> String {
+        let log = Log::default();
+        let a = Dropped("a", log.clone());
+        let mut turns = 0;
+        let a = node(move || {
+            a.1.lock().unwrap().push("a".into());
+            turns += 1;
+            if turns < last { Ok(()) } else { end() }
         });
-        assert_eq!(*seen.lock().unwrap(), vec![1, 3]);
-    }
+        let b = Dropped("b", log.clone());
+        let mut turns = 0;
+        let b = node(move || {
+            b.1.lock().unwrap().push("b".into());
+            turns += 1;
+            if turns == 3 { Err(closed!()) } else { Ok(()) }
+        });
+        let mut thread = ThreadStream::new();
+        thread.add(Box::new(a)).unwrap();
+        thread.add(Box::new(b)).unwrap();
 
-    #[test]
-    fn on_done_fires_after_workables_drop() {
-        let counter = Arc::new(AtomicUsize::new(0));
-        let workable_drop_tick = Arc::new(AtomicUsize::new(0));
-        let callback_tick = Arc::new(AtomicUsize::new(0));
-
-        let mut thread = ThreadStream::<'_, TestThread>::new();
+        let record = |name: &'static str| {
+            let log = log.clone();
+            move |done: &Done| {
+                let done = match done {
+                    Done::Close => "close".into(),
+                    Done::Error(e) => e.kind.to_string(),
+                    Done::Panic => "panic".into(),
+                };
+                log.lock().unwrap().push(format!("{name}: {done}"));
+            }
+        };
+        // One that panics stops neither the next one nor the thread.
         thread
-            .add(Box::new(DropMarker {
-                marker: workable_drop_tick.clone(),
-                counter: counter.clone(),
-            }))
-            .unwrap();
+            .on_done(record("first"))
+            .on_done(|_| panic!("callback panics"))
+            .on_done(|_| panic_any(Bomb))
+            .on_done(record("last"));
 
-        let cb_tick = callback_tick.clone();
-        let cb_counter = counter.clone();
-        thread.on_done(move |_| {
-            let tick = cb_counter.fetch_add(1, Ordering::SeqCst);
-            cb_tick.store(tick + 1, Ordering::SeqCst);
-        });
+        let join = match defused(|| start(thread)) {
+            Join::Ok => "ok".into(),
+            Join::Error(e) => format!("error {}", e.kind),
+            Join::Panic(e) => format!("panic {}", e.kind),
+        };
+        let mut log = core::mem::take(&mut *log.lock().unwrap());
+        log.push(join);
+        log.join(", ").replace("\n\n", " ")
+    }
 
-        std::thread::scope(|s| {
-            let _ = thread.start(s).join();
-        });
-        let w = workable_drop_tick.load(Ordering::SeqCst);
-        let c = callback_tick.load(Ordering::SeqCst);
-        assert!(
-            w > 0 && c > w,
-            "workable drop ({}) must precede callback ({})",
-            w,
-            c
-        );
+    /// Its nodes are dropped, then each callback is called once in the order we added them, and
+    /// last `join` tells how it ended.
+    #[test]
+    fn a_thread_ends_in_order_however_it_ends() {
+        let _deadline = deadline(DEADLINE);
+        let starts: [(&str, Start); 4] = [
+            ("start", |thread| {
+                std::thread::scope(|s| thread.start(s).join())
+            }),
+            ("with", |thread| {
+                std::thread::scope(|s| thread.with().start(s).join())
+            }),
+            ("bundle", |thread| bundled(thread)),
+            ("bundle with", |thread| bundled(thread.with())),
+        ];
+        // On its second turn `a` goes behind `b`.
+        let lives: [(usize, fn() -> Result<(), Error>, &str); 4] = [
+            (
+                1,
+                closes,
+                "a, a dropped, b, b, b, b dropped, first: close, last: close, ok",
+            ),
+            (
+                1,
+                fails,
+                "a, a dropped, b dropped, first: Fatal work failed, last: Fatal work failed, \
+                 error Fatal work failed",
+            ),
+            (
+                2,
+                fails,
+                "a, b, b, a, b dropped, a dropped, first: Fatal work failed, \
+                 last: Fatal work failed, error Fatal work failed",
+            ),
+            (
+                1,
+                panics,
+                "a, a dropped, b dropped, first: panic, last: panic, \
+                 panic Fatal Thread TestThread panicked: intentional panic",
+            ),
+        ];
+        for (name, start) in starts {
+            for (last, end, expected) in lives {
+                assert_eq!(life(start, last, end), expected, "{name}");
+            }
+        }
+    }
+
+    /// The same when the OS refuses us the thread, except that no node gets a turn. It has all
+    /// happened once `start` returns, also if we never join.
+    #[test]
+    fn a_refused_thread_ends_in_order_too() {
+        /// More stack than any OS will map.
+        const IMPOSSIBLE: usize = usize::MAX / 2;
+        let starts: [Start; 3] = [
+            |thread| {
+                let thread = thread.with().stack_size(IMPOSSIBLE);
+                std::thread::scope(|s| thread.start(s).join())
+            },
+            |thread| {
+                let thread = thread.with().stack_size(IMPOSSIBLE);
+                std::thread::scope(|s| drop(thread.start(s)));
+                Join::Ok
+            },
+            |thread| bundled(thread.with().stack_size(IMPOSSIBLE)),
+        ];
+        // What `join` returns has the OS's own words, and follows after this.
+        let expected = "a dropped, b dropped, \
+            first: thread TestThread never started: the OS refused to spawn it, \
+            last: thread TestThread never started: the OS refused to spawn it, ";
+        for start in starts {
+            let life = life(start, 1, closes);
+            assert!(life.starts_with(expected), "{life}");
+        }
     }
 }

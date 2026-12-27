@@ -57,9 +57,12 @@ impl<MessageType: Message + Send> crate::reader::Reader for Reader<MessageType> 
 mod tests {
     use super::*;
     use crate::graph::{self, Edge, Out};
-    use crate::thread::{DefaultThread, Threaded};
-    use crate::work::DynSink;
-    use crate::{Message, Workable};
+    use crate::node::line::routine::tests::MockLine;
+    use crate::reader;
+    use crate::tests::support::{DEADLINE, deadline};
+    use crate::thread::{DefaultThread, Join, Threaded};
+    use crate::work::{DynSink, Line};
+    use crate::{Message, Pushable, Streams, Workable, Writes};
 
     struct MockNode {
         output: Message<usize>,
@@ -97,72 +100,55 @@ mod tests {
     }
 
     #[test]
-    fn reader_basic() {
-        let mut mock_node = MockNode {
-            output: Message::Data(5),
-            pushable: Vec::new(),
-        };
-        let mut reader = mock_node.tee().unwrap();
+    fn reads_what_the_node_pushes() {
+        let _deadline = deadline(DEADLINE);
+        for (first, then) in [
+            (Message::Data(5), Message::Data(8)),
+            (Message::Flush("hi".into()), Message::Flush("bye".into())),
+            (Message::Marker("hi".into()), Message::Marker("bye".into())),
+        ] {
+            let mut mock_node = MockNode {
+                output: first.clone(),
+                pushable: Vec::new(),
+            };
+            let mut reader = mock_node.tee().unwrap();
+            assert_eq!(reader::Reader::poll(&mut reader).unwrap(), None);
 
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(5));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(5));
+            // The node doesn't wait for us to read.
+            mock_node.work().unwrap();
+            mock_node.work().unwrap();
+            assert_eq!(reader.read().unwrap(), first);
+            assert_eq!(reader::Reader::poll(&mut reader).unwrap(), Some(first));
 
-        mock_node.output = Message::Data(8);
-
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
-
-        mock_node.output = Message::Data(10);
-
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(10));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(10));
+            mock_node.output = then.clone();
+            mock_node.work().unwrap();
+            assert_eq!(reader.read().unwrap(), then);
+            assert_eq!(reader::Reader::poll(&mut reader).unwrap(), None);
+        }
     }
 
+    /// The node runs while we keep the tee. The first push without it closes the node, also for
+    /// everyone else who reads from it.
     #[test]
-    fn reader_flush() {
-        let mut mock_node = MockNode {
-            output: Message::Flush("hi".into()),
-            pushable: Vec::new(),
-        };
-        let mut reader = mock_node.tee().unwrap();
+    fn a_dropped_tee_closes_the_node() {
+        let _deadline = deadline(DEADLINE);
+        let mut line = Line::of(MockLine::new());
+        let mut writer = line.writer().unwrap();
+        let mut other = line.tee().unwrap();
+        let mut tee = line.tee().unwrap();
 
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
+        std::thread::scope(|s| {
+            let handle = line.stream::<DefaultThread>().start(s);
+            writer.push(Message::Data(1)).unwrap();
+            assert_eq!(tee.read().unwrap(), Message::Data(2));
+            drop(tee);
+            writer.push(Message::Flush("hi".into())).unwrap();
+            assert!(matches!(handle.join(), Join::Ok));
+        });
 
-        mock_node.output = Message::Flush("bye".into());
-
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Flush("bye".into()));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Flush("bye".into()));
-    }
-
-    #[test]
-    fn reader_mark() {
-        let mut mock_node = MockNode {
-            output: Message::Marker("hi".into()),
-            pushable: Vec::new(),
-        };
-        let mut reader = mock_node.tee().unwrap();
-
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Marker("hi".into()));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Marker("hi".into()));
-
-        mock_node.output = Message::Marker("bye".into());
-
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Marker("bye".into()));
-        mock_node.work().unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Marker("bye".into()));
+        assert_eq!(other.read().unwrap(), Message::Data(2));
+        assert_eq!(other.read().unwrap(), Message::Flush("hi".into()));
+        assert!(other.read().unwrap_err().is_closed());
+        assert!(reader::Reader::poll(&mut other).unwrap_err().is_closed());
     }
 }

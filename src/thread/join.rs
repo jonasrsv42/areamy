@@ -114,32 +114,55 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
 #[cfg(test)]
 mod tests {
     use super::Join;
+    use crate::error::Error;
     use crate::thread::SpawnOptions;
-    use crate::thread::fixtures::{Bomb, Panicker, ThreadA};
-    use crate::work::Streams;
-    use std::panic::{catch_unwind, panic_any};
+    use crate::thread::fixtures::{Bomb, defused};
+    use alloc::sync::Arc;
+    use std::panic::panic_any;
 
-    /// A panic's label names the thread and keeps what `panic!` said.
+    /// The label names the thread and keeps what the panic said, if that is text.
     #[test]
     fn a_panic_label_names_the_thread_and_keeps_the_message() {
-        let stream = Panicker::<ThreadA>::new().stream();
-        let label = std::thread::scope(|s| match stream.start(s).join() {
-            Join::Panic(e) => format!("{e}"),
-            other => panic!("expected Join::Panic, got {other:?}"),
-        });
-        assert!(label.contains("Thread ThreadA panicked"), "{label}");
-        assert!(label.contains("intentional panic"), "{label}");
+        let panics: [(fn() -> Result<(), Error>, &str); 3] = [
+            (|| panic!("a str"), "a str"),
+            (|| panic!("a {}", String::from("String")), "a String"),
+            (|| panic_any(5), "non-string panic payload"),
+        ];
+        for (panics, said) in panics {
+            let joined = std::thread::scope(|s| {
+                let thread = SpawnOptions::default().spawn(s, "encoder", panics);
+                thread.join()
+            });
+            let Join::Panic(error) = joined else {
+                panic!("expected Join::Panic, got {joined:?}");
+            };
+            assert_eq!(
+                error.kind.to_string(),
+                format!("Fatal\n\nThread encoder panicked: {said}")
+            );
+        }
     }
 
     #[test]
     fn a_payload_that_panics_on_drop_is_still_a_join_panic() {
-        // Caught, since the test harness hangs on a [Bomb].
-        let joined = catch_unwind(|| {
+        let joined = defused(|| {
             std::thread::scope(|s| {
                 let thread = SpawnOptions::default().spawn(s, "bomb", || panic_any(Bomb));
                 thread.join()
             })
         });
-        assert!(matches!(joined, Ok(Join::Panic(_))));
+        assert!(matches!(joined, Join::Panic(_)));
+    }
+
+    #[test]
+    fn join_drops_the_payload() {
+        let payload = Arc::new(());
+        let thrown = payload.clone();
+        std::thread::scope(|s| {
+            SpawnOptions::default()
+                .spawn(s, "arc", || panic_any(thrown))
+                .join()
+        });
+        assert_eq!(Arc::strong_count(&payload), 1);
     }
 }

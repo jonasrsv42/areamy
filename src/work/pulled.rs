@@ -86,7 +86,9 @@ mod tests {
     use crate::signal::Origin;
     use crate::thread::Threaded;
     use crate::work::{self, DynSink, Line, Workable};
-    use crate::{DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes};
+    use crate::{
+        DefaultThread, Message, Pullable, Pushes, Reads, Trackable, Via, Writes, closed, fatal,
+    };
     use alloc::sync::Arc;
     use core::num::NonZeroUsize;
     use core::sync::atomic::{AtomicUsize, Ordering};
@@ -236,6 +238,36 @@ mod tests {
         assert_eq!(other_reader.read().unwrap(), Message::Data(4));
     }
 
+    /// A chain that never has a message, only this error.
+    struct Broken(fn() -> Error);
+
+    impl Threaded for Broken {
+        type ThreadId = DefaultThread;
+    }
+
+    impl Pullable for Broken {
+        type Message = Message<usize, TestSignal>;
+
+        fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
+            Err((self.0)())
+        }
+    }
+
+    /// We read the error of the chain as it was, so a failure doesn't look like a close.
+    #[test]
+    fn a_broken_chain_comes_out_of_the_read() {
+        for (error, closed) in [
+            (Broken(|| closed!()), true),
+            (Broken(|| fatal!("broken")), false),
+        ] {
+            let line = work::Pulled::of(error.then(MockLine::new()))
+                .via(Line::of(MockLine::new()))
+                .unwrap();
+            let error = line.reader().unwrap().read().unwrap_err();
+            assert_eq!(error.is_closed(), closed, "{error}");
+        }
+    }
+
     #[test]
     fn pulled_close_closes_children() {
         let buffer = WriterBuffer::new();
@@ -248,6 +280,6 @@ mod tests {
 
         drop(writer);
 
-        assert!(reader.read().is_err());
+        assert!(reader.read().unwrap_err().is_closed());
     }
 }

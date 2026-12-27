@@ -112,8 +112,8 @@ mod tests {
     use super::ThreadBundle;
     use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::Join;
-    use crate::thread::fixtures::{ImmediateClose, Panicker, ThreadA, ThreadB, WorkError};
-    use crate::work::{Streams, ThreadStream};
+    use crate::thread::fixtures::{ThreadA, ThreadB, closes, fails, node, panics};
+    use crate::work::Streams;
 
     #[test]
     fn start_and_join_empty() {
@@ -124,77 +124,32 @@ mod tests {
         });
     }
 
+    /// One result per thread in the order we added them, and `errors` has all that went wrong.
     #[test]
-    fn heterogeneous_threads() {
+    fn join_tells_how_each_thread_ended() {
         let _deadline = deadline(DEADLINE);
         let mut bundle = ThreadBundle::new();
         bundle
-            .add(ThreadStream::<'_, ThreadA>::new())
-            .add(ThreadStream::<'_, ThreadB>::new());
-        std::thread::scope(|s| {
-            let handle = bundle.start(s);
-            let results = handle.join();
-            assert_eq!(results.len(), 2);
-            assert!(matches!(results[0], Join::Ok));
-            assert!(matches!(results[1], Join::Ok));
-        });
-    }
-
-    #[test]
-    fn chaining() {
-        let mut bundle = ThreadBundle::new();
-        bundle
-            .add(ThreadStream::<'_, ThreadA>::new())
-            .add(ThreadStream::<'_, ThreadA>::new())
-            .add(ThreadStream::<'_, ThreadB>::new());
-        assert_eq!(bundle.threads.len(), 3);
-    }
-
-    #[test]
-    fn work_error_appears_in_results() {
-        let thread_a = WorkError::<ThreadA>::new().stream();
-
-        let thread_b = ImmediateClose::<ThreadB>::new().stream();
-
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b);
-
-        std::thread::scope(|s| {
-            let results = bundle.start(s).join();
-            assert!(matches!(results[0], Join::Error(_)));
-            assert!(matches!(results[1], Join::Ok));
-        });
-    }
-
-    #[test]
-    fn panic_appears_as_panic_variant() {
-        let thread_a = Panicker::<ThreadA>::new().stream();
-
-        let thread_b = ThreadStream::<'_, ThreadB>::new();
-
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b);
-
-        std::thread::scope(|s| {
-            let results = bundle.start(s).join();
-            assert!(matches!(results[0], Join::Panic(_)));
-            assert!(matches!(results[1], Join::Ok));
-        });
-    }
-
-    #[test]
-    fn multiple_panics_each_recorded() {
-        let thread_a = Panicker::<ThreadA>::new().stream();
-
-        let thread_b = Panicker::<ThreadB>::new().stream();
-
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread_a).add(thread_b);
-
-        std::thread::scope(|s| {
-            let results = bundle.start(s).join();
-            assert!(matches!(results[0], Join::Panic(_)));
-            assert!(matches!(results[1], Join::Panic(_)));
-        });
+            .add(node::<ThreadA>(fails).stream())
+            .add(node::<ThreadB>(closes).stream())
+            .add(node::<ThreadA>(panics).stream())
+            .add(node::<ThreadB>(panics).stream());
+        let joins = std::thread::scope(|s| bundle.start(s).join());
+        assert!(
+            matches!(
+                joins[..],
+                [Join::Error(_), Join::Ok, Join::Panic(_), Join::Panic(_)]
+            ),
+            "{joins:?}"
+        );
+        let errors: Vec<_> = joins.errors().iter().map(|e| e.kind.to_string()).collect();
+        assert_eq!(
+            errors,
+            [
+                "Fatal\n\nwork failed",
+                "Fatal\n\nThread ThreadA panicked: intentional panic",
+                "Fatal\n\nThread ThreadB panicked: intentional panic",
+            ]
+        );
     }
 }

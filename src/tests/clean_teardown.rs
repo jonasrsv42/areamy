@@ -76,6 +76,7 @@ impl LineRoutine<usize, usize> for PassThrough {}
 
 #[test]
 fn middle_thread_error_does_not_deadlock_drain() {
+    let _deadline = deadline(DEADLINE);
     let mut middle = work::Line::of(FailingMiddle);
     let sink_node = work::Line::of(PassThrough::new());
 

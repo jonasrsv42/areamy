@@ -1,5 +1,5 @@
-//! Shared test fixtures for threads: workables that close, fail or panic, on any thread, and a
-//! panic payload that panics.
+//! Shared test fixtures for threads: a node of a closure, the ways it can end, and a panic payload
+//! that panics.
 
 use crate::Workable;
 use crate::error::Error;
@@ -7,7 +7,9 @@ use crate::graph;
 use crate::thread::{ThreadId, Threaded};
 use crate::{closed, fatal};
 use core::marker::PhantomData;
-use std::panic::panic_any;
+use core::mem::forget;
+use core::panic::AssertUnwindSafe;
+use std::panic::{catch_unwind, panic_any};
 
 crate::thread_id!(pub ThreadA, pub ThreadB);
 
@@ -19,53 +21,47 @@ impl Drop for Bomb {
     }
 }
 
-pub struct ImmediateClose<T>(PhantomData<T>);
-impl<T> ImmediateClose<T> {
-    pub fn new() -> Self {
-        Self(PhantomData)
-    }
-}
-impl<T> graph::Node for ImmediateClose<T> {}
-impl<T: ThreadId> Threaded for ImmediateClose<T> {
-    type ThreadId = T;
+/// Runs code that has a [Bomb] in it. If one gets out we forget it, since the test harness hangs on
+/// it.
+#[track_caller]
+pub fn defused<T>(code: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(code))
+        .map_err(forget)
+        .expect("no panic gets out")
 }
 
-impl<T: ThreadId> Workable for ImmediateClose<T> {
+struct Node<TurnType, ThreadIdType>(TurnType, PhantomData<ThreadIdType>);
+
+impl<TurnType, ThreadIdType> graph::Node for Node<TurnType, ThreadIdType> {}
+
+impl<TurnType, ThreadIdType: ThreadId> Threaded for Node<TurnType, ThreadIdType> {
+    type ThreadId = ThreadIdType;
+}
+
+impl<TurnType, ThreadIdType: ThreadId> Workable for Node<TurnType, ThreadIdType>
+where
+    TurnType: FnMut() -> Result<(), Error> + Send,
+{
     fn work(&mut self) -> Result<(), Error> {
-        Err(closed!())
+        (self.0)()
     }
 }
 
-pub struct WorkError<T>(PhantomData<T>);
-impl<T> WorkError<T> {
-    pub fn new() -> Self {
-        Self(PhantomData)
-    }
-}
-impl<T> graph::Node for WorkError<T> {}
-impl<T: ThreadId> Threaded for WorkError<T> {
-    type ThreadId = T;
+/// A node that calls `turn` each time it is worked.
+pub fn node<ThreadIdType: ThreadId>(
+    turn: impl FnMut() -> Result<(), Error> + Send,
+) -> impl Workable<ThreadId = ThreadIdType> {
+    Node(turn, PhantomData)
 }
 
-impl<T: ThreadId> Workable for WorkError<T> {
-    fn work(&mut self) -> Result<(), Error> {
-        Err(fatal!("work failed"))
-    }
+pub fn closes() -> Result<(), Error> {
+    Err(closed!())
 }
 
-pub struct Panicker<T>(PhantomData<T>);
-impl<T> Panicker<T> {
-    pub fn new() -> Self {
-        Self(PhantomData)
-    }
-}
-impl<T> graph::Node for Panicker<T> {}
-impl<T: ThreadId> Threaded for Panicker<T> {
-    type ThreadId = T;
+pub fn fails() -> Result<(), Error> {
+    Err(fatal!("work failed"))
 }
 
-impl<T: ThreadId> Workable for Panicker<T> {
-    fn work(&mut self) -> Result<(), Error> {
-        panic!("intentional panic");
-    }
+pub fn panics() -> Result<(), Error> {
+    panic!("intentional panic")
 }

@@ -55,6 +55,16 @@ const _: () = {
     let _: fn() = <Alarm as NotSync<_>>::check;
 };
 
+/// Whether the consumer goes to sleep. The caller wakes it either way, so that a consumer that
+/// never does fails an assert and doesn't hang.
+pub(super) fn falls_asleep(parked: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + DEADLINE / 2;
+    while !parked() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
+    parked()
+}
+
 #[test]
 fn a_local_wake_comes_out_of_next() {
     let _deadline = deadline(DEADLINE);
@@ -69,11 +79,12 @@ fn a_sync_waker_wakes_its_id_from_any_thread() {
     let (mut consumer, local, _, parked) = Scheduler::started(8);
     let waker = local.context(6).wake.sync;
     let handle = thread::spawn(move || {
-        wait_until(parked);
+        let slept = falls_asleep(parked);
         waker.wake();
+        slept
     });
     assert_eq!(consumer.next(), 6);
-    handle.join().unwrap();
+    assert!(handle.join().unwrap(), "never parked");
 }
 
 /// Many park/wake round trips: a push that skipped its wake while the consumer parked would

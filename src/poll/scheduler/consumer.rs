@@ -103,7 +103,7 @@ impl Consumer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::edge::sync::tests::wait_until;
+    use crate::poll::scheduler::tests::falls_asleep;
     use crate::poll::scheduler::{Local, Producer, Scheduler};
     use crate::tests::support::{DEADLINE, deadline};
     use alloc::task::Wake;
@@ -192,11 +192,12 @@ mod tests {
         let (mut s, _, producer, parked) = Scheduler::started(8);
         let handle = thread::spawn(move || {
             // Once it sleeps, so this wake is what releases it.
-            wait_until(parked);
+            let slept = falls_asleep(parked);
             producer.push(7);
+            slept
         });
         assert_eq!(s.next(), 7);
-        handle.join().unwrap();
+        assert!(handle.join().unwrap(), "never parked");
     }
 
     #[test]
@@ -208,11 +209,12 @@ mod tests {
         assert_eq!(s.next(), 1);
         let handle = thread::spawn(move || {
             // The stale token costs one empty take; the next park sleeps.
-            wait_until(parked);
+            let slept = falls_asleep(parked);
             producer.push(2);
+            slept
         });
         assert_eq!(s.next(), 2);
-        handle.join().unwrap();
+        assert!(handle.join().unwrap(), "never parked");
     }
 
     /// The first producer is preempted between its push and its wake, as a low-priority task
@@ -244,15 +246,17 @@ mod tests {
             })),
         };
         let pusher = thread::spawn(move || {
-            wait_until(parked);
+            let slept = falls_asleep(parked);
             let low = thread::spawn(move || slow.push(3));
             landed.recv().unwrap();
             fast.push(5);
-            low
+            (low, slept)
         });
         assert_eq!((s.next(), s.next()), (5, 3));
         resume.send(()).unwrap();
-        pusher.join().unwrap().join().unwrap();
+        let (low, slept) = pusher.join().unwrap();
+        low.join().unwrap();
+        assert!(slept, "never parked");
     }
 
     // ---- timers ----
@@ -293,11 +297,12 @@ mod tests {
         local.context(1).wake_at(due);
         let handle = thread::spawn(move || {
             // Once it sleeps, so this wake is what releases it.
-            wait_until(parked);
+            let slept = falls_asleep(parked);
             producer.push(BITS + 1);
+            slept
         });
         assert_eq!(s.next(), BITS + 1);
-        handle.join().unwrap();
+        assert!(handle.join().unwrap(), "never parked");
         // Out early, the timer still armed.
         assert_eq!(s.timers.earliest(), Some(due));
     }

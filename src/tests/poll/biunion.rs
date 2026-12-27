@@ -3,6 +3,7 @@
 
 use crate::biunion;
 use crate::biunion::Inputs;
+use crate::edge::sync::tests::join_within;
 use crate::error::Error;
 use crate::poll::future::{self, Input, Sender};
 use crate::poll::{self, try_join};
@@ -201,21 +202,18 @@ fn biunion_mints_and_resolves_in_any_order() -> Result<(), Error> {
 /// A minted biunion never wired nor added leaves its reserved slots empty: the thread fails at
 /// build.
 #[test]
-fn forgotten_biunion_fails_at_build() -> Result<(), Error> {
+fn forgotten_biunion_fails_at_build() {
     let mut thread = poll::Thread::<IoThread>::new();
     let _orphan =
         thread.biunion::<usize, usize, usize, Trackable<&'static str>, _, _, _>(left_plus_hundred);
     let node = thread.line(double).input();
-    let mut writer = node.writer::<usize>()?;
+    let _writer = node.writer::<usize>().unwrap();
     thread.add(node);
 
-    std::thread::scope(|s| {
-        let handle = thread.start(s);
-        let _ = writer.close();
-        match handle.join() {
-            Join::Error(e) => assert!(e.to_string().contains("slot 0 is empty"), "{e}"),
-            _ => panic!("expected a slot-empty build error"),
-        }
-    });
-    Ok(())
+    // On a thread of its own, since the scope would wait for a thread that never fails.
+    let run = std::thread::spawn(move || std::thread::scope(|s| thread.start(s).join()));
+    match join_within(run) {
+        Join::Error(e) => assert!(e.to_string().contains("slot 0 is empty"), "{e}"),
+        _ => panic!("expected a slot-empty build error"),
+    }
 }

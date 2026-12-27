@@ -40,11 +40,18 @@ fn the_runtime_polls_with_the_wakers_handed_out() {
     let late_cx = late.cx().clone();
     graph.add(slot, Idle);
     graph.add(late, Idle);
-    let (runtime, consumer) = graph.finish().unwrap();
+    let (runtime, mut consumer) = graph.finish().unwrap();
     let cx = |id: NodeId| &runtime.nodes[id].as_ref().expect("added").cx;
     assert!(early.will_wake(&cx(0).wake.sync));
     assert!(late_cx.wake.sync.will_wake(&cx(1).wake.sync));
     assert!(late_cx.wake.local.will_wake(&cx(1).wake.local));
+    assert_eq!(consumer.woken(), [0, 1]);
+    early.wake();
+    assert_eq!(consumer.woken(), [0]);
+    late_cx.wake.local.wake();
+    assert_eq!(consumer.woken(), [1]);
+    late_cx.wake.sync.wake();
+    assert_eq!(consumer.woken(), [1]);
     cx(0).wake_at(Instant::now());
     assert!(consumer.timers().earliest().is_some());
 }

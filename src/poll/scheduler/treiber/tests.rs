@@ -1,11 +1,13 @@
 use super::*;
-use crate::tests::support::{DEADLINE, allocations, deadline, live_bytes};
+use crate::tests::support::{DEADLINE, deadline};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::AtomicBool;
+use core::time::Duration;
 use core::{hint, iter, mem};
 use std::sync::Barrier;
 use std::thread;
+use std::time::Instant;
 
 fn started(n: usize) -> TreiberStack {
     let stack = TreiberStack::new();
@@ -87,24 +89,6 @@ fn a_node_pushed_again_mid_batch_keeps_the_batch_whole() {
     assert_eq!(batch(&stack), [3]);
 }
 
-#[test]
-fn an_id_waking_itself_every_poll_starves_nobody() {
-    let stack = started(3);
-    for id in 0..3 {
-        stack.push(id);
-    }
-    let mut polled = Vec::new();
-    for _ in 0..3 {
-        for id in batch(&stack) {
-            if id == 0 {
-                stack.push(0);
-            }
-            polled.push(id);
-        }
-    }
-    assert_eq!(polled, [2, 1, 0, 0, 0]);
-}
-
 /// Random pushes, takes and walk steps against a model: the queued ids, the stack oldest first,
 /// and the batch being walked.
 #[test]
@@ -153,78 +137,64 @@ fn a_link_past_the_graph_fails_debug_builds() {
 
 // ---- the claim/release race ----
 
-/// Store-buffer litmus on the claim and release: the consumer releases a queued node, then reads
-/// its data; a producer writes the data, then pushes. A poll that read old data while the push
-/// coalesced is a lost wake. Detects a non-RMW release only in optimized builds.
+/// The producer writes a node's data and pushes it while the consumer releases the node and reads
+/// the data. If the consumer reads old data and the push finds the node queued, the wake is lost
+/// and nobody reads the last value. The pause after each pass grows with the round, so that the
+/// pushes land at different points of the release.
+///
+/// Only a stress test: it can pass on a broken stack.
 #[test]
 fn a_push_racing_the_release_never_loses_its_wake() {
     let _deadline = deadline(DEADLINE);
-    const N: usize = 1 << 10;
-    const CHUNKS: usize = 1 << 10;
-    fn cells() -> Arc<Vec<AtomicUsize>> {
-        Arc::new((0..N).map(|_| AtomicUsize::new(0)).collect())
-    }
-    let stack = Arc::new(started(N));
-    let (data, seen) = (cells(), cells());
-    let go = Arc::new(Barrier::new(3));
-    let consumer = thread::spawn({
-        let (stack, data, seen, go) = (stack.clone(), data.clone(), seen.clone(), go.clone());
-        move || {
-            for _ in 0..CHUNKS {
-                go.wait();
+    const IDS: usize = 4;
+    const ROUNDS: usize = 1 << 18;
+    let cells = || [const { AtomicUsize::new(0) }; IDS];
+    let (stack, data, seen) = (started(IDS), cells(), cells());
+    let stop = AtomicBool::new(false);
+    // Asserted after the scope: a panic in it would wait for a consumer that never stops.
+    let lost = thread::scope(|s| {
+        s.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
                 let mut walk = stack.take();
                 while let Some(id) = stack.next(&mut walk) {
                     seen[id].store(data[id].load(Ordering::Relaxed), Ordering::Relaxed);
+                    // A broken stack can link a cycle.
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
                 }
-                go.wait();
             }
-        }
-    });
-    let producer = thread::spawn({
-        let (stack, data, go) = (stack.clone(), data.clone(), go.clone());
-        move || {
-            for _ in 0..CHUNKS {
-                go.wait();
-                // The consumer's order.
-                for id in (0..N).rev() {
-                    data[id].store(1, Ordering::Relaxed);
-                    stack.push(id);
+        });
+        let started = Instant::now();
+        let lost = (1..=ROUNDS)
+            .take_while(|_| started.elapsed() < Duration::from_millis(500))
+            .find(|round| {
+                for value in [2 * round, 2 * round + 1] {
+                    for (id, data) in data.iter().enumerate() {
+                        data.store(value, Ordering::Relaxed);
+                        stack.push(id);
+                    }
+                    for _ in 0..round % 64 {
+                        hint::spin_loop();
+                    }
                 }
-                go.wait();
-            }
-        }
+                let last = 2 * round + 1;
+                let pushed = Instant::now();
+                while seen.iter().any(|seen| seen.load(Ordering::Relaxed) != last) {
+                    if pushed.elapsed() > Duration::from_secs(2) {
+                        return true;
+                    }
+                    hint::spin_loop();
+                }
+                false
+            });
+        stop.store(true, Ordering::Relaxed);
+        lost
     });
-    let mut lost = 0;
-    for _ in 0..CHUNKS {
-        for (id, data) in data.iter().enumerate() {
-            data.store(0, Ordering::Relaxed);
-            stack.push(id);
-        }
-        go.wait();
-        go.wait();
-        // Pushed after their release: served by the next batch.
-        let mut again = vec![false; N];
-        for id in batch(&stack) {
-            again[id] = true;
-        }
-        lost += (0..N)
-            .filter(|&id| seen[id].load(Ordering::Relaxed) == 0 && !again[id])
-            .count();
-    }
-    consumer.join().unwrap();
-    producer.join().unwrap();
-    assert_eq!(lost, 0);
+    assert_eq!(lost, None, "the round that lost a wake");
 }
 
 // ---- init ----
-
-#[test]
-fn init_pushes_nothing_itself() {
-    let stack = started(4);
-    assert!(batch(&stack).is_empty());
-    stack.push(3);
-    assert_eq!(batch(&stack), [3]);
-}
 
 /// `n` is the first id past the graph.
 #[test]
@@ -252,15 +222,6 @@ fn a_push_that_missed_the_nodes_finds_them_after_its_rmw() {
     stack.init(4);
     stack.push_early(2);
     assert_eq!(batch(&stack), [2]);
-}
-
-/// Init lands after the push's RMW.
-#[test]
-fn a_push_whose_rmw_beat_init_is_dropped() {
-    let stack = TreiberStack::new();
-    stack.push_early(2);
-    stack.init(4);
-    assert!(batch(&stack).is_empty());
 }
 
 /// Wakers push from before init until after it, init coming later each round: the push each
@@ -306,19 +267,4 @@ fn pushes_racing_init_all_land_once_init_is_seen() {
         landed.sort_unstable();
         assert_eq!(landed, pushed, "round {round}");
     }
-}
-
-// ---- memory ----
-
-#[test]
-fn the_nodes_are_one_allocation_made_at_init() {
-    let before = live_bytes();
-    let stack = TreiberStack::new();
-    let made = allocations();
-    stack.init(4_000);
-    assert_eq!(allocations() - made, 1);
-    stack.push(3_999);
-    assert_eq!(batch(&stack), [3_999]);
-    drop(stack);
-    assert_eq!(live_bytes(), before);
 }

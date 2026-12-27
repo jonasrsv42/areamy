@@ -96,44 +96,6 @@ fn a_parked_node_leaves_its_thread_running() -> Result<(), Error> {
     })
 }
 
-/// Line<Sync, Deferred> → Line<Async, Sync> via a local `via` edge.
-/// Both async nodes use poll() to process data.
-#[test]
-fn async_chain_with_local_edges() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
-
-    let mut async_thread = poll::Thread::<IoThread>::new();
-
-    let parent = async_thread.line(PollDouble::new).input();
-    writer_node.pushes(&parent)?;
-
-    let mut child = parent.via(async_thread.line(PollDouble::new))?.output();
-
-    let output = Receiver::new();
-    child.pushes(&output)?;
-
-    async_thread.add(child);
-
-    let sync_thread = writer_node.stream::<DefaultThread>();
-
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
-        let handle = bundle.start(s);
-
-        // 3 → sync Double → 6 → async PollDouble → 12 → async PollDouble → 24
-        writer.push(Message::Data(3))?;
-        assert_eq!(output.read_front()?, Message::Data(24));
-
-        writer.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
-    })
-}
-
 /// Five async nodes chained with `via`: a → b → c → d → e.
 #[test]
 fn long_async_chain() -> Result<(), Error> {

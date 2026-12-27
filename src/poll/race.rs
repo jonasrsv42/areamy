@@ -41,63 +41,102 @@ pub async fn race<LeftFut: Future, RightFut: Future>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::wake::mock::counting_waker;
     use alloc::rc::Rc;
     use core::cell::Cell;
+    use core::future::pending;
     use core::pin::Pin;
-    use core::task::Context;
+    use core::sync::atomic::Ordering;
+    use core::task::{Context, Waker};
 
-    fn poll_once<F: Future>(fut: &mut Pin<Box<F>>) -> Poll<F::Output> {
-        let waker = core::task::Waker::noop();
-        let mut cx = Context::from_waker(waker);
-        fut.as_mut().poll(&mut cx)
+    pub(crate) fn poll_with<F: Future>(fut: &mut Pin<Box<F>>, waker: &Waker) -> Poll<F::Output> {
+        fut.as_mut().poll(&mut Context::from_waker(waker))
+    }
+
+    /// A future that we finish from the outside. It keeps its gate alive, so we can see when it is
+    /// dropped.
+    pub(crate) struct Gate<T> {
+        value: Cell<Option<T>>,
+        waker: Cell<Option<Waker>>,
+    }
+
+    impl<T> Gate<T> {
+        pub(crate) fn new() -> Rc<Self> {
+            Rc::new(Self {
+                value: Cell::new(None),
+                waker: Cell::new(None),
+            })
+        }
+
+        pub(crate) fn future(self: &Rc<Self>) -> impl Future<Output = T> + use<T> {
+            let gate = self.clone();
+            poll_fn(move |cx| {
+                gate.waker.set(Some(cx.waker().clone()));
+                gate.value.take().map_or(Poll::Pending, Poll::Ready)
+            })
+        }
+
+        pub(crate) fn open(&self, value: T) {
+            self.value.set(Some(value));
+            if let Some(waker) = self.waker.take() {
+                waker.wake();
+            }
+        }
+
+        pub(crate) fn is_dropped(self: &Rc<Self>) -> bool {
+            Rc::strong_count(self) == 1
+        }
     }
 
     #[test]
     fn race_resolves_with_first_ready() {
-        let mut fut = Box::pin(race(core::future::pending::<usize>(), async { "b" }));
-        assert!(matches!(
-            poll_once(&mut fut),
+        let mut fut = Box::pin(race(pending::<usize>(), async { "b" }));
+        assert_eq!(
+            poll_with(&mut fut, Waker::noop()),
             Poll::Ready(Either::Right("b"))
-        ));
+        );
     }
 
     #[test]
-    fn race_is_left_biased() {
-        let mut fut = Box::pin(race(async { 1usize }, async { 2usize }));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Either::Left(1))));
-    }
-
-    #[test]
-    fn race_pending_until_either_arm() {
-        let mut fut = Box::pin(race(
-            core::future::pending::<usize>(),
-            core::future::pending::<&str>(),
-        ));
-        assert!(matches!(poll_once(&mut fut), Poll::Pending));
-    }
-
-    #[test]
-    fn race_drops_the_loser_eagerly() {
-        struct DropFlag(Rc<Cell<bool>>);
-        impl Drop for DropFlag {
-            fn drop(&mut self) {
-                self.0.set(true);
+    fn race_is_left_biased_on_every_poll() {
+        for polled_before in [false, true] {
+            let (left, right) = (Gate::new(), Gate::new());
+            let mut fut = Box::pin(race(left.future(), right.future()));
+            if polled_before {
+                assert!(poll_with(&mut fut, Waker::noop()).is_pending());
             }
+            left.open(1);
+            right.open(2);
+            assert_eq!(
+                poll_with(&mut fut, Waker::noop()),
+                Poll::Ready(Either::Left(1)),
+                "polled before: {polled_before}"
+            );
+            // Also when right was never polled.
+            assert!(right.is_dropped(), "polled before: {polled_before}");
         }
-        impl Future for DropFlag {
-            type Output = usize;
-            fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<usize> {
-                Poll::Pending
-            }
-        }
+    }
 
-        let dropped = Rc::new(Cell::new(false));
-        let mut fut = Box::pin(race(async { 1usize }, DropFlag(dropped.clone())));
-        assert!(matches!(poll_once(&mut fut), Poll::Ready(Either::Left(1))));
-        // Eager: the completing frame dropped its pinned locals — the
-        // loser died at resolution, not at drop of the combinator.
-        assert!(dropped.get());
+    #[test]
+    fn race_is_woken_by_either_side_and_drops_both_at_once() {
+        for expected in [Either::Left(7), Either::Right(7)] {
+            let (left, right) = (Gate::new(), Gate::new());
+            let (waker, wakes) = counting_waker();
+            let mut fut = Box::pin(race(left.future(), right.future()));
+            assert!(
+                poll_with(&mut fut, &waker.sync).is_pending(),
+                "{expected:?}"
+            );
+            match expected {
+                Either::Left(value) => left.open(value),
+                Either::Right(value) => right.open(value),
+            }
+            assert_eq!(wakes.load(Ordering::SeqCst), 1, "{expected:?}");
+            assert_eq!(poll_with(&mut fut, &waker.sync), Poll::Ready(expected));
+            // `fut` is still here, so it was the race that dropped them.
+            assert!(left.is_dropped() && right.is_dropped(), "{expected:?}");
+        }
     }
 }

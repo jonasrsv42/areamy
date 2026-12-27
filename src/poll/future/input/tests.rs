@@ -213,6 +213,39 @@ fn a_send_wakes_only_while_a_recv_is_parked() {
     assert_eq!(count.load(Ordering::SeqCst), 1);
 }
 
+/// The future's wake runs outside the queue's borrow: it can read the queue at once.
+#[test]
+fn the_recv_wake_runs_after_the_borrow() {
+    let sends: [fn(&Sender<usize>); 2] = [
+        |sender| accepted(sender, 1),
+        |sender| sender.flush().unwrap(),
+    ];
+    for send in sends {
+        let slot: Rc<Cell<Option<Receiver<usize>>>> = Rc::default();
+        let read = Rc::new(Cell::new(false));
+        let local = {
+            let (slot, read) = (slot.clone(), read.clone());
+            local_waker(move || {
+                if let Some(receiver) = slot.take() {
+                    read.set(matches!(
+                        poll_once(&mut receiver.recv()),
+                        Poll::Ready(Ok(_))
+                    ));
+                }
+            })
+        };
+        let sync = counting_waker().0.sync;
+        let (sender, receiver) = homed(wake::Waker {
+            sync: sync.clone(),
+            local,
+        });
+        assert!(poll_with(&mut receiver.recv(), &sync).is_pending());
+        slot.set(Some(receiver));
+        send(&sender);
+        assert!(read.get());
+    }
+}
+
 #[test]
 fn a_flush_wakes_a_parked_recv() {
     let (foreign, count) = counting_waker();
@@ -281,12 +314,21 @@ fn renew_opens_a_fresh_queue_with_the_same_wakes_bound_and_timers() {
     assert!(timers.earliest().is_some());
 }
 
+const UNREAD: &str = "without reading all of its input";
+
+fn renew_fails_with(sender: &mut Sender<usize>, message: &str) {
+    match sender.renew() {
+        Err(e) => assert!(e.to_string().contains(message), "{e}"),
+        Ok(_) => panic!("renewed, expected {message:?}"),
+    }
+}
+
 #[test]
 fn renew_rejects_an_unread_flush() {
     // Every input's Flush must be read, even when the routine stops at another's.
     let (mut sender, _receiver) = unbounded();
     sender.flush().unwrap();
-    assert!(sender.renew().is_err());
+    renew_fails_with(&mut sender, UNREAD);
 }
 
 #[test]
@@ -294,13 +336,13 @@ fn renew_rejects_unread_data_before_a_flush() {
     let (mut sender, _receiver) = unbounded();
     accepted(&sender, 1);
     sender.flush().unwrap();
-    assert!(sender.renew().is_err());
+    renew_fails_with(&mut sender, UNREAD);
 }
 
 #[test]
 fn renew_rejects_an_open_queue() {
     let (mut sender, _receiver) = unbounded();
-    assert!(sender.renew().is_err());
+    renew_fails_with(&mut sender, "before its input ended with a Flush");
 }
 
 #[test]
@@ -309,7 +351,7 @@ fn renew_rejects_an_undrained_queue() {
     sender.flush().unwrap();
     assert!(poll_once(&mut receiver.recv()).is_ready());
     accepted(&sender, 1);
-    assert!(sender.renew().is_err());
+    renew_fails_with(&mut sender, UNREAD);
 }
 
 #[test]

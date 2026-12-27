@@ -232,6 +232,7 @@ impl<'params, ThreadIdType: ThreadId> BundledThread<'params>
 mod tests {
     use super::*;
     use crate::closed;
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::ThreadBundle;
     use crate::thread::fixtures::{Bomb, closes, defused, fails, node, panics};
     use alloc::sync::Arc;
@@ -268,21 +269,23 @@ mod tests {
         joins.into_iter().next().unwrap()
     }
 
-    /// Everything that happens to a thread with a node `a` that ends by `end` and a node `b` that
-    /// closes on its second turn, and then what `join` returns.
-    fn life(start: Start, end: fn() -> Result<(), Error>) -> String {
+    /// Everything that happens to a thread with a node `a` that ends by `end` from its turn `last`, and
+    /// a node `b` that closes on its third, and then what `join` returns.
+    fn life(start: Start, last: usize, end: fn() -> Result<(), Error>) -> String {
         let log = Log::default();
         let a = Dropped("a", log.clone());
+        let mut turns = 0;
         let a = node(move || {
             a.1.lock().unwrap().push("a".into());
-            end()
+            turns += 1;
+            if turns < last { Ok(()) } else { end() }
         });
         let b = Dropped("b", log.clone());
         let mut turns = 0;
         let b = node(move || {
             b.1.lock().unwrap().push("b".into());
             turns += 1;
-            if turns == 2 { Err(closed!()) } else { Ok(()) }
+            if turns == 3 { Err(closed!()) } else { Ok(()) }
         });
         let mut thread = ThreadStream::new();
         thread.add(Box::new(a)).unwrap();
@@ -320,51 +323,75 @@ mod tests {
     /// last `join` tells how it ended.
     #[test]
     fn a_thread_ends_in_order_however_it_ends() {
-        let starts: [Start; 4] = [
-            |thread| std::thread::scope(|s| thread.start(s).join()),
-            |thread| std::thread::scope(|s| thread.with().start(s).join()),
-            |thread| bundled(thread),
-            |thread| bundled(thread.with()),
+        let _deadline = deadline(DEADLINE);
+        let starts: [(&str, Start); 4] = [
+            ("start", |thread| {
+                std::thread::scope(|s| thread.start(s).join())
+            }),
+            ("with", |thread| {
+                std::thread::scope(|s| thread.with().start(s).join())
+            }),
+            ("bundle", |thread| bundled(thread)),
+            ("bundle with", |thread| bundled(thread.with())),
         ];
-        for start in starts {
-            assert_eq!(
-                life(start, closes),
-                "a, a dropped, b, b, b dropped, first: close, last: close, ok"
-            );
-            assert_eq!(
-                life(start, fails),
+        // On its second turn `a` goes behind `b`.
+        let lives: [(usize, fn() -> Result<(), Error>, &str); 4] = [
+            (
+                1,
+                closes,
+                "a, a dropped, b, b, b, b dropped, first: close, last: close, ok",
+            ),
+            (
+                1,
+                fails,
                 "a, a dropped, b dropped, first: Fatal work failed, last: Fatal work failed, \
-                 error Fatal work failed"
-            );
-            assert_eq!(
-                life(start, panics),
+                 error Fatal work failed",
+            ),
+            (
+                2,
+                fails,
+                "a, b, b, a, b dropped, a dropped, first: Fatal work failed, \
+                 last: Fatal work failed, error Fatal work failed",
+            ),
+            (
+                1,
+                panics,
                 "a, a dropped, b dropped, first: panic, last: panic, \
-                 panic Fatal Thread TestThread panicked: intentional panic"
-            );
+                 panic Fatal Thread TestThread panicked: intentional panic",
+            ),
+        ];
+        for (name, start) in starts {
+            for (last, end, expected) in lives {
+                assert_eq!(life(start, last, end), expected, "{name}");
+            }
         }
     }
 
-    /// The same when the OS refuses us the thread, except that no node gets a turn.
+    /// The same when the OS refuses us the thread, except that no node gets a turn. It has all
+    /// happened once `start` returns, also if we never join.
     #[test]
     fn a_refused_thread_ends_in_order_too() {
         /// More stack than any OS will map.
         const IMPOSSIBLE: usize = usize::MAX / 2;
-        let starts: [Start; 2] = [
+        let starts: [Start; 3] = [
             |thread| {
                 let thread = thread.with().stack_size(IMPOSSIBLE);
                 std::thread::scope(|s| thread.start(s).join())
             },
+            |thread| {
+                let thread = thread.with().stack_size(IMPOSSIBLE);
+                std::thread::scope(|s| drop(thread.start(s)));
+                Join::Ok
+            },
             |thread| bundled(thread.with().stack_size(IMPOSSIBLE)),
         ];
+        // What `join` returns has the OS's own words, and follows after this.
+        let expected = "a dropped, b dropped, \
+            first: thread TestThread never started: the OS refused to spawn it, \
+            last: thread TestThread never started: the OS refused to spawn it, ";
         for start in starts {
-            let refused = "thread TestThread never started: ";
-            let life = life(start, closes);
-            let expected = format!(
-                "a dropped, b dropped, first: {refused}the OS refused to spawn it, \
-                 last: {refused}the OS refused to spawn it, error {refused}"
-            );
-            // The OS's own words follow.
-            assert!(life.starts_with(&expected), "{life}");
+            let life = life(start, 1, closes);
+            assert!(life.starts_with(expected), "{life}");
         }
     }
 }

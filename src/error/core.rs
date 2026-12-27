@@ -345,6 +345,7 @@ mod tests {
         let any = Box::new(TestErrorB { code }) as Box<dyn AnyErr>;
         for (error, line, told) in [
             (fatal!("{} {code}", "no"), line!(), "Fatal\n\nno 42"),
+            (fatal!("only {code}"), line!(), "Fatal\n\nonly 42"),
             (any_err!(any), line!(), "TestErrorB: 42"),
             (closed!(), line!(), "Closed"),
         ] {

@@ -110,6 +110,7 @@ impl<'threads> ThreadBundleHandle<'threads> {
 #[cfg(test)]
 mod tests {
     use super::ThreadBundle;
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::Join;
     use crate::thread::fixtures::{ThreadA, ThreadB, closes, fails, node, panics};
     use crate::work::Streams;
@@ -126,6 +127,7 @@ mod tests {
     /// One result per thread in the order we added them, and `errors` has all that went wrong.
     #[test]
     fn join_tells_how_each_thread_ended() {
+        let _deadline = deadline(DEADLINE);
         let mut bundle = ThreadBundle::new();
         bundle
             .add(node::<ThreadA>(fails).stream())

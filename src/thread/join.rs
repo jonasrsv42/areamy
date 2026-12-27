@@ -117,6 +117,7 @@ mod tests {
     use crate::error::Error;
     use crate::thread::SpawnOptions;
     use crate::thread::fixtures::{Bomb, defused};
+    use alloc::sync::Arc;
     use std::panic::panic_any;
 
     /// The label names the thread and keeps what the panic said, if that is text.
@@ -151,5 +152,17 @@ mod tests {
             })
         });
         assert!(matches!(joined, Join::Panic(_)));
+    }
+
+    #[test]
+    fn join_drops_the_payload() {
+        let payload = Arc::new(());
+        let thrown = payload.clone();
+        std::thread::scope(|s| {
+            SpawnOptions::default()
+                .spawn(s, "arc", || panic_any(thrown))
+                .join()
+        });
+        assert_eq!(Arc::strong_count(&payload), 1);
     }
 }

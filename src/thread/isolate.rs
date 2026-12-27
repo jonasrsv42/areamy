@@ -20,6 +20,7 @@ pub(crate) fn isolate(code: impl FnOnce()) -> bool {
 #[cfg(test)]
 mod tests {
     use super::isolate;
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::fixtures::{Bomb, closes, defused, fails, node, panics};
     use crate::thread::{DefaultThread, Join, ThreadBundle};
     use crate::work::{Streams, ThreadStream};
@@ -62,6 +63,7 @@ mod tests {
             assert!(said.contains("1 passed"), "{said}");
             return;
         }
+        let _deadline = deadline(DEADLINE);
 
         let called = AtomicUsize::new(0);
         let stream = |turn: fn() -> Result<(), Error>| -> ThreadStream<'_, DefaultThread> {

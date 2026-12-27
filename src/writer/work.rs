@@ -133,7 +133,11 @@ mod tests {
             wait_until(|| mock_node.input.producers_waiting() == 1);
             assert_eq!(mock_node.input.poll().unwrap(), Some(Message::Data(1)));
             let _writer = join_within(pushing).unwrap();
-            assert_eq!(mock_node.input.poll().unwrap(), Some(Message::Data(2)));
+            assert_eq!(
+                mock_node.input.poll().unwrap(),
+                Some(Message::Data(2)),
+                "refused before: {refused_before}"
+            );
         }
     }
 }

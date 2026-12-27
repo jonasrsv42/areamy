@@ -51,42 +51,49 @@ pub(super) fn inject<'params>(
 mod tests {
     use super::super::ThreadBundle;
     use crate::error::Error;
-    use crate::tests::support::DEADLINE;
+    use crate::tests::support::{DEADLINE, deadline};
     use crate::thread::Failure;
     use crate::thread::fixtures::{Bomb, ThreadA, ThreadB, closes, defused, fails, node, panics};
     use crate::work::Streams;
+    use alloc::sync::Arc;
     use core::sync::atomic::{AtomicUsize, Ordering};
     use std::panic::panic_any;
     use std::sync::{Mutex, mpsc};
 
     #[test]
     fn does_not_fire_on_clean_exit() {
-        let count = AtomicUsize::new(0);
+        let count = Arc::new(AtomicUsize::new(0));
+        let counted = count.clone();
         let mut bundle = ThreadBundle::new();
         bundle
             .add(node::<ThreadA>(closes).stream())
             .add(node::<ThreadB>(closes).stream())
-            .on_first_error(|_| {
-                count.fetch_add(1, Ordering::SeqCst);
+            .on_first_error(move |_| {
+                counted.fetch_add(1, Ordering::SeqCst);
             });
 
         std::thread::scope(|s| {
             let _ = bundle.start(s).join();
         });
         assert_eq!(count.load(Ordering::SeqCst), 0);
+        // The callback is gone, so an input that it holds is closed.
+        assert_eq!(Arc::strong_count(&count), 1);
     }
 
     /// The second thread fails in the other way, and only once every callback has run. Each of them
-    /// hears of the first failure only, in order, also when the one before it panics or the thread was
-    /// added later.
+    /// hears of the first failure only, in order, also when the one before it panics. It doesn't
+    /// matter which thread we added first, or if we did so before the callbacks.
     #[test]
     fn every_callback_hears_the_first_failure_once() {
         type Turn = fn() -> Result<(), Error>;
-        let cases: [(Turn, Turn, &str); 2] = [
-            (fails, panics, "Fatal\n\nwork failed"),
-            (panics, fails, "panic"),
+        let _deadline = deadline(DEADLINE);
+        let cases: [(Turn, Turn, &str, bool); 4] = [
+            (fails, panics, "Fatal\n\nwork failed", false),
+            (fails, panics, "Fatal\n\nwork failed", true),
+            (panics, fails, "panic", false),
+            (panics, fails, "panic", true),
         ];
-        for (first, second, failure) in cases {
+        for (first, second, failure, added_last) in cases {
             let (called, all_called) = mpsc::channel::<()>();
             let heard = Mutex::new(Vec::new());
             let hear = |name: &'static str| {
@@ -99,24 +106,30 @@ mod tests {
                     heard.lock().unwrap().push((name, failure));
                 }
             };
+            let first = || node::<ThreadA>(first).stream();
             let second = move || {
-                let _ = all_called.recv_timeout(DEADLINE);
+                let _ = all_called.recv_timeout(DEADLINE / 2);
                 second()
             };
 
             let mut bundle = ThreadBundle::new();
+            if !added_last {
+                bundle.add(first());
+            }
             bundle
                 .add(node::<ThreadB>(second).stream())
                 .on_first_error(hear("1"))
                 .on_first_error(|_| panic_any(Bomb))
                 .on_first_error(hear("2"))
-                .on_first_error(move |_| drop(called))
-                .add(node::<ThreadA>(first).stream());
+                .on_first_error(move |_| drop(called));
+            if added_last {
+                bundle.add(first());
+            }
             let joins = defused(|| std::thread::scope(|s| bundle.start(s).join()));
 
             assert_eq!(joins.errors().len(), 2);
             let expected = ["1", "2"].map(|name| (name, failure.to_string()));
-            assert_eq!(*heard.lock().unwrap(), expected);
+            assert_eq!(*heard.lock().unwrap(), expected, "last: {added_last}");
         }
     }
 }

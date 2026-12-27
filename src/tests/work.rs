@@ -8,7 +8,7 @@ use crate::message::Message;
 use crate::node::{bifurcation, biunion};
 use crate::signal::Trackable;
 use crate::tests::support::ends;
-use crate::thread::fixtures::WorkError;
+use crate::thread::fixtures::{self, fails};
 use crate::thread::{DefaultThread, Threaded};
 use crate::work::{self, DynSink, Workable};
 use crate::{BifurcationRoutine, BiunionRoutine, LineRoutine, closed, fatal};
@@ -192,7 +192,7 @@ fn a_parent_is_worked_and_its_error_ends_the_round() {
     ) {
         let _open = node.get().unwrap();
         node.add(Box::new(Quiet(0))).unwrap();
-        node.add(Box::new(WorkError::new())).unwrap();
+        node.add(Box::new(fixtures::node(fails))).unwrap();
         let error = node.work().unwrap_err();
         assert!(error.to_string().contains("work failed"), "{error}");
     }

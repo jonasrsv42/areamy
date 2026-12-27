@@ -34,7 +34,7 @@ mod tests {
     use crate::node::{BifurcationIo, BiunionIo, LineIo};
     use crate::reader::Reader;
     use crate::thread::DefaultThread;
-    use crate::thread::fixtures::WorkError;
+    use crate::thread::fixtures::{self, fails};
     use alloc::collections::VecDeque;
     use alloc::rc::Rc;
     use core::cell::{Cell, RefCell};
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn a_flush_or_mark_returns_the_data_up_to_the_last_copy() {
         let idle = Graph::default;
-        let node = WorkError::<DefaultThread>::new;
+        let node = || fixtures::node::<DefaultThread>(fails);
 
         let graph = Graph::default();
         let mut io = LineIo::new(graph.clone(), graph.clone());
@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn a_closed_or_dropped_io_closes_its_inputs() {
         let (left, right, out) = (Graph::default(), Graph::default(), Graph::default());
-        let node = WorkError::<DefaultThread>::new();
+        let node = fixtures::node::<DefaultThread>(fails);
         let closes = || (left.closes.take(), right.closes.take());
 
         // Each of them is dropped right after the close.
@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn a_side_that_runs_out_ends_with_the_nodes_error() {
         let idle = Graph::default;
-        let node = WorkError::<DefaultThread>::new();
+        let node = fixtures::node::<DefaultThread>(fails);
         let mut io = BifurcationIo::new(idle(), idle(), idle(), node);
         for error in [io.left_read().unwrap_err(), io.right_read().unwrap_err()] {
             assert!(error.to_string().contains("work failed"), "{error}");

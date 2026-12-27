@@ -1,7 +1,7 @@
 //! What a pull line promises. It keeps the same contract as a [work](super::work) line, one pull at
 //! a time.
 
-use super::work::{Call, Kind, Repeat};
+use super::work::{Call, Repeat};
 use crate::error::Error;
 use crate::message::Message;
 use crate::pull::{Pullable, WriterBuffer};
@@ -19,7 +19,7 @@ fn a_routines_error_ends_the_pull() {
             writer.push(Message::Flush("f".into())).unwrap();
             // Closed, so that a line which misses the error ends instead of waiting.
             writer.close().unwrap();
-            let mut line = buffer.then(Repeat::failing(Kind::Line, at, fail));
+            let mut line = buffer.then(Repeat::failing(at, fail));
             let error = line.pull().unwrap_err();
             assert_eq!(error.is_closed(), fail().is_closed(), "{at:?}");
         }
@@ -43,7 +43,7 @@ impl Pullable for Breaking {
 
 #[test]
 fn a_parents_error_ends_the_pull() {
-    let mut line = Breaking(Some(Message::Data(1))).then(Repeat::twice(Kind::Line));
+    let mut line = Breaking(Some(Message::Data(1))).then(Repeat::default());
     assert_eq!(line.pull().unwrap(), Message::Data(1));
     assert_eq!(line.pull().unwrap(), Message::Data(1));
     let error = line.pull().unwrap_err();

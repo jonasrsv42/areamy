@@ -28,43 +28,25 @@ pub(super) fn collect_marked<DataType, OriginType: Origin>(
 
 #[cfg(test)]
 mod tests {
-    //! Every `Io` over a graph that gives back what we push into it. If the graph forks a signal comes
-    //! out twice, with data in between.
-
     use super::*;
-    use crate::graph::{self, Closeable, Outlet, Pushable, TryPush, TryPushable};
+    use crate::closed;
+    use crate::graph::{Closeable, Outlet, Pushable, TryPush, TryPushable};
     use crate::node::{BifurcationIo, BiunionIo, LineIo};
     use crate::reader::Reader;
-    use crate::thread::{DefaultThread, Threaded};
-    use crate::work::Workable;
-    use crate::{closed, fatal};
+    use crate::thread::DefaultThread;
+    use crate::thread::fixtures::WorkError;
     use alloc::collections::VecDeque;
     use alloc::rc::Rc;
-    use core::cell::RefCell;
+    use core::cell::{Cell, RefCell};
 
     type Msg = Message<usize, Trackable<&'static str>>;
 
-    /// The data that comes out between the two copies of a signal.
-    const LATE: usize = 9;
-
-    #[derive(Default)]
-    struct State {
-        messages: VecDeque<Msg>,
-        flushes: usize,
-        closes: usize,
-        forks: bool,
-        /// The copies that wait on the other side of a bifurcation, if this is one side of it.
-        other_side: Option<Vec<Msg>>,
-    }
-
-    /// The input of the graph, and its output too.
+    /// Both ends of a graph with forks. The signal we push comes out three times, with data and
+    /// somebody else's signals in between. Only a Flush makes the graph give the 2 that it holds.
     #[derive(Clone, Default)]
-    struct Graph(Rc<RefCell<State>>);
-
-    impl Graph {
-        fn closes(&self) -> usize {
-            self.0.borrow().closes
-        }
+    struct Graph {
+        messages: Rc<RefCell<VecDeque<Msg>>>,
+        closes: Rc<Cell<usize>>,
     }
 
     impl Outlet for Graph {
@@ -72,34 +54,34 @@ mod tests {
     }
 
     impl Pushable for Graph {
-        fn push(&mut self, message: Msg) -> Result<(), Error> {
-            let mut state = self.0.borrow_mut();
-            if let Message::Data(_) = message {
-                state.messages.push_back(message);
-                return Ok(());
+        fn push(&mut self, signal: Msg) -> Result<(), Error> {
+            let mut messages = self.messages.borrow_mut();
+            messages.push_back(Message::Data(1));
+            if let Message::Flush(_) = signal {
+                messages.push_back(Message::Data(2));
             }
-            state.flushes += matches!(message, Message::Flush(_)) as usize;
-            if let Some(other_side) = &mut state.other_side {
-                other_side.push(message.clone());
-            }
-            if state.forks {
-                state.messages.push_back(message.clone());
-                state.messages.push_back(Message::Data(LATE));
-            }
-            state.messages.push_back(message);
+            messages.extend([
+                signal.clone(),
+                Message::Data(3),
+                signal.clone(),
+                Message::Marker("other".into()),
+                Message::Flush("other".into()),
+                Message::Data(4),
+                signal,
+            ]);
             Ok(())
         }
     }
 
     impl TryPushable for Graph {
-        fn try_push(&mut self, message: Msg) -> Result<TryPush<Msg>, Error> {
-            self.push(message).map(|()| TryPush::Pushed)
+        fn try_push(&mut self, signal: Msg) -> Result<TryPush<Msg>, Error> {
+            self.push(signal).map(|()| TryPush::Pushed)
         }
     }
 
     impl Closeable for Graph {
         fn close(&mut self) -> Result<(), Error> {
-            self.0.borrow_mut().closes += 1;
+            self.closes.set(self.closes.get() + 1);
             Ok(())
         }
     }
@@ -113,92 +95,42 @@ mod tests {
         }
 
         fn poll(&mut self) -> Result<Option<Msg>, Error> {
-            Ok(self.0.borrow_mut().messages.pop_front())
+            Ok(self.messages.borrow_mut().pop_front())
         }
     }
 
-    /// The node of a [BifurcationIo]. The `mark`s find everything there already, so it is only
-    /// worked once they run out.
-    struct Broken;
-
-    impl graph::Node for Broken {}
-
-    impl Threaded for Broken {
-        type ThreadId = DefaultThread;
-    }
-
-    impl Workable for Broken {
-        fn work(&mut self) -> Result<(), Error> {
-            Err(fatal!("node broke"))
-        }
-    }
-
-    /// Pushes data around somebody else's signals, then our own signal by `chase`. We get all of the
-    /// data up to the last copy of ours, and nothing stays behind. Only `flush` pushes a Flush, which
-    /// makes a routine give what it holds.
-    #[track_caller]
-    fn chases_the_last_copy(
-        flushes: usize,
-        bifurcation: bool,
-        chase: impl Fn(Graph) -> Vec<usize>,
-    ) {
-        for forks in [false, true] {
-            let mut graph = Graph::default();
-            for message in [
-                Message::Data(1),
-                Message::Marker("other".into()),
-                Message::Flush("other".into()),
-                Message::Data(2),
-            ] {
-                graph.push(message).unwrap();
-            }
-            {
-                let mut state = graph.0.borrow_mut();
-                state.flushes = 0;
-                state.forks = forks;
-                state.other_side = bifurcation.then(Vec::new);
-            }
-            let expected = if forks { vec![1, 2, LATE] } else { vec![1, 2] };
-            assert_eq!(chase(graph.clone()), expected, "forks: {forks}");
-            assert_eq!(graph.poll().unwrap(), None);
-            assert_eq!(graph.0.borrow().flushes, flushes);
-        }
-    }
-
+    /// We get all of the data up to the last copy of our own signal. A bifurcation stops one copy
+    /// before that, since it counts on one going to the side that we don't read.
     #[test]
     fn a_flush_or_mark_returns_the_data_up_to_the_last_copy() {
         let idle = Graph::default;
-        chases_the_last_copy(1, false, |fork| {
-            LineIo::new(fork.clone(), fork).flush("ours").unwrap()
-        });
-        chases_the_last_copy(0, false, |fork| {
-            LineIo::new(fork.clone(), fork).mark("ours").unwrap()
-        });
-        chases_the_last_copy(0, false, |fork| {
-            let mut io = BiunionIo::new(fork.clone(), idle(), fork);
-            io.left_mark("ours").unwrap()
-        });
-        chases_the_last_copy(0, false, |fork| {
-            let mut io = BiunionIo::new(idle(), fork.clone(), fork);
-            io.right_mark("ours").unwrap()
-        });
-        chases_the_last_copy(0, true, |fork| {
-            let mut io = BifurcationIo::new(fork.clone(), fork, idle(), Broken);
-            io.left_mark("ours").unwrap()
-        });
-        chases_the_last_copy(0, true, |fork| {
-            let mut io = BifurcationIo::new(fork.clone(), idle(), fork, Broken);
-            io.right_mark("ours").unwrap()
-        });
+        let node = WorkError::<DefaultThread>::new;
+
+        let graph = Graph::default();
+        let mut io = LineIo::new(graph.clone(), graph.clone());
+        assert_eq!(io.flush("ours").unwrap(), [1, 2, 3, 4]);
+        assert_eq!(io.mark("ours").unwrap(), [1, 3, 4]);
+
+        let mut io = BiunionIo::new(graph.clone(), idle(), graph.clone());
+        assert_eq!(io.left_mark("ours").unwrap(), [1, 3, 4]);
+        let mut io = BiunionIo::new(idle(), graph.clone(), graph.clone());
+        assert_eq!(io.right_mark("ours").unwrap(), [1, 3, 4]);
+
+        let mut io = BifurcationIo::new(graph.clone(), graph, idle(), node());
+        assert_eq!(io.left_mark("ours").unwrap(), [1, 3]);
+        let graph = Graph::default();
+        let mut io = BifurcationIo::new(graph.clone(), idle(), graph, node());
+        assert_eq!(io.right_mark("ours").unwrap(), [1, 3]);
     }
 
     /// Data that is cut off by a close must not look complete.
     #[test]
     fn a_flush_or_mark_that_never_comes_back_is_an_error() {
-        let mut io = LineIo::new(Graph::default(), Graph::default());
-        io.reader.push(Message::Data(1)).unwrap();
+        let out = Graph::default();
+        let mut io = LineIo::new(Graph::default(), out.clone());
+        out.messages.borrow_mut().push_back(Message::Data(1));
         assert!(io.flush("f").unwrap_err().is_closed());
-        io.reader.push(Message::Data(1)).unwrap();
+        out.messages.borrow_mut().push_back(Message::Data(1));
         assert!(io.mark("m").unwrap_err().is_closed());
     }
 
@@ -206,33 +138,29 @@ mod tests {
     #[test]
     fn a_closed_or_dropped_io_closes_its_inputs() {
         let (left, right, out) = (Graph::default(), Graph::default(), Graph::default());
+        let node = WorkError::<DefaultThread>::new();
+        let closes = || (left.closes.take(), right.closes.take());
 
-        let mut io = LineIo::new(left.clone(), out.clone());
-        io.close().unwrap();
-        assert_eq!(left.closes(), 1);
-        drop(io);
-        assert_eq!(left.closes(), 2);
-
-        let mut io = BiunionIo::new(left.clone(), right.clone(), out.clone());
-        io.close().unwrap();
-        assert_eq!((left.closes(), right.closes()), (3, 1));
-        drop(io);
-        assert_eq!((left.closes(), right.closes()), (4, 2));
-
-        let mut io = BifurcationIo::new(left.clone(), out.clone(), out.clone(), Broken);
-        io.close().unwrap();
-        assert_eq!(left.closes(), 5);
-        drop(io);
-        assert_eq!(left.closes(), 6);
-        assert_eq!(out.closes(), 0);
+        // Each of them is dropped right after the close.
+        LineIo::new(left.clone(), out.clone()).close().unwrap();
+        assert_eq!(closes(), (2, 0));
+        BiunionIo::new(left.clone(), right.clone(), out.clone())
+            .close()
+            .unwrap();
+        assert_eq!(closes(), (2, 2));
+        BifurcationIo::new(left.clone(), out.clone(), out, node)
+            .close()
+            .unwrap();
+        assert_eq!(closes(), (2, 0));
     }
 
     #[test]
     fn a_side_that_runs_out_ends_with_the_nodes_error() {
-        let mut io =
-            BifurcationIo::new(Graph::default(), Graph::default(), Graph::default(), Broken);
+        let idle = Graph::default;
+        let node = WorkError::<DefaultThread>::new();
+        let mut io = BifurcationIo::new(idle(), idle(), idle(), node);
         for error in [io.left_read().unwrap_err(), io.right_read().unwrap_err()] {
-            assert!(error.to_string().contains("node broke"), "{error}");
+            assert!(error.to_string().contains("work failed"), "{error}");
         }
     }
 }

@@ -1,13 +1,11 @@
-use crate::error::Error;
+use crate::edge::sync::tests::join_within;
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
 use core::time::Duration;
 use std::alloc::System;
 use std::io::{self, Write};
-use std::panic::resume_unwind;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Instant;
 
 /// Generous for any test here: the slowest finish well under a second.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(10);
@@ -24,8 +22,8 @@ pub(crate) struct Deadline {
 /// Arm a watchdog for the calling test. It can't stop a hung test, only end the process, so on
 /// expiry it names the test (libtest names each test's thread after it) and aborts.
 ///
-/// Every test that blocks or waits on another thread takes one: `let _deadline =
-/// deadline(DEADLINE);`. Under a mutant that jams every edge, the first such test to start
+/// Every test that blocks or waits on another thread runs in [ends], which fails by name, or takes
+/// one of these: `let _deadline = deadline(DEADLINE);`. Under a mutant that jams every edge, the first such test to start
 /// (libtest starts them in name order) aborting is what turns a mutation-sweep timeout into a
 /// catch.
 pub(crate) fn deadline(limit: Duration) -> Deadline {
@@ -46,36 +44,11 @@ pub(crate) fn deadline(limit: Duration) -> Deadline {
     Deadline { _disarm: disarm }
 }
 
-/// Runs a test that reads and works a graph on one thread. If it ever waits for something that does
-/// not come it fails after a while, where it would hang on the thread of the test.
+/// Runs a test on a thread of its own. If it ever waits for something that does not come, that
+/// thread is left behind and the test fails after a while, where it would hang the suite.
 #[track_caller]
-pub(crate) fn ends(test: impl FnOnce() + Send + 'static) {
-    let running = thread::spawn(test);
-    let deadline = Instant::now() + DEADLINE / 2;
-    while !running.is_finished() {
-        assert!(Instant::now() < deadline, "timed out waiting for the test");
-        thread::sleep(Duration::from_millis(1));
-    }
-    if let Err(panic) = running.join() {
-        resume_unwind(panic);
-    }
-}
-
-/// The next message that `poll` gives, for reading what other threads produce. Fails after a while,
-/// where a read that waits would hang.
-///
-/// The failure only gets out of a [`thread::scope`] if it closes the graph on its way. So move the
-/// writers and the output into the scope, where the panic drops them.
-#[track_caller]
-pub(crate) fn next<T>(mut poll: impl FnMut() -> Result<Option<T>, Error>) -> Result<T, Error> {
-    let deadline = Instant::now() + DEADLINE / 2;
-    loop {
-        if let Some(message) = poll()? {
-            return Ok(message);
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for a message");
-        thread::sleep(Duration::from_millis(1));
-    }
+pub(crate) fn ends<T: Send + 'static>(test: impl FnOnce() -> T + Send + 'static) -> T {
+    join_within(thread::spawn(test))
 }
 
 /// A test that finishes in time disarms its watchdog by dropping the guard.

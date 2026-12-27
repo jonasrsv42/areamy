@@ -4,7 +4,7 @@ use crate::error::Error;
 use crate::graph::{Schedule, TryPush};
 use crate::poll;
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline, next};
+use crate::tests::support::ends;
 use crate::thread::Join;
 use crate::wake;
 use crate::work;
@@ -32,47 +32,48 @@ use crate::poll::future::{self, Input, Sender};
 /// `pushes` edges allow fan-out at the cost of Mutex.
 #[test]
 fn async_fan_out_via_sync_bridge() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
+    ends(|| {
+        let mut writer_node = work::Line::of(Double::new());
+        let mut writer = writer_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let mut node_a = async_thread.line(PollDouble::new).input().output();
-    let mut node_b = async_thread.line(PollDouble::new).input().output();
-    let mut node_c = async_thread.line(PollDouble::new).input().output();
+        let mut node_a = async_thread.line(PollDouble::new).input().output();
+        let mut node_b = async_thread.line(PollDouble::new).input().output();
+        let mut node_c = async_thread.line(PollDouble::new).input().output();
 
-    writer_node.pushes(&node_a)?;
-    node_a.pushes(&node_b)?;
-    node_a.pushes(&node_c)?;
+        writer_node.pushes(&node_a)?;
+        node_a.pushes(&node_b)?;
+        node_a.pushes(&node_c)?;
 
-    let output_b = Receiver::new();
-    let output_c = Receiver::new();
-    node_b.pushes(&output_b)?;
-    node_c.pushes(&output_c)?;
+        let output_b = Receiver::new();
+        let output_c = Receiver::new();
+        node_b.pushes(&output_b)?;
+        node_c.pushes(&output_c)?;
 
-    async_thread.add(node_a);
-    async_thread.add(node_b);
-    async_thread.add(node_c);
+        async_thread.add(node_a);
+        async_thread.add(node_b);
+        async_thread.add(node_c);
 
-    let sync_thread = writer_node.stream::<DefaultThread>();
+        let sync_thread = writer_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_thread).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        // 5 → sync Double → 10 → node_a PollDouble → 20
-        //   → node_b PollDouble → 40
-        //   → node_c PollDouble → 40
-        writer.push(Message::Data(5))?;
-        assert_eq!(next(|| output_b.poll())?, Message::Data(40));
-        assert_eq!(next(|| output_c.poll())?, Message::Data(40));
+            // 5 → sync Double → 10 → node_a PollDouble → 20
+            //   → node_b PollDouble → 40
+            //   → node_c PollDouble → 40
+            writer.push(Message::Data(5))?;
+            assert_eq!(output_b.read_front()?, Message::Data(40));
+            assert_eq!(output_c.read_front()?, Message::Data(40));
 
-        writer.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
+            writer.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
+        })
     })
 }
 
@@ -87,53 +88,54 @@ fn async_fan_out_via_sync_bridge() -> Result<(), Error> {
 /// Child drains from both parents. Output receives doubled values from both.
 #[test]
 fn merge_two_parents_into_child() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_a_node = work::Line::of(Double::new());
-    let mut writer_a = writer_a_node.writer()?;
+    ends(|| {
+        let mut writer_a_node = work::Line::of(Double::new());
+        let mut writer_a = writer_a_node.writer()?;
 
-    let mut writer_b_node = work::Line::of(Double::new());
-    let mut writer_b = writer_b_node.writer()?;
+        let mut writer_b_node = work::Line::of(Double::new());
+        let mut writer_b = writer_b_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let parent_a = async_thread.line(PollDouble::new).input();
-    writer_a_node.pushes(&parent_a)?;
+        let parent_a = async_thread.line(PollDouble::new).input();
+        writer_a_node.pushes(&parent_a)?;
 
-    let parent_b = async_thread.line(PollDouble::new).input();
-    writer_b_node.pushes(&parent_b)?;
+        let parent_b = async_thread.line(PollDouble::new).input();
+        writer_b_node.pushes(&parent_b)?;
 
-    let child = parent_a.via(async_thread.line(PollDouble::new))?;
-    let mut child = parent_b.via(child)?.output();
+        let child = parent_a.via(async_thread.line(PollDouble::new))?;
+        let mut child = parent_b.via(child)?.output();
 
-    let output = Receiver::new();
-    child.pushes(&output)?;
+        let output = Receiver::new();
+        child.pushes(&output)?;
 
-    async_thread.add(child);
+        async_thread.add(child);
 
-    // Independent blocking writers need separate sync threads —
-    // work() calls read_front() which blocks, preventing other
-    // writers on the same thread from being serviced.
-    let sync_a = writer_a_node.stream::<DefaultThread>();
-    let sync_b = writer_b_node.stream::<DefaultThread>();
+        // Independent blocking writers need separate sync threads —
+        // work() calls read_front() which blocks, preventing other
+        // writers on the same thread from being serviced.
+        let sync_a = writer_a_node.stream::<DefaultThread>();
+        let sync_b = writer_b_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_a).add(sync_b).add(async_thread);
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_a).add(sync_b).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        // writer_a: 5 → Double → 10 → PollDouble → 20 → PollDouble → 40
-        writer_a.push(Message::Data(5))?;
-        assert_eq!(next(|| output.poll())?, Message::Data(40));
+            // writer_a: 5 → Double → 10 → PollDouble → 20 → PollDouble → 40
+            writer_a.push(Message::Data(5))?;
+            assert_eq!(output.read_front()?, Message::Data(40));
 
-        // writer_b: 3 → Double → 6 → PollDouble → 12 → PollDouble → 24
-        writer_b.push(Message::Data(3))?;
-        assert_eq!(next(|| output.poll())?, Message::Data(24));
+            // writer_b: 3 → Double → 6 → PollDouble → 12 → PollDouble → 24
+            writer_b.push(Message::Data(3))?;
+            assert_eq!(output.read_front()?, Message::Data(24));
 
-        writer_a.close()?;
-        writer_b.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
+            writer_a.close()?;
+            writer_b.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
+        })
     })
 }
 
@@ -148,96 +150,98 @@ fn merge_two_parents_into_child() -> Result<(), Error> {
 /// ```
 #[test]
 fn merge_three_parents_via_linked() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_a_node = work::Line::of(Double::new());
-    let mut writer_a = writer_a_node.writer()?;
+    ends(|| {
+        let mut writer_a_node = work::Line::of(Double::new());
+        let mut writer_a = writer_a_node.writer()?;
 
-    let mut writer_b_node = work::Line::of(Double::new());
-    let mut writer_b = writer_b_node.writer()?;
+        let mut writer_b_node = work::Line::of(Double::new());
+        let mut writer_b = writer_b_node.writer()?;
 
-    let mut writer_c_node = work::Line::of(Double::new());
-    let mut writer_c = writer_c_node.writer()?;
+        let mut writer_c_node = work::Line::of(Double::new());
+        let mut writer_c = writer_c_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let parent_a = async_thread.line(PollDouble::new).input();
-    writer_a_node.pushes(&parent_a)?;
+        let parent_a = async_thread.line(PollDouble::new).input();
+        writer_a_node.pushes(&parent_a)?;
 
-    let parent_b = async_thread.line(PollDouble::new).input();
-    writer_b_node.pushes(&parent_b)?;
+        let parent_b = async_thread.line(PollDouble::new).input();
+        writer_b_node.pushes(&parent_b)?;
 
-    let parent_c = async_thread.line(PollDouble::new).input();
-    writer_c_node.pushes(&parent_c)?;
+        let parent_c = async_thread.line(PollDouble::new).input();
+        writer_c_node.pushes(&parent_c)?;
 
-    // All three parents merged into one linked node
-    let linked = parent_a.via(async_thread.line(PollDouble::new))?;
-    let linked = parent_b.via(linked)?;
-    let linked = parent_c.via(linked)?;
+        // All three parents merged into one linked node
+        let linked = parent_a.via(async_thread.line(PollDouble::new))?;
+        let linked = parent_b.via(linked)?;
+        let linked = parent_c.via(linked)?;
 
-    let mut child = linked.via(async_thread.line(PollDouble::new))?.output();
+        let mut child = linked.via(async_thread.line(PollDouble::new))?.output();
 
-    let output = Receiver::new();
-    child.pushes(&output)?;
+        let output = Receiver::new();
+        child.pushes(&output)?;
 
-    async_thread.add(child);
+        async_thread.add(child);
 
-    // Independent blocking writers need separate sync threads.
-    let sync_a = writer_a_node.stream::<DefaultThread>();
-    let sync_b = writer_b_node.stream::<DefaultThread>();
-    let sync_c = writer_c_node.stream::<DefaultThread>();
+        // Independent blocking writers need separate sync threads.
+        let sync_a = writer_a_node.stream::<DefaultThread>();
+        let sync_b = writer_b_node.stream::<DefaultThread>();
+        let sync_c = writer_c_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        // writer_a: 1 → Double → 2 → PollDouble → 4
-        //   → linked PollDouble → 8 → child PollDouble → 16
-        writer_a.push(Message::Data(1))?;
-        assert_eq!(next(|| output.poll())?, Message::Data(16));
+            // writer_a: 1 → Double → 2 → PollDouble → 4
+            //   → linked PollDouble → 8 → child PollDouble → 16
+            writer_a.push(Message::Data(1))?;
+            assert_eq!(output.read_front()?, Message::Data(16));
 
-        // writer_c: 2 → Double → 4 → PollDouble → 8
-        //   → linked PollDouble → 16 → child PollDouble → 32
-        writer_c.push(Message::Data(2))?;
-        assert_eq!(next(|| output.poll())?, Message::Data(32));
+            // writer_c: 2 → Double → 4 → PollDouble → 8
+            //   → linked PollDouble → 16 → child PollDouble → 32
+            writer_c.push(Message::Data(2))?;
+            assert_eq!(output.read_front()?, Message::Data(32));
 
-        writer_a.close()?;
-        writer_b.close()?;
-        writer_c.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
+            writer_a.close()?;
+            writer_b.close()?;
+            writer_c.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
+        })
     })
 }
 
 /// Sink: Deferred output, data discarded via Null.
 #[test]
 fn node_sink_deferred_output() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
+    ends(|| {
+        let mut writer_node = work::Line::of(Double::new());
+        let mut writer = writer_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let parent = async_thread.line(PollDouble::new).input();
-    writer_node.pushes(&parent)?;
+        let parent = async_thread.line(PollDouble::new).input();
+        writer_node.pushes(&parent)?;
 
-    let sink = parent.via(async_thread.line(PollDouble::new))?;
-    async_thread.add(sink);
+        let sink = parent.via(async_thread.line(PollDouble::new))?;
+        async_thread.add(sink);
 
-    let sync_thread = writer_node.stream::<DefaultThread>();
+        let sync_thread = writer_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_thread).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        writer.push(Message::Data(5))?;
+            writer.push(Message::Data(5))?;
 
-        writer.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
+            writer.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
+        })
     })
 }
 
@@ -254,83 +258,84 @@ fn node_sink_deferred_output() -> Result<(), Error> {
 /// Both sinks accumulate values. Test verifies correct values arrive.
 #[test]
 fn async_only_multiple_sinks() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_a_node = work::Line::of(Double::new());
-    let mut writer_a = writer_a_node.writer()?;
+    ends(|| {
+        let mut writer_a_node = work::Line::of(Double::new());
+        let mut writer_a = writer_a_node.writer()?;
 
-    let mut writer_b_node = work::Line::of(Double::new());
-    let mut writer_b = writer_b_node.writer()?;
+        let mut writer_b_node = work::Line::of(Double::new());
+        let mut writer_b = writer_b_node.writer()?;
 
-    let mut writer_c_node = work::Line::of(Double::new());
-    let mut writer_c = writer_c_node.writer()?;
+        let mut writer_c_node = work::Line::of(Double::new());
+        let mut writer_c = writer_c_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let parent_a = async_thread.line(PollDouble::new).input();
-    writer_a_node.pushes(&parent_a)?;
+        let parent_a = async_thread.line(PollDouble::new).input();
+        writer_a_node.pushes(&parent_a)?;
 
-    let parent_b = async_thread.line(PollDouble::new).input();
-    writer_b_node.pushes(&parent_b)?;
+        let parent_b = async_thread.line(PollDouble::new).input();
+        writer_b_node.pushes(&parent_b)?;
 
-    let parent_c = async_thread.line(PollDouble::new).input();
-    writer_c_node.pushes(&parent_c)?;
+        let parent_c = async_thread.line(PollDouble::new).input();
+        writer_c_node.pushes(&parent_c)?;
 
-    let collected_1 = Arc::new(Mutex::new(Vec::new()));
-    let collected_2 = Arc::new(Mutex::new(Vec::new()));
+        let collected_1 = Arc::new(Mutex::new(Vec::new()));
+        let collected_2 = Arc::new(Mutex::new(Vec::new()));
 
-    // Sink 1: merges a + b, accumulates doubled values
-    // writer_a: 1 → Double → 2 → PollDouble → 4 → sink_1 accumulates 4
-    // writer_b: 2 → Double → 4 → PollDouble → 8 → sink_1 accumulates 8
-    let sink_1 = parent_a.via(async_thread.line({
-        let c = collected_1.clone();
-        move |_w| PollAccumulator::new(c)
-    }))?;
-    let sink_1 = parent_b.via(sink_1)?;
-    async_thread.add(sink_1);
+        // Sink 1: merges a + b, accumulates doubled values
+        // writer_a: 1 → Double → 2 → PollDouble → 4 → sink_1 accumulates 4
+        // writer_b: 2 → Double → 4 → PollDouble → 8 → sink_1 accumulates 8
+        let sink_1 = parent_a.via(async_thread.line({
+            let c = collected_1.clone();
+            move |_w| PollAccumulator::new(c)
+        }))?;
+        let sink_1 = parent_b.via(sink_1)?;
+        async_thread.add(sink_1);
 
-    // Sink 2: owns c, accumulates doubled values
-    // writer_c: 3 → Double → 6 → PollDouble → 12 → sink_2 accumulates 12
-    let sink_2 = parent_c.via(async_thread.line({
-        let c = collected_2.clone();
-        move |_w| PollAccumulator::new(c)
-    }))?;
-    async_thread.add(sink_2);
+        // Sink 2: owns c, accumulates doubled values
+        // writer_c: 3 → Double → 6 → PollDouble → 12 → sink_2 accumulates 12
+        let sink_2 = parent_c.via(async_thread.line({
+            let c = collected_2.clone();
+            move |_w| PollAccumulator::new(c)
+        }))?;
+        async_thread.add(sink_2);
 
-    let sync_a = writer_a_node.stream::<DefaultThread>();
-    let sync_b = writer_b_node.stream::<DefaultThread>();
-    let sync_c = writer_c_node.stream::<DefaultThread>();
+        let sync_a = writer_a_node.stream::<DefaultThread>();
+        let sync_b = writer_b_node.stream::<DefaultThread>();
+        let sync_c = writer_c_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_a).add(sync_b).add(sync_c).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        writer_a.push(Message::Data(1))?;
-        writer_b.push(Message::Data(2))?;
-        writer_c.push(Message::Data(3))?;
+            writer_a.push(Message::Data(1))?;
+            writer_b.push(Message::Data(2))?;
+            writer_c.push(Message::Data(3))?;
 
-        // Fast close drops unprocessed `send()` data — push Flush so the
-        // routines drain pipelined values before the close cascade.
-        writer_a.push(Message::Flush("end".into()))?;
-        writer_b.push(Message::Flush("end".into()))?;
-        writer_c.push(Message::Flush("end".into()))?;
+            // Fast close drops unprocessed `send()` data — push Flush so the
+            // routines drain pipelined values before the close cascade.
+            writer_a.push(Message::Flush("end".into()))?;
+            writer_b.push(Message::Flush("end".into()))?;
+            writer_c.push(Message::Flush("end".into()))?;
 
-        writer_a.close()?;
-        writer_b.close()?;
-        writer_c.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
+            writer_a.close()?;
+            writer_b.close()?;
+            writer_c.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
 
-        // Verify sink_1 received doubled values from a and b
-        let mut vals_1 = collected_1.lock().unwrap().clone();
-        vals_1.sort();
-        assert_eq!(vals_1, vec![4, 8]);
+            // Verify sink_1 received doubled values from a and b
+            let mut vals_1 = collected_1.lock().unwrap().clone();
+            vals_1.sort();
+            assert_eq!(vals_1, vec![4, 8]);
 
-        // Verify sink_2 received doubled value from c
-        let vals_2 = collected_2.lock().unwrap().clone();
-        assert_eq!(vals_2, vec![12]);
+            // Verify sink_2 received doubled value from c
+            let vals_2 = collected_2.lock().unwrap().clone();
+            assert_eq!(vals_2, vec![12]);
 
-        Ok(())
+            Ok(())
+        })
     })
 }
 
@@ -373,42 +378,43 @@ impl Closeable for Collect {
 /// teardown closes it.
 #[test]
 fn node_direct_sink_moves_output_and_closes() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let (items, received) = std::sync::mpsc::channel();
-    let (closed, close_signal) = std::sync::mpsc::channel();
+    ends(|| {
+        let (items, received) = std::sync::mpsc::channel();
+        let (closed, close_signal) = std::sync::mpsc::channel();
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
-    let node = async_thread
-        .line(
-            |input: future::Receiver<Moved>, output: Sender<_>| async move {
-                while let Input::Data(data) = input.recv().await? {
-                    output.send(data).await?;
-                }
-                Ok(())
-            },
-        )
-        .input()
-        .sink(Collect { items, closed });
-    let mut writer = node.writer()?;
-    async_thread.add(node);
+        let mut async_thread = poll::Thread::<IoThread>::new();
+        let node = async_thread
+            .line(
+                |input: future::Receiver<Moved>, output: Sender<_>| async move {
+                    while let Input::Data(data) = input.recv().await? {
+                        output.send(data).await?;
+                    }
+                    Ok(())
+                },
+            )
+            .input()
+            .sink(Collect { items, closed });
+        let mut writer = node.writer()?;
+        async_thread.add(node);
 
-    std::thread::scope(move |s| -> Result<(), Error> {
-        let handle = async_thread.start(s);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = async_thread.start(s);
 
-        writer.push(Message::Data(Moved("a")))?;
-        writer.push(Message::Data(Moved("b")))?;
+            writer.push(Message::Data(Moved("a")))?;
+            writer.push(Message::Data(Moved("b")))?;
 
-        // Wait for delivery before closing: close is a fast close, so
-        // in-flight input would be dropped, not flushed.
-        let timeout = Duration::from_secs(5);
-        assert_eq!(received.recv_timeout(timeout).unwrap().0, "a");
-        assert_eq!(received.recv_timeout(timeout).unwrap().0, "b");
+            // Wait for delivery before closing: close is a fast close, so
+            // in-flight input would be dropped, not flushed.
+            let timeout = Duration::from_secs(5);
+            assert_eq!(received.recv_timeout(timeout).unwrap().0, "a");
+            assert_eq!(received.recv_timeout(timeout).unwrap().0, "b");
 
-        writer.close()?;
-        assert!(matches!(handle.join(), Join::Ok), "clean node exit",);
-        close_signal
-            .recv_timeout(timeout)
-            .expect("node teardown closes the sink");
-        Ok(())
+            writer.close()?;
+            assert!(matches!(handle.join(), Join::Ok), "clean node exit",);
+            close_signal
+                .recv_timeout(timeout)
+                .expect("node teardown closes the sink");
+            Ok(())
+        })
     })
 }

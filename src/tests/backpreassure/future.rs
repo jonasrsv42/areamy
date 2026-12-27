@@ -14,7 +14,7 @@ use crate::message::Message;
 use crate::poll::future::{FutureRoutine, Input, input, output};
 use crate::poll::{self, try_join};
 use crate::tests::mock::Branch;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::thread::ThreadBundle;
 use crate::work::Writer;
 use crate::{At, Pushes, Writes};
@@ -72,9 +72,9 @@ where
 
 #[test]
 fn a_stalled_bounded_line_holds_its_bounds_and_loses_nothing() {
-    let _deadline = deadline(DEADLINE);
-    const COUNT: usize = 100;
-    const IN_FLIGHT: usize = 1 // the input edge
+    ends(|| {
+        const COUNT: usize = 100;
+        const IN_FLIGHT: usize = 1 // the input edge
         + 1 // Input's held message
         + 1 // the input queue
         + 1 // the future's value waiting in `send`
@@ -82,183 +82,187 @@ fn a_stalled_bounded_line_holds_its_bounds_and_loses_nothing() {
         + 1 // Output's held message
         + 1; // the output edge
 
-    let (thread, mut writer, output) = bounded_line(echo);
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
-    let pushed = Arc::new(AtomicUsize::new(0));
-    let counter = pushed.clone();
+        let (thread, mut writer, output) = bounded_line(echo);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
+        let pushed = Arc::new(AtomicUsize::new(0));
+        let counter = pushed.clone();
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        let writing = s.spawn(move || {
-            for value in 0..COUNT {
-                push(&mut writer, Message::Data(value));
-                counter.fetch_add(1, Ordering::SeqCst);
-            }
-            writer
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            let writing = s.spawn(move || {
+                for value in 0..COUNT {
+                    push(&mut writer, Message::Data(value));
+                    counter.fetch_add(1, Ordering::SeqCst);
+                }
+                writer
+            });
+
+            // Nothing read: the pipeline fills to its bounds and stops.
+            let filled = settled(&pushed, IN_FLIGHT);
+
+            let received = read_n(&output, COUNT);
+            // Close only once all is out: close is fast and drops what's in flight.
+            writing.join().unwrap().close().unwrap();
+            assert!(handle.join().errors().is_empty());
+            // Asserted after teardown, so a failure doesn't leave the poll thread running.
+            assert_eq!(filled, IN_FLIGHT, "pushed before stalling");
+            assert_eq!(received, data(0..COUNT));
         });
-
-        // Nothing read: the pipeline fills to its bounds and stops.
-        let filled = settled(&pushed, IN_FLIGHT);
-
-        let received = read_n(&output, COUNT);
-        // Close only once all is out: close is fast and drops what's in flight.
-        writing.join().unwrap().close().unwrap();
-        assert!(handle.join().errors().is_empty());
-        // Asserted after teardown, so a failure doesn't leave the poll thread running.
-        assert_eq!(filled, IN_FLIGHT, "pushed before stalling");
-        assert_eq!(received, data(0..COUNT));
-    });
+    })
 }
 
 #[test]
 fn a_flush_lands_behind_sends_waiting_for_room() {
-    let _deadline = deadline(DEADLINE);
-    const COUNT: usize = 2;
-    // Sends resolved: short of all of them once the pipeline stalls, so one waits.
-    let sent = Arc::new(AtomicUsize::new(0));
-    let counter = sent.clone();
-    // Two outputs per input, so the future waits in `send` while Flush queues up.
-    let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<_>, output: output::Sender<_>| {
-            let sent = counter.clone();
-            async move {
-                loop {
-                    match input.recv().await? {
-                        Input::Data(value) => {
-                            output.send(value * 2).await?;
-                            sent.fetch_add(1, Ordering::SeqCst);
-                            output.send(value * 2 + 1).await?;
-                            sent.fetch_add(1, Ordering::SeqCst);
-                        }
-                        Input::Flush => {
-                            output.send(FLUSHED).await?;
-                            return Ok(());
+    ends(|| {
+        const COUNT: usize = 2;
+        // Sends resolved: short of all of them once the pipeline stalls, so one waits.
+        let sent = Arc::new(AtomicUsize::new(0));
+        let counter = sent.clone();
+        // Two outputs per input, so the future waits in `send` while Flush queues up.
+        let (thread, mut writer, output) = bounded_line(
+            move |input: input::Receiver<_>, output: output::Sender<_>| {
+                let sent = counter.clone();
+                async move {
+                    loop {
+                        match input.recv().await? {
+                            Input::Data(value) => {
+                                output.send(value * 2).await?;
+                                sent.fetch_add(1, Ordering::SeqCst);
+                                output.send(value * 2 + 1).await?;
+                                sent.fetch_add(1, Ordering::SeqCst);
+                            }
+                            Input::Flush => {
+                                output.send(FLUSHED).await?;
+                                return Ok(());
+                            }
                         }
                     }
                 }
-            }
-        },
-    );
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+            },
+        );
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    let pushed = Arc::new(AtomicUsize::new(0));
-    let pushes = pushed.clone();
+        let pushed = Arc::new(AtomicUsize::new(0));
+        let pushes = pushed.clone();
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        let writing = s.spawn(move || {
-            for value in 0..COUNT {
-                push(&mut writer, Message::Data(value));
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            let writing = s.spawn(move || {
+                for value in 0..COUNT {
+                    push(&mut writer, Message::Data(value));
+                    pushes.fetch_add(1, Ordering::SeqCst);
+                }
+                push(&mut writer, Message::Flush("f".into()));
                 pushes.fetch_add(1, Ordering::SeqCst);
-            }
-            push(&mut writer, Message::Flush("f".into()));
-            pushes.fetch_add(1, Ordering::SeqCst);
-            writer
+                writer
+            });
+
+            // Nothing read: the Flush gets in while a send still waits for room.
+            let filled = settled(&pushed, COUNT + 1);
+            let sent_by_then = sent.load(Ordering::SeqCst);
+
+            let mut expected = data(0..2 * COUNT);
+            expected.push(Message::Data(FLUSHED));
+            expected.push(Message::Flush("f".into()));
+            let received = read_n(&output, expected.len());
+            writing.join().unwrap().close().unwrap();
+            assert!(handle.join().errors().is_empty());
+            assert_eq!(filled, COUNT + 1, "the Flush got in");
+            assert!(sent_by_then < 2 * COUNT, "no send was waiting");
+            assert_eq!(received, expected);
         });
-
-        // Nothing read: the Flush gets in while a send still waits for room.
-        let filled = settled(&pushed, COUNT + 1);
-        let sent_by_then = sent.load(Ordering::SeqCst);
-
-        let mut expected = data(0..2 * COUNT);
-        expected.push(Message::Data(FLUSHED));
-        expected.push(Message::Flush("f".into()));
-        let received = read_n(&output, expected.len());
-        writing.join().unwrap().close().unwrap();
-        assert!(handle.join().errors().is_empty());
-        assert_eq!(filled, COUNT + 1, "the Flush got in");
-        assert!(sent_by_then < 2 * COUNT, "no send was waiting");
-        assert_eq!(received, expected);
-    });
+    })
 }
 
 #[test]
 fn closing_while_a_send_waits_shuts_down() {
-    let _deadline = deadline(DEADLINE);
-    // Sends started; it stops growing once a send waits for good.
-    let sends = Arc::new(AtomicUsize::new(0));
-    let counter = sends.clone();
-    // Sends until stopped; the output is never read, so a send waits for good.
-    let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<_>, output: output::Sender<_>| {
-            let started = counter.clone();
-            async move {
-                let _ = input.recv().await?;
-                for value in 0.. {
-                    started.fetch_add(1, Ordering::SeqCst);
-                    output.send(value).await?;
+    ends(|| {
+        // Sends started; it stops growing once a send waits for good.
+        let sends = Arc::new(AtomicUsize::new(0));
+        let counter = sends.clone();
+        // Sends until stopped; the output is never read, so a send waits for good.
+        let (thread, mut writer, output) = bounded_line(
+            move |input: input::Receiver<_>, output: output::Sender<_>| {
+                let started = counter.clone();
+                async move {
+                    let _ = input.recv().await?;
+                    for value in 0.. {
+                        started.fetch_add(1, Ordering::SeqCst);
+                        output.send(value).await?;
+                    }
+                    Ok(())
                 }
-                Ok(())
-            }
-        },
-    );
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+            },
+        );
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        push(&mut writer, Message::Data(0));
-        let waiting = stopped(&sends);
-        writer.close().unwrap();
-        assert!(handle.join().errors().is_empty());
-        drop(output);
-        assert!(waiting > 0, "the routine never sent");
-    });
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            push(&mut writer, Message::Data(0));
+            let waiting = stopped(&sends);
+            writer.close().unwrap();
+            assert!(handle.join().errors().is_empty());
+            drop(output);
+            assert!(waiting > 0, "the routine never sent");
+        });
+    })
 }
 
 /// Under backpressure, a timed send times out on the runtime's timer and hands its item back; the
 /// routine can still send it, and nothing is lost.
 #[test]
 fn a_timed_send_on_a_stalled_output_hands_its_item_back() {
-    let _deadline = deadline(DEADLINE);
-    // The handed-back item plus one; 0 until then.
-    let handed_back = Arc::new(AtomicUsize::new(0));
-    let record = handed_back.clone();
-    let (thread, mut writer, output) = bounded_line(
-        move |input: input::Receiver<_>, output: output::Sender<_>| {
-            let record = record.clone();
-            async move {
-                let _ = input.recv().await?;
-                let mut value = 0;
-                let back = loop {
-                    match output
-                        .send_with_timeout(value, Duration::from_millis(20))
-                        .await?
-                    {
-                        None => value += 1,
-                        Some(back) => break back,
-                    }
-                };
-                record.store(back + 1, Ordering::SeqCst);
-                output.send(back).await?;
-                // A segment ends only at a Flush.
-                while let Input::Data(_) = input.recv().await? {}
-                Ok(())
+    ends(|| {
+        // The handed-back item plus one; 0 until then.
+        let handed_back = Arc::new(AtomicUsize::new(0));
+        let record = handed_back.clone();
+        let (thread, mut writer, output) = bounded_line(
+            move |input: input::Receiver<_>, output: output::Sender<_>| {
+                let record = record.clone();
+                async move {
+                    let _ = input.recv().await?;
+                    let mut value = 0;
+                    let back = loop {
+                        match output
+                            .send_with_timeout(value, Duration::from_millis(20))
+                            .await?
+                        {
+                            None => value += 1,
+                            Some(back) => break back,
+                        }
+                    };
+                    record.store(back + 1, Ordering::SeqCst);
+                    output.send(back).await?;
+                    // A segment ends only at a Flush.
+                    while let Input::Data(_) = input.recv().await? {}
+                    Ok(())
+                }
+            },
+        );
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
+
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            push(&mut writer, Message::Data(0));
+            let deadline = Instant::now() + TIMEOUT;
+            while handed_back.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(1));
             }
-        },
-    );
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        push(&mut writer, Message::Data(0));
-        let deadline = Instant::now() + TIMEOUT;
-        while handed_back.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(1));
-        }
-
-        // Everything before the handed-back item, then the item itself, sent again.
-        let sent = handed_back.load(Ordering::SeqCst);
-        let received = read_n(&output, sent);
-        writer.close().unwrap();
-        assert!(handle.join().errors().is_empty());
-        // Asserted after teardown, so a failure doesn't leave the poll thread running.
-        assert!(sent > 0, "no timed send handed its item back");
-        assert_eq!(received, data(0..sent));
-    });
+            // Everything before the handed-back item, then the item itself, sent again.
+            let sent = handed_back.load(Ordering::SeqCst);
+            let received = read_n(&output, sent);
+            writer.close().unwrap();
+            assert!(handle.join().errors().is_empty());
+            // Asserted after teardown, so a failure doesn't leave the poll thread running.
+            assert!(sent > 0, "no timed send handed its item back");
+            assert_eq!(received, data(0..sent));
+        });
+    })
 }
 
 /// A biunion bounded to one everywhere, echoing left as is and right plus 1000, through clones of
@@ -318,10 +322,10 @@ fn bounded_biunion() -> (
 
 #[test]
 fn a_stalled_bounded_biunion_holds_each_side_to_its_bounds() {
-    let _deadline = deadline(DEADLINE);
-    const COUNT: usize = 50;
-    // On the fed side.
-    const IN_FLIGHT: usize = 1 // the input edge
+    ends(|| {
+        const COUNT: usize = 50;
+        // On the fed side.
+        const IN_FLIGHT: usize = 1 // the input edge
         + 1 // Input's held message
         + 1 // the input queue
         + 1 // the future's value waiting in `send`
@@ -329,105 +333,108 @@ fn a_stalled_bounded_biunion_holds_each_side_to_its_bounds() {
         + 1 // Output's held message
         + 1; // the output edge
 
-    for left in [true, false] {
-        let (thread, left_writer, right_writer, output) = bounded_biunion();
-        let (mut writer, mut idle) = match left {
-            true => (left_writer, right_writer),
-            false => (right_writer, left_writer),
-        };
-        let offset = if left { 0 } else { 1000 };
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread);
-        let pushed = Arc::new(AtomicUsize::new(0));
-        let counter = pushed.clone();
+        for left in [true, false] {
+            let (thread, left_writer, right_writer, output) = bounded_biunion();
+            let (mut writer, mut idle) = match left {
+                true => (left_writer, right_writer),
+                false => (right_writer, left_writer),
+            };
+            let offset = if left { 0 } else { 1000 };
+            let mut bundle = ThreadBundle::new();
+            bundle.add(thread);
+            let pushed = Arc::new(AtomicUsize::new(0));
+            let counter = pushed.clone();
 
-        thread::scope(move |s| {
-            let handle = bundle.start(s);
-            let writing = s.spawn(move || {
-                for value in 0..COUNT {
-                    push(&mut writer, Message::Data(value));
-                    counter.fetch_add(1, Ordering::SeqCst);
-                }
-                writer
+            thread::scope(|s| {
+                let handle = bundle.start(s);
+                let writing = s.spawn(move || {
+                    for value in 0..COUNT {
+                        push(&mut writer, Message::Data(value));
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
+                    writer
+                });
+
+                // Nothing read: the side fills to its bounds and stops.
+                let filled = settled(&pushed, IN_FLIGHT);
+
+                let received = read_n(&output, COUNT);
+                writing.join().unwrap().close().unwrap();
+                idle.close().unwrap();
+                assert!(handle.join().errors().is_empty());
+                // Asserted after teardown, so a failure doesn't leave the poll thread running.
+                assert_eq!(filled, IN_FLIGHT, "pushed before stalling");
+                assert_eq!(received, data(offset..offset + COUNT));
             });
-
-            // Nothing read: the side fills to its bounds and stops.
-            let filled = settled(&pushed, IN_FLIGHT);
-
-            let received = read_n(&output, COUNT);
-            writing.join().unwrap().close().unwrap();
-            idle.close().unwrap();
-            assert!(handle.join().errors().is_empty());
-            // Asserted after teardown, so a failure doesn't leave the poll thread running.
-            assert_eq!(filled, IN_FLIGHT, "pushed before stalling");
-            assert_eq!(received, data(offset..offset + COUNT));
-        });
-    }
+        }
+    })
 }
 
 #[test]
 fn a_bounded_biunion_serves_both_sides_through_one_output() {
-    let _deadline = deadline(DEADLINE);
-    const COUNT: usize = 30;
-    let (thread, mut left_writer, mut right_writer, output) = bounded_biunion();
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+    ends(|| {
+        const COUNT: usize = 30;
+        let (thread, mut left_writer, mut right_writer, output) = bounded_biunion();
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        let left = s.spawn(move || {
-            for value in 0..COUNT {
-                push(&mut left_writer, Message::Data(value));
-            }
-            left_writer
-        });
-        let right = s.spawn(move || {
-            for value in 0..COUNT {
-                push(&mut right_writer, Message::Data(value));
-            }
-            right_writer
-        });
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            let left = s.spawn(move || {
+                for value in 0..COUNT {
+                    push(&mut left_writer, Message::Data(value));
+                }
+                left_writer
+            });
+            let right = s.spawn(move || {
+                for value in 0..COUNT {
+                    push(&mut right_writer, Message::Data(value));
+                }
+                right_writer
+            });
 
-        let received = read_n(&output, 2 * COUNT);
-        let side = |low: usize| -> Vec<Msg> {
-            received
-                .iter()
-                .filter(|m| matches!(m, Message::Data(v) if (low..low + COUNT).contains(v)))
-                .cloned()
-                .collect()
-        };
-        // Each side in order; together, everything.
-        assert_eq!(side(0), data(0..COUNT));
-        assert_eq!(side(1000), data(1000..1000 + COUNT));
-        // Close only once all is out: close is fast and drops what's in flight.
-        left.join().unwrap().close().unwrap();
-        right.join().unwrap().close().unwrap();
-        assert!(handle.join().errors().is_empty());
-    });
+            let received = read_n(&output, 2 * COUNT);
+            let side = |low: usize| -> Vec<Msg> {
+                received
+                    .iter()
+                    .filter(|m| matches!(m, Message::Data(v) if (low..low + COUNT).contains(v)))
+                    .cloned()
+                    .collect()
+            };
+            // Each side in order; together, everything.
+            assert_eq!(side(0), data(0..COUNT));
+            assert_eq!(side(1000), data(1000..1000 + COUNT));
+            // Close only once all is out: close is fast and drops what's in flight.
+            left.join().unwrap().close().unwrap();
+            right.join().unwrap().close().unwrap();
+            assert!(handle.join().errors().is_empty());
+        });
+    })
 }
 
 #[test]
 fn futures_parked_with_their_own_waker_are_woken_through_it() {
-    let _deadline = deadline(DEADLINE);
-    const COUNT: usize = 50;
-    let (thread, mut writer, output) =
-        bounded_line(|input: input::Receiver<_>, output: output::Sender<_>| {
-            Branch::new(echo(input, output))
-        });
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+    ends(|| {
+        const COUNT: usize = 50;
+        let (thread, mut writer, output) =
+            bounded_line(|input: input::Receiver<_>, output: output::Sender<_>| {
+                Branch::new(echo(input, output))
+            });
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(move |s| {
-        let handle = bundle.start(s);
-        let writing = s.spawn(move || {
-            for value in 0..COUNT {
-                push(&mut writer, Message::Data(value));
-            }
-            writer
-        });
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            let writing = s.spawn(move || {
+                for value in 0..COUNT {
+                    push(&mut writer, Message::Data(value));
+                }
+                writer
+            });
 
-        assert_eq!(read_n(&output, COUNT), data(0..COUNT));
-        writing.join().unwrap().close().unwrap();
-        assert!(handle.join().errors().is_empty());
-    });
+            assert_eq!(read_n(&output, COUNT), data(0..COUNT));
+            writing.join().unwrap().close().unwrap();
+            assert!(handle.join().errors().is_empty());
+        });
+    })
 }

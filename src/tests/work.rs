@@ -7,6 +7,7 @@ use crate::graph::{Add, Closeable, Get, Pushable};
 use crate::message::Message;
 use crate::node::{bifurcation, biunion};
 use crate::signal::Trackable;
+use crate::tests::support::ends;
 use crate::thread::{DefaultThread, Threaded};
 use crate::work::{
     Bifurcation, BifurcationConstraint, Biunion, BiunionConstraint, DynSink, Line, LineConstraint,
@@ -27,15 +28,6 @@ type Sink = Box<DynSink<'static, Msg>>;
 type Parent = Box<dyn Workable<ThreadId = DefaultThread>>;
 
 // ---- one node of each kind over the same routine ----
-
-/// A routine that fits every kind of node.
-trait Routine:
-    LineRoutine<usize, usize>
-    + BiunionRoutine<usize, usize, usize>
-    + BifurcationRoutine<usize, usize, usize>
-    + 'static
-{
-}
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Kind {
@@ -69,7 +61,7 @@ impl Kind {
     }
 
     /// `bound` is that of the edges out of the node.
-    fn over<R: Routine>(self, routine: R, bound: Option<NonZeroUsize>) -> Node {
+    fn over(self, routine: Repeat, bound: Option<NonZeroUsize>) -> Node {
         let outputs: Vec<Receiver<Msg>> = (0..self.outputs())
             .map(|_| bound.map_or_else(Receiver::new, Receiver::bounded))
             .collect();
@@ -77,13 +69,13 @@ impl Kind {
         type T = DefaultThread;
         let (node, inputs): (Box<dyn Owner>, _) = match self {
             Kind::Line => {
-                let mut node: Line<LineConstraint<_, _, Signal, T, R>> = Line::of(routine);
+                let mut node: Line<LineConstraint<_, _, Signal, T, Repeat>> = Line::of(routine);
                 Add::add(&mut node, sink(0)).unwrap();
                 let inputs = vec![Get::get(&node).unwrap()];
                 (Box::new(node), inputs)
             }
             Kind::Biunion => {
-                let mut node: Biunion<BiunionConstraint<_, _, _, Signal, T, R>> =
+                let mut node: Biunion<BiunionConstraint<_, _, _, Signal, T, Repeat>> =
                     Biunion::of(routine);
                 Add::add(&mut node, sink(0)).unwrap();
                 let left = Get::get(&node.at_ref(biunion::Left)).unwrap();
@@ -91,7 +83,7 @@ impl Kind {
                 (Box::new(node), vec![left, right])
             }
             Kind::Bifurcation => {
-                let mut node: Bifurcation<BifurcationConstraint<_, _, _, Signal, T, R>> =
+                let mut node: Bifurcation<BifurcationConstraint<_, _, _, Signal, T, Repeat>> =
                     Bifurcation::of(routine);
                 Add::add(&mut node.at_mut(bifurcation::Left), sink(0)).unwrap();
                 Add::add(&mut node.at_mut(bifurcation::Right), sink(1)).unwrap();
@@ -112,14 +104,14 @@ trait Owner: Workable<ThreadId = DefaultThread> {
     fn own(&mut self, input: usize, parent: Parent);
 }
 
-impl<R: Routine> Owner for Line<'static, LineConstraint<usize, usize, Signal, DefaultThread, R>> {
+impl Owner for Line<'static, LineConstraint<usize, usize, Signal, DefaultThread, Repeat>> {
     fn own(&mut self, _: usize, parent: Parent) {
         Add::add(self, parent).unwrap();
     }
 }
 
-impl<R: Routine> Owner
-    for Biunion<'static, BiunionConstraint<usize, usize, usize, Signal, DefaultThread, R>>
+impl Owner
+    for Biunion<'static, BiunionConstraint<usize, usize, usize, Signal, DefaultThread, Repeat>>
 {
     fn own(&mut self, input: usize, parent: Parent) {
         match input {
@@ -129,52 +121,86 @@ impl<R: Routine> Owner
     }
 }
 
-impl<R: Routine> Owner
-    for Bifurcation<'static, BifurcationConstraint<usize, usize, usize, Signal, DefaultThread, R>>
+impl Owner
+    for Bifurcation<
+        'static,
+        BifurcationConstraint<usize, usize, usize, Signal, DefaultThread, Repeat>,
+    >
 {
     fn own(&mut self, _: usize, parent: Parent) {
         Add::add(self, parent).unwrap();
     }
 }
 
-pub(super) fn is_closed<T>(result: Result<T, Error>) -> bool {
+fn is_closed<T>(result: Result<T, Error>) -> bool {
     matches!(result, Err(error) if error.is_closed())
 }
 
-// ---- rounds and order ----
+// ---- the routine ----
 
-/// What [Twice] gives twice when it is flushed.
-pub(super) const FLUSHED: usize = 99;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Call {
+    Send,
+    Flush,
+    /// Asking for the output with this number.
+    Next(usize),
+}
 
-/// Gives each input twice to every output. Panics if it gets more before it was drained, which the
-/// [LineRoutine] contract rules out.
-pub(super) struct Twice {
+/// What [Repeat] gives when it is flushed.
+const FLUSHED: usize = 99;
+
+/// Gives each input `copies` times to every output, or fails. Panics if it gets more before it was
+/// drained, which the [LineRoutine] contract rules out.
+pub(super) struct Repeat {
     outputs: Vec<VecDeque<usize>>,
     /// Whether each output gave `None` since the last input.
     drained: Vec<bool>,
     /// How often the node asked for output.
     asked: Arc<AtomicUsize>,
+    copies: usize,
+    /// The call that fails, and the error it makes.
+    fails: Option<(Call, fn() -> Error)>,
 }
 
-impl Twice {
-    pub(super) fn new(kind: Kind) -> Self {
-        Twice {
+impl Repeat {
+    pub(super) fn twice(kind: Kind) -> Self {
+        Repeat {
             outputs: vec![VecDeque::new(); kind.outputs()],
             drained: vec![true; kind.outputs()],
             asked: Arc::default(),
+            copies: 2,
+            fails: None,
         }
     }
 
-    fn give(&mut self, value: usize) -> Result<(), Error> {
+    /// Fails the call `at` with the error `fail` makes, and gives no output.
+    pub(super) fn failing(kind: Kind, at: Call, fail: fn() -> Error) -> Self {
+        Repeat {
+            copies: 0,
+            fails: Some((at, fail)),
+            ..Self::twice(kind)
+        }
+    }
+
+    fn reach(&self, call: Call) -> Result<(), Error> {
+        match self.fails {
+            Some((at, fail)) if at == call => Err(fail()),
+            _ => Ok(()),
+        }
+    }
+
+    fn give(&mut self, call: Call, value: usize) -> Result<(), Error> {
+        self.reach(call)?;
         assert!(self.drained.iter().all(|&drained| drained), "not drained");
         self.drained.fill(false);
         for output in &mut self.outputs {
-            output.extend([value, value]);
+            output.extend(core::iter::repeat_n(value, self.copies));
         }
         Ok(())
     }
 
     fn take(&mut self, output: usize) -> Result<Option<usize>, Error> {
+        self.reach(Call::Next(output))?;
         self.asked.fetch_add(1, Ordering::SeqCst);
         let value = self.outputs[output].pop_front();
         self.drained[output] = value.is_none();
@@ -182,52 +208,53 @@ impl Twice {
     }
 }
 
-impl Routine for Twice {}
-impl LineRoutine<usize, usize> for Twice {}
-impl BiunionRoutine<usize, usize, usize> for Twice {}
-impl BifurcationRoutine<usize, usize, usize> for Twice {}
+impl LineRoutine<usize, usize> for Repeat {}
+impl BiunionRoutine<usize, usize, usize> for Repeat {}
+impl BifurcationRoutine<usize, usize, usize> for Repeat {}
 
-impl crate::Send<usize> for Twice {
+impl crate::Send<usize> for Repeat {
     fn send(&mut self, value: usize) -> Result<(), Error> {
-        self.give(value)
+        self.give(Call::Send, value)
     }
 }
 
-impl crate::Send<usize, biunion::Left> for Twice {
+impl crate::Send<usize, biunion::Left> for Repeat {
     fn send(&mut self, value: usize) -> Result<(), Error> {
-        self.give(value)
+        self.give(Call::Send, value)
     }
 }
 
-impl crate::Send<usize, biunion::Right> for Twice {
+impl crate::Send<usize, biunion::Right> for Repeat {
     fn send(&mut self, value: usize) -> Result<(), Error> {
-        self.give(value)
+        self.give(Call::Send, value)
     }
 }
 
-impl crate::Next<usize> for Twice {
+impl crate::Next<usize> for Repeat {
     fn next(&mut self) -> Result<Option<usize>, Error> {
         self.take(0)
     }
 }
 
-impl crate::Next<usize, bifurcation::Left> for Twice {
+impl crate::Next<usize, bifurcation::Left> for Repeat {
     fn next(&mut self) -> Result<Option<usize>, Error> {
         self.take(0)
     }
 }
 
-impl crate::Next<usize, bifurcation::Right> for Twice {
+impl crate::Next<usize, bifurcation::Right> for Repeat {
     fn next(&mut self) -> Result<Option<usize>, Error> {
         self.take(1)
     }
 }
 
-impl crate::Flush for Twice {
+impl crate::Flush for Repeat {
     fn flush(&mut self) -> Result<(), Error> {
-        self.give(FLUSHED)
+        self.give(Call::Flush, FLUSHED)
     }
 }
+
+// ---- rounds and order ----
 
 /// Each round pushes one message, a signal goes behind the data in front of it, only a Flush
 /// flushes, and the round that finds every input closed closes the outputs. A biunion takes
@@ -235,7 +262,7 @@ impl crate::Flush for Twice {
 #[test]
 fn each_round_pushes_the_next_message_in_order() {
     for kind in KINDS {
-        let mut node = kind.over(Twice::new(kind), None);
+        let mut node = kind.over(Repeat::twice(kind), None);
         let mut expected = Vec::new();
         for (input, sink) in node.inputs.iter_mut().enumerate() {
             let first = 10 * input;
@@ -272,113 +299,50 @@ fn each_round_pushes_the_next_message_in_order() {
     }
 }
 
-/// A node with nothing to do sleeps until an input gets a message or the last one closes.
+/// A node with nothing to do sleeps until an input gets a message or the last one closes. With the
+/// other side of a biunion closed it is no different.
 #[test]
 fn an_idle_node_waits_for_any_input_or_the_close() {
-    for kind in KINDS {
-        for input in 0..kind.inputs() {
-            let routine = Twice::new(kind);
-            let asked = routine.asked.clone();
-            let mut node = kind.over(routine, None);
-            let mut inputs = core::mem::take(&mut node.inputs);
+    ends(|| {
+        for kind in KINDS {
+            for (input, alone) in (0..kind.inputs()).flat_map(|i| [(i, false), (i, true)]) {
+                let routine = Repeat::twice(kind);
+                let asked = routine.asked.clone();
+                let mut node = kind.over(routine, None);
+                let mut others = core::mem::take(&mut node.inputs);
+                let mut fed = others.remove(input);
+                if alone {
+                    others.clear();
+                }
 
-            let round = |mut node: Node| thread::spawn(move || (node.node.work(), node));
-            let waiting = round(node);
-            // Long enough for a node that spins to ask over and over.
-            thread::sleep(Duration::from_millis(20));
-            inputs[input].push(Message::Data(1)).unwrap();
-            let (worked, mut node) = join_within(waiting);
-            worked.unwrap();
-            assert!(asked.load(Ordering::SeqCst) < 10, "{kind:?} spins");
-            for output in &node.outputs {
-                assert_eq!(output.poll().unwrap(), Some(Message::Data(1)), "{kind:?}");
-            }
-            node.node.work().unwrap();
+                let round = |mut node: Node| thread::spawn(move || (node.node.work(), node));
+                let waiting = round(node);
+                // Long enough for a node that spins to ask over and over.
+                thread::sleep(Duration::from_millis(20));
+                fed.push(Message::Data(1)).unwrap();
+                let (worked, mut node) = join_within(waiting);
+                worked.unwrap();
+                assert!(asked.load(Ordering::SeqCst) < 10, "{kind:?} spins");
+                for output in &node.outputs {
+                    assert_eq!(output.poll().unwrap(), Some(Message::Data(1)), "{kind:?}");
+                }
+                node.node.work().unwrap();
 
-            let waiting = round(node);
-            thread::sleep(Duration::from_millis(20));
-            drop(inputs);
-            let (worked, node) = join_within(waiting);
-            assert!(is_closed(worked), "{kind:?}");
-            for output in &node.outputs {
-                assert_eq!(output.poll().unwrap(), Some(Message::Data(1)), "{kind:?}");
-                assert!(is_closed(output.poll()), "{kind:?}: an output stayed open");
+                let waiting = round(node);
+                thread::sleep(Duration::from_millis(20));
+                drop((fed, others));
+                let (worked, node) = join_within(waiting);
+                assert!(is_closed(worked), "{kind:?}");
+                for output in &node.outputs {
+                    assert_eq!(output.poll().unwrap(), Some(Message::Data(1)), "{kind:?}");
+                    assert!(is_closed(output.poll()), "{kind:?}: an output stayed open");
+                }
             }
         }
-    }
+    });
 }
 
 // ---- errors ----
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Call {
-    Send,
-    Flush,
-    /// Asking for the output with this number.
-    Next(usize),
-}
-
-/// Fails the call `at` with the error `fail` makes, and gives no output.
-pub(super) struct Failing {
-    pub(super) at: Call,
-    pub(super) fail: fn() -> Error,
-}
-
-impl Failing {
-    fn reach(&self, call: Call) -> Result<(), Error> {
-        match call == self.at {
-            true => Err((self.fail)()),
-            false => Ok(()),
-        }
-    }
-}
-
-impl Routine for Failing {}
-impl LineRoutine<usize, usize> for Failing {}
-impl BiunionRoutine<usize, usize, usize> for Failing {}
-impl BifurcationRoutine<usize, usize, usize> for Failing {}
-
-impl crate::Send<usize> for Failing {
-    fn send(&mut self, _: usize) -> Result<(), Error> {
-        self.reach(Call::Send)
-    }
-}
-
-impl crate::Send<usize, biunion::Left> for Failing {
-    fn send(&mut self, _: usize) -> Result<(), Error> {
-        self.reach(Call::Send)
-    }
-}
-
-impl crate::Send<usize, biunion::Right> for Failing {
-    fn send(&mut self, _: usize) -> Result<(), Error> {
-        self.reach(Call::Send)
-    }
-}
-
-impl crate::Next<usize> for Failing {
-    fn next(&mut self) -> Result<Option<usize>, Error> {
-        self.reach(Call::Next(0)).map(|()| None)
-    }
-}
-
-impl crate::Next<usize, bifurcation::Left> for Failing {
-    fn next(&mut self) -> Result<Option<usize>, Error> {
-        self.reach(Call::Next(0)).map(|()| None)
-    }
-}
-
-impl crate::Next<usize, bifurcation::Right> for Failing {
-    fn next(&mut self) -> Result<Option<usize>, Error> {
-        self.reach(Call::Next(1)).map(|()| None)
-    }
-}
-
-impl crate::Flush for Failing {
-    fn flush(&mut self) -> Result<(), Error> {
-        self.reach(Call::Flush)
-    }
-}
 
 /// An error from any call of the routine is what the round returns, `Closed` too. The outputs close
 /// when the node is dropped, and not before.
@@ -393,7 +357,7 @@ fn a_routines_error_ends_the_round() {
             for (input, fail) in
                 (0..kind.inputs()).flat_map(|input| fails.map(|fail| (input, fail)))
             {
-                let mut node = kind.over(Failing { at, fail }, None);
+                let mut node = kind.over(Repeat::failing(kind, at, fail), None);
                 node.inputs[input].push(Message::Data(1)).unwrap();
                 node.inputs[input].push(Message::Flush("f".into())).unwrap();
                 // Closed, so that a node which misses the error ends instead of waiting.
@@ -417,25 +381,27 @@ fn a_routines_error_ends_the_round() {
 /// room for a held one.
 #[test]
 fn a_closed_output_ends_the_round() {
-    for kind in KINDS {
-        for output in 0..kind.outputs() {
-            for held in [false, true] {
-                let mut node = kind.over(Twice::new(kind), Some(NonZeroUsize::MIN));
-                node.inputs[0].push(Message::Data(1)).unwrap();
-                if held {
-                    // The first fits, and the second is refused.
-                    node.node.work().unwrap();
-                    node.node.work().unwrap();
+    ends(|| {
+        for kind in KINDS {
+            for output in 0..kind.outputs() {
+                for held in [false, true] {
+                    let mut node = kind.over(Repeat::twice(kind), Some(NonZeroUsize::MIN));
+                    node.inputs[0].push(Message::Data(1)).unwrap();
+                    if held {
+                        // The first fits, and the second is refused.
+                        node.node.work().unwrap();
+                        node.node.work().unwrap();
+                    }
+                    node.outputs[output].close().unwrap();
+                    // Room in the other output, where the round would wait otherwise.
+                    for other in &node.outputs {
+                        let _ = other.poll();
+                    }
+                    assert!(is_closed(node.node.work()), "{kind:?} {output} {held}");
                 }
-                node.outputs[output].close().unwrap();
-                // Room in the other output, where the round would wait otherwise.
-                for other in &node.outputs {
-                    let _ = other.poll();
-                }
-                assert!(is_closed(node.node.work()), "{kind:?} {output} {held}");
             }
         }
-    }
+    })
 }
 
 // ---- parents ----
@@ -488,17 +454,17 @@ impl Workable for Quiet {
 fn a_parent_is_worked_and_its_error_ends_the_round() {
     for kind in KINDS {
         for input in 0..kind.inputs() {
-            let mut node = kind.over(Twice::new(kind), None);
+            let mut node = kind.over(Repeat::twice(kind), None);
             let into = node.inputs.remove(input);
             node.node.own(input, Box::new(Quiet { rounds: 0 }));
             node.node.own(input, Box::new(Feeding { into, rounds: 0 }));
 
             // The other side of a biunion stays open and empty, and waiting on it would hang.
-            let (failed, node) = join_within(thread::spawn(move || {
+            let (failed, node) = ends(move || {
                 node.node.work().unwrap();
                 node.node.work().unwrap();
                 (node.node.work(), node)
-            }));
+            });
             assert!(
                 matches!(&failed, Err(error) if error.to_string().contains("parent broke")),
                 "{kind:?} {input}: {failed:?}"

@@ -24,6 +24,8 @@ use crate::{At, Pushable, Pushes, Trackable, Via, work};
 use core::cell::RefCell;
 use core::num::NonZeroUsize;
 
+use MockParent::{Builds, Fails};
+
 crate::thread_id!(TestThread);
 
 type WorkSink = work::DynSink<'static, Message<usize>>;
@@ -62,8 +64,11 @@ fn poll(
     node.pollable.poll(&mut noop_context())
 }
 
-/// Minimal Upstream that produces zero nodes of its own.
-struct MockParent;
+/// Minimal Upstream that produces zero nodes of its own, or fails to build.
+enum MockParent {
+    Builds,
+    Fails,
+}
 
 impl Threaded for MockParent {
     type ThreadId = TestThread;
@@ -79,33 +84,15 @@ impl Upstream<'static> for MockParent {
         _edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-/// A parent that fails to build.
-struct FailingParent;
-
-impl Threaded for FailingParent {
-    type ThreadId = TestThread;
-}
-
-impl Edge<Out> for FailingParent {
-    type Message = Message<usize>;
-}
-
-impl Upstream<'static> for FailingParent {
-    fn build(
-        self: Box<Self>,
-        _edge: edge::Sender<Message<usize>>,
-        _graph: &mut Graph<'static, TestThread>,
-    ) -> Result<(), Error> {
-        Err(fatal!("no parent"))
+        match *self {
+            Builds => Ok(()),
+            Fails => Err(fatal!("no parent")),
+        }
     }
 }
 
 /// Builds `node`, once as the end of the graph and once as a parent itself: both must fail with the
-/// error of its [FailingParent].
+/// error of its parent that [Fails].
 #[track_caller]
 fn fails_to_build<N>(node: impl Fn(&mut Reservations<TestThread>) -> N)
 where
@@ -154,7 +141,7 @@ fn owned_left<RightKind: InputKind, OutKind: OutputKind, T>(
 where
     T: Types<'static, Left = usize, Signal = Trackable<&'static str>, ThreadId = TestThread>,
 {
-    MockParent.via(node.at(Left)).unwrap()
+    Builds.via(node.at(Left)).unwrap()
 }
 
 /// `node` with a [MockParent] on its right.
@@ -164,7 +151,7 @@ fn owned_right<LeftKind: InputKind, OutKind: OutputKind, T>(
 where
     T: Types<'static, Right = usize, Signal = Trackable<&'static str>, ThreadId = TestThread>,
 {
-    MockParent.via(node.at(Right)).unwrap()
+    Builds.via(node.at(Right)).unwrap()
 }
 
 /// Builds a node connected in one of the ways that end the graph.
@@ -216,13 +203,11 @@ fn a_biunion_builds_however_it_is_connected() {
 #[test]
 fn a_parent_that_fails_to_build_fails_the_biunion() {
     fails_to_build(|reservations| {
-        let node = FailingParent.via(deferred!(reservations).at(Left)).unwrap();
+        let node = Fails.via(deferred!(reservations).at(Left)).unwrap();
         node.at(Right).input()
     });
     fails_to_build(|reservations| {
-        let node = FailingParent
-            .via(deferred!(reservations).at(Right))
-            .unwrap();
+        let node = Fails.via(deferred!(reservations).at(Right)).unwrap();
         node.at(Left).input()
     });
 }
@@ -277,7 +262,7 @@ fn inputs_build_into_the_slots_reserved_at_mint() {
         .at(Right)
         .input();
     // `first`'s sides resolve after `second` exists: one Async, one Sync.
-    let first = MockParent.via(first.at(Right)).unwrap().at(Left).input();
+    let first = Builds.via(first.at(Right)).unwrap().at(Left).input();
     let mut graph = reservations.local();
     GraphBuilder::build(Box::new(second), &mut graph).unwrap();
     // Left and right reserved first (0, 1); work and output made at build.
@@ -355,7 +340,7 @@ fn delivered_from_a_parent_in_one_round(budget: Budget) -> usize {
         BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options);
     let node = PushingParent.via(node.at(Left)).unwrap();
-    let mut node = MockParent.via(node.at(Right)).unwrap().output();
+    let mut node = Builds.via(node.at(Right)).unwrap().output();
     let downstream = Receiver::new();
     node.pushes(&downstream).unwrap();
     let mut runtime = built(node, reservations);

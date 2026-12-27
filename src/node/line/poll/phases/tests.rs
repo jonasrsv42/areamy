@@ -866,7 +866,8 @@ fn refused_messages_are_not_stranded() {
     // Input runs only when woken, as on the poll thread: each wake must come from the routine.
     let _ = line.input.poll(&mut cx).unwrap();
     let mut received = Vec::new();
-    loop {
+    for round in 0.. {
+        assert!(round < 100, "woken without end");
         let _ = line.output.poll(&mut cx).unwrap();
         received.extend(line.received());
         if !input_woken.replace(false) {

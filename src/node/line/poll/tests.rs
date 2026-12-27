@@ -21,6 +21,8 @@ use crate::{Pushable, Pushes, Trackable, Via, work};
 use core::cell::RefCell;
 use core::num::NonZeroUsize;
 
+use MockParent::{Builds, Fails};
+
 crate::thread_id!(TestThread);
 
 fn mock_factory() -> impl FnOnce(Wakers) -> MockLine + Send {
@@ -57,8 +59,11 @@ fn poll(
     node.pollable.poll(&mut noop_context())
 }
 
-/// Minimal Upstream that produces zero nodes of its own.
-struct MockParent;
+/// Minimal Upstream that produces zero nodes of its own, or fails to build.
+enum MockParent {
+    Builds,
+    Fails,
+}
 
 impl Threaded for MockParent {
     type ThreadId = TestThread;
@@ -74,33 +79,15 @@ impl Upstream<'static> for MockParent {
         _edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-/// A parent that fails to build.
-struct FailingParent;
-
-impl Threaded for FailingParent {
-    type ThreadId = TestThread;
-}
-
-impl Edge<Out> for FailingParent {
-    type Message = Message<usize>;
-}
-
-impl Upstream<'static> for FailingParent {
-    fn build(
-        self: Box<Self>,
-        _edge: edge::Sender<Message<usize>>,
-        _graph: &mut Graph<'static, TestThread>,
-    ) -> Result<(), Error> {
-        Err(fatal!("no parent"))
+        match *self {
+            Builds => Ok(()),
+            Fails => Err(fatal!("no parent")),
+        }
     }
 }
 
 /// Builds `node`, once as the end of the graph and once as a parent itself: both must fail with the
-/// error of its [FailingParent].
+/// error of its parent that [Fails].
 #[track_caller]
 fn fails_to_build<N>(node: impl Fn(&mut Reservations<TestThread>) -> N)
 where
@@ -164,7 +151,7 @@ where
 /// Every kind of input with every kind of output, connected in either order.
 #[test]
 fn a_line_builds_however_it_is_connected() {
-    let owned = |line| MockParent.via(line).unwrap();
+    let owned = |line| Builds.via(line).unwrap();
     builds(|r| deferred!(r).input());
     builds(|r| deferred!(r).input().output());
     builds(|r| deferred!(r).output().input());
@@ -173,10 +160,10 @@ fn a_line_builds_however_it_is_connected() {
 
     builds(|r| owned(deferred!(r)));
     builds(|r| owned(deferred!(r)).output());
-    builds(|r| MockParent.via(deferred!(r).output()).unwrap());
+    builds(|r| Builds.via(deferred!(r).output()).unwrap());
     builds(|r| owned(deferred!(r)).sink(Null::new()));
-    builds(|r| MockParent.via(deferred!(r).sink(Null::new())).unwrap());
-    builds(|r| MockParent.via(owned(deferred!(r))).unwrap().output());
+    builds(|r| Builds.via(deferred!(r).sink(Null::new())).unwrap());
+    builds(|r| Builds.via(owned(deferred!(r))).unwrap().output());
 
     builds_as_parent(|r| deferred!(r).input());
     builds_as_parent(|r| owned(deferred!(r)));
@@ -186,12 +173,12 @@ fn a_line_builds_however_it_is_connected() {
 fn a_parent_that_fails_to_build_fails_the_node() {
     // The first of the parents, or the last.
     fails_to_build(|reservations| {
-        let node = FailingParent.via(deferred!(reservations)).unwrap();
-        MockParent.via(node).unwrap()
+        let node = Fails.via(deferred!(reservations)).unwrap();
+        Builds.via(node).unwrap()
     });
     fails_to_build(|reservations| {
-        let node = MockParent.via(deferred!(reservations)).unwrap();
-        FailingParent.via(node).unwrap()
+        let node = Builds.via(deferred!(reservations)).unwrap();
+        Fails.via(node).unwrap()
     });
 }
 
@@ -394,7 +381,7 @@ fn nodes_wired_out_of_mint_order_fill_every_slot() {
     let mut reservations = Reservations::new();
     let first = deferred!(&mut reservations);
     let second = deferred!(&mut reservations).input();
-    let first = MockParent.via(first).unwrap().output();
+    let first = Builds.via(first).unwrap().output();
     let mut graph = reservations.local();
     GraphBuilder::build(Box::new(second), &mut graph).unwrap();
     // The parented input lands in the slot reserved at mint, before `second`'s.

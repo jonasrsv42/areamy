@@ -889,7 +889,8 @@ fn refused_messages_are_not_stranded<S: TestSide>() {
     // The side runs only when woken, as on the poll thread: each wake must come from the routine.
     let _ = S::poll(&mut b).unwrap();
     let mut received = Vec::new();
-    loop {
+    for round in 0.. {
+        assert!(round < 100, "woken without end");
         let _ = b.output.poll(&mut cx).unwrap();
         received.extend(b.received());
         if !S::woken(&b).replace(false) {
@@ -1329,7 +1330,8 @@ fn a_shared_budget_retries_both_held_sides() {
 
     // Each pop frees the one slot and wakes both; they take turns until both are through.
     let mut received = Vec::new();
-    loop {
+    for round in 0.. {
+        assert!(round < 100, "woken without end");
         let _ = b.output.poll(&mut cx).unwrap();
         received.extend(b.received());
         let left = b.woken.input.left.replace(false);

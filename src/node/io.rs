@@ -50,6 +50,7 @@ mod tests {
     #[derive(Default)]
     struct State {
         messages: VecDeque<Msg>,
+        flushes: usize,
         closes: usize,
         forks: bool,
         /// The copies that wait on the other side of a bifurcation, if this is one side of it.
@@ -77,6 +78,7 @@ mod tests {
                 state.messages.push_back(message);
                 return Ok(());
             }
+            state.flushes += matches!(message, Message::Flush(_)) as usize;
             if let Some(other_side) = &mut state.other_side {
                 other_side.push(message.clone());
             }
@@ -132,9 +134,14 @@ mod tests {
     }
 
     /// Pushes data around somebody else's signals, then our own signal by `chase`. We get all of the
-    /// data up to the last copy of ours, and nothing stays behind.
+    /// data up to the last copy of ours, and nothing stays behind. Only `flush` pushes a Flush, which
+    /// makes a routine give what it holds.
     #[track_caller]
-    fn chases_the_last_copy(bifurcation: bool, chase: impl Fn(Graph) -> Vec<usize>) {
+    fn chases_the_last_copy(
+        flushes: usize,
+        bifurcation: bool,
+        chase: impl Fn(Graph) -> Vec<usize>,
+    ) {
         for forks in [false, true] {
             let mut graph = Graph::default();
             for message in [
@@ -145,70 +152,54 @@ mod tests {
             ] {
                 graph.push(message).unwrap();
             }
-            graph.0.borrow_mut().forks = forks;
-            graph.0.borrow_mut().other_side = bifurcation.then(Vec::new);
+            {
+                let mut state = graph.0.borrow_mut();
+                state.flushes = 0;
+                state.forks = forks;
+                state.other_side = bifurcation.then(Vec::new);
+            }
             let expected = if forks { vec![1, 2, LATE] } else { vec![1, 2] };
             assert_eq!(chase(graph.clone()), expected, "forks: {forks}");
             assert_eq!(graph.poll().unwrap(), None);
+            assert_eq!(graph.0.borrow().flushes, flushes);
         }
-    }
-
-    /// Whether what `chase` pushed was a Flush.
-    fn pushes_a_flush(chase: impl FnOnce(Graph, Graph)) -> bool {
-        let (sink, empty) = (Graph::default(), Graph::default());
-        chase(sink.clone(), empty);
-        let pushed = sink.0.borrow_mut().messages.pop_front();
-        matches!(pushed.unwrap(), Message::Flush(_))
     }
 
     #[test]
     fn a_flush_or_mark_returns_the_data_up_to_the_last_copy() {
         let idle = Graph::default;
-        chases_the_last_copy(false, |fork| {
+        chases_the_last_copy(1, false, |fork| {
             LineIo::new(fork.clone(), fork).flush("ours").unwrap()
         });
-        chases_the_last_copy(false, |fork| {
+        chases_the_last_copy(0, false, |fork| {
             LineIo::new(fork.clone(), fork).mark("ours").unwrap()
         });
-        chases_the_last_copy(false, |fork| {
+        chases_the_last_copy(0, false, |fork| {
             let mut io = BiunionIo::new(fork.clone(), idle(), fork);
             io.left_mark("ours").unwrap()
         });
-        chases_the_last_copy(false, |fork| {
+        chases_the_last_copy(0, false, |fork| {
             let mut io = BiunionIo::new(idle(), fork.clone(), fork);
             io.right_mark("ours").unwrap()
         });
-        chases_the_last_copy(true, |fork| {
+        chases_the_last_copy(0, true, |fork| {
             let mut io = BifurcationIo::new(fork.clone(), fork, idle(), Broken);
             io.left_mark("ours").unwrap()
         });
-        chases_the_last_copy(true, |fork| {
+        chases_the_last_copy(0, true, |fork| {
             let mut io = BifurcationIo::new(fork.clone(), idle(), fork, Broken);
             io.right_mark("ours").unwrap()
         });
     }
 
-    /// Only `flush` makes a routine give what it holds.
+    /// Data that is cut off by a close must not look complete.
     #[test]
-    fn only_a_flush_flushes() {
-        assert!(pushes_a_flush(|sink, empty| {
-            let _ = LineIo::new(sink, empty).flush("f");
-        }));
-        assert!(!pushes_a_flush(|sink, empty| {
-            let _ = LineIo::new(sink, empty).mark("m");
-        }));
-        assert!(!pushes_a_flush(|sink, empty| {
-            let _ = BiunionIo::new(sink, Graph::default(), empty).left_mark("m");
-        }));
-        assert!(!pushes_a_flush(|sink, empty| {
-            let _ = BiunionIo::new(Graph::default(), sink, empty).right_mark("m");
-        }));
-        assert!(!pushes_a_flush(|sink, empty| {
-            let _ = BifurcationIo::new(sink, empty, Graph::default(), Broken).left_mark("m");
-        }));
-        assert!(!pushes_a_flush(|sink, empty| {
-            let _ = BifurcationIo::new(sink, Graph::default(), empty, Broken).right_mark("m");
-        }));
+    fn a_flush_or_mark_that_never_comes_back_is_an_error() {
+        let mut io = LineIo::new(Graph::default(), Graph::default());
+        io.reader.push(Message::Data(1)).unwrap();
+        assert!(io.flush("f").unwrap_err().is_closed());
+        io.reader.push(Message::Data(1)).unwrap();
+        assert!(io.mark("m").unwrap_err().is_closed());
     }
 
     /// Closing an `Io` closes each of its inputs, and so does dropping it.

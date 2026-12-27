@@ -9,7 +9,7 @@ use crate::error::{Error, ErrorKind};
 use crate::message::Message;
 use crate::poll::future::{self, Input, once};
 use crate::signal::Trackable;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::work::Writer;
 use crate::{Closeable, Pushable, Pushes, ThreadBundle, Writes, poll};
 use core::time::Duration;
@@ -90,83 +90,86 @@ fn segment(writer: &mut Writer<'_, Message<usize>>, values: &[usize]) {
 
 #[test]
 fn one_segment_is_delivered_then_close_is_clean() {
-    let _deadline = deadline(DEADLINE);
-    let scale = 10;
-    let (thread, mut writer, output) = once_line(Session { factor: 2 }, &scale);
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+    ends(|| {
+        let scale = 10;
+        let (thread, mut writer, output) = once_line(Session { factor: 2 }, &scale);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(|s| {
-        let handle = bundle.start(s);
-        segment(&mut writer, &[1, 2]);
-        let delivered = read_n(&output, 3);
-        writer.close().unwrap();
-        let after_close = read(&output);
-        let errors = handle.join().errors();
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            segment(&mut writer, &[1, 2]);
+            let delivered = read_n(&output, 3);
+            writer.close().unwrap();
+            let after_close = read(&output);
+            let errors = handle.join().errors();
 
-        assert_eq!(
-            delivered,
-            vec![
-                Message::Data(20),
-                Message::Data(40),
-                Message::Flush(Trackable::new("end"))
-            ]
-        );
-        assert_eq!(after_close, None);
-        assert!(errors.is_empty(), "{errors:?}");
-    });
+            assert_eq!(
+                delivered,
+                vec![
+                    Message::Data(20),
+                    Message::Data(40),
+                    Message::Flush(Trackable::new("end"))
+                ]
+            );
+            assert_eq!(after_close, None);
+            assert!(errors.is_empty(), "{errors:?}");
+        });
+    })
 }
 
 #[test]
 fn data_after_the_segment_ends_the_thread_as_exhausted() {
-    let _deadline = deadline(DEADLINE);
-    let scale = 1;
-    let (thread, mut writer, output) = once_line(Session { factor: 1 }, &scale);
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+    ends(|| {
+        let scale = 1;
+        let (thread, mut writer, output) = once_line(Session { factor: 1 }, &scale);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(|s| {
-        let handle = bundle.start(s);
-        segment(&mut writer, &[1]);
-        let delivered = read_n(&output, 2);
-        writer.push(Message::Data(2)).unwrap();
-        // The edge drains before it closes, so the data reaches the routine first. Should the
-        // routine take it, the close still ends the thread, cleanly: the assert below fails.
-        writer.close().unwrap();
-        let errors = handle.join().errors();
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            segment(&mut writer, &[1]);
+            let delivered = read_n(&output, 2);
+            writer.push(Message::Data(2)).unwrap();
+            // The edge drains before it closes, so the data reaches the routine first. Should the
+            // routine take it, the close still ends the thread, cleanly: the assert below fails.
+            writer.close().unwrap();
+            let errors = handle.join().errors();
 
-        assert_eq!(
-            delivered,
-            vec![Message::Data(1), Message::Flush(Trackable::new("end"))]
-        );
-        assert!(is_exhausted(&errors), "{errors:?}");
-        // A typed error, not a Fatal message: callers match on it.
-        assert!(!matches!(errors[0].kind, ErrorKind::Fatal(_)));
-    });
+            assert_eq!(
+                delivered,
+                vec![Message::Data(1), Message::Flush(Trackable::new("end"))]
+            );
+            assert!(is_exhausted(&errors), "{errors:?}");
+            // A typed error, not a Fatal message: callers match on it.
+            assert!(!matches!(errors[0].kind, ErrorKind::Fatal(_)));
+        });
+    })
 }
 
 #[test]
 fn a_second_flush_ends_the_thread_as_exhausted() {
-    let _deadline = deadline(DEADLINE);
-    let scale = 1;
-    let (thread, mut writer, output) = once_line(Session { factor: 1 }, &scale);
-    let mut bundle = ThreadBundle::new();
-    bundle.add(thread);
+    ends(|| {
+        let scale = 1;
+        let (thread, mut writer, output) = once_line(Session { factor: 1 }, &scale);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(thread);
 
-    thread::scope(|s| {
-        let handle = bundle.start(s);
-        segment(&mut writer, &[1]);
-        let delivered = read_n(&output, 2);
-        writer
-            .push(Message::Flush(Trackable::new("again")))
-            .unwrap();
-        writer.close().unwrap();
-        let errors = handle.join().errors();
+        thread::scope(|s| {
+            let handle = bundle.start(s);
+            segment(&mut writer, &[1]);
+            let delivered = read_n(&output, 2);
+            writer
+                .push(Message::Flush(Trackable::new("again")))
+                .unwrap();
+            writer.close().unwrap();
+            let errors = handle.join().errors();
 
-        assert_eq!(
-            delivered,
-            vec![Message::Data(1), Message::Flush(Trackable::new("end"))]
-        );
-        assert!(is_exhausted(&errors), "{errors:?}");
-    });
+            assert_eq!(
+                delivered,
+                vec![Message::Data(1), Message::Flush(Trackable::new("end"))]
+            );
+            assert!(is_exhausted(&errors), "{errors:?}");
+        });
+    })
 }

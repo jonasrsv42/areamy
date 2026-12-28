@@ -1,3 +1,4 @@
+use crate::edge::sync::tests::join_within;
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
 use core::time::Duration;
@@ -21,8 +22,8 @@ pub(crate) struct Deadline {
 /// Arm a watchdog for the calling test. It can't stop a hung test, only end the process, so on
 /// expiry it names the test (libtest names each test's thread after it) and aborts.
 ///
-/// Every test that blocks or waits on another thread takes one: `let _deadline =
-/// deadline(DEADLINE);`. Under a mutant that jams every edge, the first such test to start
+/// Every test that blocks or waits on another thread runs in [ends], which fails by name, or takes
+/// one of these: `let _deadline = deadline(DEADLINE);`. Under a mutant that jams every edge, the first such test to start
 /// (libtest starts them in name order) aborting is what turns a mutation-sweep timeout into a
 /// catch.
 pub(crate) fn deadline(limit: Duration) -> Deadline {
@@ -41,6 +42,13 @@ pub(crate) fn deadline(limit: Duration) -> Deadline {
         }
     });
     Deadline { _disarm: disarm }
+}
+
+/// Runs a test on a thread of its own. If it ever waits for something that does not come, that
+/// thread is left behind and the test fails after a while, where it would hang the suite.
+#[track_caller]
+pub(crate) fn ends<T: Send + 'static>(test: impl FnOnce() -> T + Send + 'static) -> T {
+    join_within(thread::spawn(test))
 }
 
 /// A test that finishes in time disarms its watchdog by dropping the guard.

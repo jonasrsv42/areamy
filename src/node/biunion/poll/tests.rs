@@ -7,26 +7,30 @@ use crate::biunion::Inputs;
 use crate::biunion::{Left, Right};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
+use crate::fatal;
 use crate::graph::{Edge, Get, Out, Receivable, TryPushable};
 use crate::message::Message;
 use crate::node::biunion::poll::routine::tests::MockBiunion;
-use crate::poll::Budget;
 use crate::poll::context::mock::noop_context;
-use crate::poll::edge::{self, Async, Deferred};
+use crate::poll::edge::{self, Async, Deferred, InputKind, OutputKind};
 use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::traits::Upstream;
+use crate::poll::{Budget, Wakers};
 use crate::thread::{ThreadId, Threaded};
 use crate::wake::LocalWaker;
 use crate::wake::mock::noop_local_waker;
 use crate::{At, Pushable, Pushes, Trackable, Via, work};
+use core::cell::RefCell;
 use core::num::NonZeroUsize;
+
+use MockParent::{Builds, Fails};
 
 crate::thread_id!(TestThread);
 
 type WorkSink = work::DynSink<'static, Message<usize>>;
 
-fn mock_factory() -> impl FnOnce(crate::poll::Wakers<Inputs<LocalWaker>>) -> MockBiunion + Send {
+fn mock_factory() -> impl FnOnce(Wakers<Inputs<LocalWaker>>) -> MockBiunion + Send {
     |wakers| MockBiunion::new(wakers)
 }
 
@@ -60,8 +64,11 @@ fn poll(
     node.pollable.poll(&mut noop_context())
 }
 
-/// Minimal Upstream that produces zero nodes of its own.
-struct MockParent;
+/// Minimal Upstream that produces zero nodes of its own, or fails to build.
+enum MockParent {
+    Builds,
+    Fails,
+}
 
 impl Threaded for MockParent {
     type ThreadId = TestThread;
@@ -77,7 +84,31 @@ impl Upstream<'static> for MockParent {
         _edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
-        Ok(())
+        match *self {
+            Builds => Ok(()),
+            Fails => Err(fatal!("no parent")),
+        }
+    }
+}
+
+/// Builds `node`, once as the end of the graph and once as a parent itself: both must fail with the
+/// error of its parent that [Fails].
+#[track_caller]
+fn fails_to_build<N>(node: impl Fn(&mut Reservations<TestThread>) -> N)
+where
+    N: GraphBuilder<'static, TestThread>
+        + Upstream<'static, Message = Message<usize>, ThreadId = TestThread>,
+{
+    let mut reservations = Reservations::new();
+    let end = Box::new(node(&mut reservations));
+    let parent = Box::new(node(&mut reservations));
+    let mut graph = reservations.local();
+    let (sender, _owner) = edge::channel(noop_local_waker(), None);
+    let as_end = GraphBuilder::build(end, &mut graph);
+    let as_parent = Upstream::build(parent, sender, &mut graph);
+    for built in [as_end, as_parent] {
+        let error = built.unwrap_err();
+        assert!(error.to_string().contains("no parent"), "{error}");
     }
 }
 
@@ -103,78 +134,82 @@ fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     owned::<Biunion<'params, Async, Async, Deferred, T>>();
 }
 
-// GraphBuilder, Sync inputs
+/// `node` with a [MockParent] on its left.
+fn owned_left<RightKind: InputKind, OutKind: OutputKind, T>(
+    node: Biunion<'static, Deferred, RightKind, OutKind, T>,
+) -> Biunion<'static, Async, RightKind, OutKind, T>
+where
+    T: Types<'static, Left = usize, Signal = Trackable<&'static str>, ThreadId = TestThread>,
+{
+    Builds.via(node.at(Left)).unwrap()
+}
 
-#[test]
-fn sync_sync_sync_builds_four_nodes() {
+/// `node` with a [MockParent] on its right.
+fn owned_right<LeftKind: InputKind, OutKind: OutputKind, T>(
+    node: Biunion<'static, LeftKind, Deferred, OutKind, T>,
+) -> Biunion<'static, LeftKind, Async, OutKind, T>
+where
+    T: Types<'static, Right = usize, Signal = Trackable<&'static str>, ThreadId = TestThread>,
+{
+    Builds.via(node.at(Right)).unwrap()
+}
+
+/// Builds a node connected in one of the ways that end the graph.
+#[track_caller]
+fn builds<N: GraphBuilder<'static, TestThread>>(
+    node: impl FnOnce(&mut Reservations<TestThread>) -> N,
+) {
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations)
-        .at(Left)
-        .input()
-        .at(Right)
-        .input()
-        .output();
+    let node = node(&mut reservations);
     assert_eq!(built(node, reservations).nodes.len(), 4);
 }
 
-#[test]
-fn sync_sync_deferred_builds_four_nodes() {
+/// The same for a node that another one owns.
+#[track_caller]
+fn builds_as_parent<N>(node: impl FnOnce(&mut Reservations<TestThread>) -> N)
+where
+    N: Upstream<'static, Message = Message<usize>, ThreadId = TestThread>,
+{
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations)
-        .at(Left)
-        .input()
-        .at(Right)
-        .input();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// GraphBuilder, Async left, Sync right
-
-#[test]
-fn async_left_sync_right_sync_output() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap()
-        .at(Right)
-        .input()
-        .output();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// GraphBuilder, Sync left, Async right
-
-#[test]
-fn sync_left_async_right_sync_output() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).at(Left).input();
-    let node = MockParent.via(node.at(Right)).unwrap().output();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// GraphBuilder, Both Async inputs
-
-#[test]
-fn async_async_sync_output() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap();
-    let node = MockParent.via(node.at(Right)).unwrap().output();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// Upstream, biunion consumed as parent
-
-#[test]
-fn sync_sync_deferred_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations)
-        .at(Left)
-        .input()
-        .at(Right)
-        .input();
+    let node = node(&mut reservations);
     assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
+}
+
+/// Every kind of input on either side, connected in any order.
+#[test]
+fn a_biunion_builds_however_it_is_connected() {
+    // One way per line: left then right, or right then left, and the output before or after.
+    builds(|r| deferred!(r).at(Left).input().at(Right).input());
+    builds(|r| deferred!(r).at(Left).input().at(Right).input().output());
+    builds(|r| deferred!(r).output().at(Right).input().at(Left).input());
+
+    builds(|r| owned_left(deferred!(r)).at(Right).input());
+    builds(|r| owned_left(deferred!(r)).at(Right).input().output());
+    builds(|r| owned_right(deferred!(r).at(Left).input()));
+    builds(|r| owned_right(deferred!(r).at(Left).input()).output());
+    builds(|r| owned_right(deferred!(r)).at(Left).input().output());
+
+    builds(|r| owned_right(owned_left(deferred!(r))));
+    builds(|r| owned_right(owned_left(deferred!(r))).output());
+    builds(|r| owned_left(owned_right(deferred!(r))).output());
+    builds(|r| owned_right(owned_left(deferred!(r).output())));
+
+    builds_as_parent(|r| deferred!(r).at(Left).input().at(Right).input());
+    builds_as_parent(|r| owned_left(deferred!(r)).at(Right).input());
+    builds_as_parent(|r| owned_right(deferred!(r).at(Left).input()));
+    builds_as_parent(|r| owned_right(owned_left(deferred!(r))));
+}
+
+#[test]
+fn a_parent_that_fails_to_build_fails_the_biunion() {
+    fails_to_build(|reservations| {
+        let node = Fails.via(deferred!(reservations).at(Left)).unwrap();
+        node.at(Right).input()
+    });
+    fails_to_build(|reservations| {
+        let node = Fails.via(deferred!(reservations).at(Right)).unwrap();
+        node.at(Left).input()
+    });
 }
 
 /// Its owner's edge gets what it outputs, at most its output budget per poll.
@@ -208,117 +243,6 @@ fn an_owned_biunion_feeds_its_owner_within_its_budget() {
 }
 
 #[test]
-fn async_async_deferred_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap();
-    let node = MockParent.via(node.at(Right)).unwrap();
-    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
-}
-
-// Wiring order, right resolved before left
-
-#[test]
-fn right_async_then_left_sync() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Right))
-        .unwrap()
-        .at(Left)
-        .input()
-        .output();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-#[test]
-fn right_async_then_left_async() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Right))
-        .unwrap();
-    let node = MockParent.via(node.at(Left)).unwrap().output();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// GraphBuilder, Deferred sinks with async inputs
-
-#[test]
-fn async_left_sync_right_deferred_sink() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap()
-        .at(Right)
-        .input();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-#[test]
-fn sync_left_async_right_deferred_sink() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).at(Left).input();
-    let node = MockParent.via(node.at(Right)).unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-#[test]
-fn async_async_deferred_sink() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap();
-    let node = MockParent.via(node.at(Right)).unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// Upstream, mixed async inputs consumed as parent
-
-#[test]
-fn async_left_sync_right_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).at(Left))
-        .unwrap()
-        .at(Right)
-        .input();
-    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
-}
-
-#[test]
-fn sync_left_async_right_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).at(Left).input();
-    let node = MockParent.via(node.at(Right)).unwrap();
-    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 4);
-}
-
-// Wiring order, output before inputs
-
-#[test]
-fn output_then_sync_inputs() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations)
-        .output()
-        .at(Right)
-        .input()
-        .at(Left)
-        .input();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-#[test]
-fn output_then_async_inputs() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).output();
-    let node = MockParent.via(node.at(Left)).unwrap();
-    let node = MockParent.via(node.at(Right)).unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 4);
-}
-
-// Input slots are reserved at mint
-
-#[test]
 fn a_minted_biunion_never_built_leaves_its_slots_empty() {
     let mut reservations = Reservations::new();
     let _orphan = deferred!(&mut reservations);
@@ -338,7 +262,7 @@ fn inputs_build_into_the_slots_reserved_at_mint() {
         .at(Right)
         .input();
     // `first`'s sides resolve after `second` exists: one Async, one Sync.
-    let first = MockParent.via(first.at(Right)).unwrap().at(Left).input();
+    let first = Builds.via(first.at(Right)).unwrap().at(Left).input();
     let mut graph = reservations.local();
     GraphBuilder::build(Box::new(second), &mut graph).unwrap();
     // Left and right reserved first (0, 1); work and output made at build.
@@ -416,7 +340,7 @@ fn delivered_from_a_parent_in_one_round(budget: Budget) -> usize {
         BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
     >::with_options(mock_factory(), &mut reservations, options);
     let node = PushingParent.via(node.at(Left)).unwrap();
-    let mut node = MockParent.via(node.at(Right)).unwrap().output();
+    let mut node = Builds.via(node.at(Right)).unwrap().output();
     let downstream = Receiver::new();
     node.pushes(&downstream).unwrap();
     let mut runtime = built(node, reservations);
@@ -488,4 +412,70 @@ fn the_built_biunion_uses_its_budget() {
     assert_eq!(delivered_in_one_round(input), 1);
     let output = Budget::default().output(NonZeroUsize::MIN);
     assert_eq!(delivered_in_one_round(output), 1);
+}
+
+thread_local! {
+    /// The wakers that the last routine was built with. A factory is [Send] and they are not, so it
+    /// can't hand them out itself.
+    static WAKERS: RefCell<Option<Wakers<Inputs<LocalWaker>>>> = const { RefCell::new(None) };
+}
+
+/// The routine's wakers wake the phase they are named for, and so do those of the phases, which pass
+/// a Flush from either side on from one to the next.
+#[test]
+fn each_waker_wakes_its_own_phase() {
+    let mut reservations = Reservations::new();
+    let node = Biunion::<
+        _,
+        _,
+        _,
+        BiunionConstraint<usize, usize, usize, Trackable<&'static str>, TestThread, _>,
+    >::deferred(
+        |wakers: Wakers<Inputs<LocalWaker>>| {
+            WAKERS.set(Some(Wakers {
+                input: Inputs {
+                    left: wakers.input.left.clone(),
+                    right: wakers.input.right.clone(),
+                },
+                work: wakers.work.clone(),
+                output: wakers.output.clone(),
+            }));
+            MockBiunion::new(wakers)
+        },
+        &mut reservations,
+    )
+    .at(Left)
+    .input()
+    .at(Right)
+    .input();
+    let mut to_left: Box<WorkSink> = Get::<WorkSink, Left>::get(&node).unwrap();
+    let mut to_right: Box<WorkSink> = Get::<WorkSink, Right>::get(&node).unwrap();
+    let mut graph = reservations.local();
+    GraphBuilder::build(Box::new(node), &mut graph).unwrap();
+    let (mut runtime, mut consumer) = graph.finish().unwrap();
+    let wakers = WAKERS.take().unwrap();
+    let (left, right, work, output) = (0, 1, 2, 3);
+    consumer.woken();
+
+    wakers.input.left.wake();
+    assert_eq!(consumer.woken(), [left]);
+    wakers.input.right.wake();
+    assert_eq!(consumer.woken(), [right]);
+    wakers.work.wake.local.wake();
+    assert_eq!(consumer.woken(), [work]);
+    wakers.output.wake();
+    assert_eq!(consumer.woken(), [output]);
+
+    for (side, upstream) in [(left, &mut to_left), (right, &mut to_right)] {
+        upstream.push(Message::Flush("f".into())).unwrap();
+        assert_eq!(consumer.woken(), [side]);
+        let _ = poll(&mut runtime, side).unwrap();
+        assert_eq!(consumer.woken(), [work]);
+        let _ = poll(&mut runtime, work).unwrap();
+        assert_eq!(consumer.woken(), [output]);
+        let _ = poll(&mut runtime, output).unwrap();
+        let mut woken = consumer.woken();
+        woken.sort();
+        assert_eq!(woken, [left, right, work]);
+    }
 }

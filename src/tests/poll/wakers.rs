@@ -5,7 +5,7 @@ use crate::biunion::Inputs;
 use crate::error::Error;
 use crate::poll;
 use crate::poll::{Context, Wakers};
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::{DEADLINE, ends};
 use crate::thread::Join;
 use crate::wake::LocalWaker;
 use crate::wake::Waker;
@@ -107,50 +107,52 @@ fn probe(
 
 #[test]
 fn a_line_routine_is_polled_with_its_work_waker() {
-    let _deadline = deadline(DEADLINE);
-    let seen = Arc::new(AtomicU8::new(UNPOLLED));
-    let record = seen.clone();
-    let mut thread = poll::Thread::<IoThread>::new();
-    let node = thread
-        .line(move |wakers: Wakers| Probe {
-            work: wakers.work.wake,
-            seen: record,
-        })
-        .input();
-    let writer = node.writer().unwrap();
-    thread.add(node);
-    assert_eq!(probe(thread, writer, None, &seen), SAME);
-}
-
-#[test]
-fn a_biunion_routine_is_polled_with_its_work_waker() {
-    let _deadline = deadline(DEADLINE);
-    for left in [true, false] {
+    ends(|| {
         let seen = Arc::new(AtomicU8::new(UNPOLLED));
         let record = seen.clone();
         let mut thread = poll::Thread::<IoThread>::new();
         let node = thread
-            .biunion(move |wakers: Wakers<Inputs<LocalWaker>>| Probe {
+            .line(move |wakers: Wakers| Probe {
                 work: wakers.work.wake,
                 seen: record,
             })
-            .at(biunion::Left)
-            .input()
-            .at(biunion::Right)
             .input();
-        let left_writer = node.at_ref(biunion::Left).writer().unwrap();
-        let right_writer = node.at_ref(biunion::Right).writer().unwrap();
+        let writer = node.writer().unwrap();
         thread.add(node);
-        let (writer, idle) = match left {
-            true => (left_writer, right_writer),
-            false => (right_writer, left_writer),
-        };
-        let saw = probe(thread, writer, Some(idle), &seen);
-        assert_eq!(
-            saw,
-            SAME,
-            "fed on the {} side",
-            if left { "left" } else { "right" }
-        );
-    }
+        assert_eq!(probe(thread, writer, None, &seen), SAME);
+    })
+}
+
+#[test]
+fn a_biunion_routine_is_polled_with_its_work_waker() {
+    ends(|| {
+        for left in [true, false] {
+            let seen = Arc::new(AtomicU8::new(UNPOLLED));
+            let record = seen.clone();
+            let mut thread = poll::Thread::<IoThread>::new();
+            let node = thread
+                .biunion(move |wakers: Wakers<Inputs<LocalWaker>>| Probe {
+                    work: wakers.work.wake,
+                    seen: record,
+                })
+                .at(biunion::Left)
+                .input()
+                .at(biunion::Right)
+                .input();
+            let left_writer = node.at_ref(biunion::Left).writer().unwrap();
+            let right_writer = node.at_ref(biunion::Right).writer().unwrap();
+            thread.add(node);
+            let (writer, idle) = match left {
+                true => (left_writer, right_writer),
+                false => (right_writer, left_writer),
+            };
+            let saw = probe(thread, writer, Some(idle), &seen);
+            assert_eq!(
+                saw,
+                SAME,
+                "fed on the {} side",
+                if left { "left" } else { "right" }
+            );
+        }
+    })
 }

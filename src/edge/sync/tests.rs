@@ -44,7 +44,7 @@ pub(crate) fn join_within<T>(handle: thread::JoinHandle<T>) -> T {
     handle.join().unwrap()
 }
 
-fn is_closed<T>(result: Result<T, Error>) -> bool {
+pub(crate) fn is_closed<T>(result: Result<T, Error>) -> bool {
     matches!(result, Err(e) if e.is_closed())
 }
 

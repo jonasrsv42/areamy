@@ -1,16 +1,15 @@
 //! Errors a routine returns: passed through, except `Closed`, which is a bug.
 
+use crate::edge::sync::tests::join_within;
 use crate::error::{Error, ErrorKind};
 use crate::poll;
 use crate::poll::{Context, Wakers};
-use crate::tests::support::{DEADLINE, deadline};
 use crate::wake::LocalWaker;
-use crate::work;
-use crate::{Accept, DefaultThread, Message, Pushable, Pushes, Streams, ThreadBundle, Writes};
+use crate::{Accept, Message, Pushable, Writes};
 use crate::{closed, fatal};
-use std::sync::mpsc;
+use std::thread;
 
-use super::mock::{Double, IoThread};
+use super::mock::IoThread;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Call {
@@ -69,12 +68,11 @@ impl crate::Poll for Failing {
 
 impl poll::LineRoutine<usize, usize> for Failing {}
 
-/// The kinds of the errors the threads end with, after feeding a [Failing] one message.
-fn ends_with(at: Call, fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
-    let mut async_thread = poll::Thread::<IoThread>::new();
-    let node = async_thread
+/// The error a poll thread ends with, after feeding a [Failing] one message. Its input stays open,
+/// so that it can only end by the error.
+fn ends_with(at: Call, fail: fn() -> Error) -> Result<Error, Error> {
+    let mut thread = poll::Thread::<IoThread>::new();
+    let node = thread
         .line(move |wakers: Wakers| Failing {
             work: wakers.work.wake.local,
             output: wakers.output,
@@ -82,50 +80,37 @@ fn ends_with(at: Call, fail: fn() -> Error) -> Result<Vec<ErrorKind>, Error> {
             fail,
         })
         .input();
-    writer_node.pushes(&node)?;
-    async_thread.add(node);
-
-    let (failed, on_failure) = mpsc::channel();
-    let mut bundle = ThreadBundle::new();
-    bundle
-        .add(writer_node.stream::<DefaultThread>())
-        .add(async_thread)
-        .on_first_error(move |_| {
-            let _ = failed.send(());
-        });
-    std::thread::scope(|s| {
-        let handle = bundle.start(s);
-        writer.push(Message::Data(1))?;
-        if at == Call::Flush {
-            writer.push(Message::Flush("flush".into()))?;
-        }
-        // Close only once the routine failed: closing first would end the node unpolled.
-        let _ = on_failure.recv_timeout(DEADLINE / 2);
-        drop(writer);
-        let errors = handle.join().errors();
-        Ok(errors.into_iter().map(|error| error.kind).collect())
-    })
+    let mut writer = node.writer()?;
+    thread.add(node);
+    writer.push(Message::Data(1))?;
+    if at == Call::Flush {
+        writer.push(Message::Flush("flush".into()))?;
+    }
+    let ended = join_within(thread::spawn(move || thread.run()));
+    Ok(ended.unwrap_err())
 }
 
 #[test]
 fn a_routines_error_ends_its_thread_unchanged() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let kinds = ends_with(Call::Poll, || fatal!("routine broke"))?;
-    assert!(
-        matches!(&kinds[..], [ErrorKind::Fatal(message)] if message == "routine broke"),
-        "{kinds:?}"
-    );
+    for at in [Call::TrySend, Call::Next, Call::Flush, Call::Poll] {
+        let error = ends_with(at, || fatal!("routine broke"))?;
+        assert!(
+            matches!(&error.kind, ErrorKind::Fatal(message) if message == "routine broke"),
+            "{at:?}: {error}"
+        );
+    }
     Ok(())
 }
 
-/// One test per call, so that a hang names it too.
+/// The error names the routine, and still points to where it returned `Closed`. One test per call, so
+/// that a hang names it too.
 fn closed_is_fatal(at: Call) -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let kinds = ends_with(at, || closed!())?;
+    let error = ends_with(at, || closed!())?;
     assert!(
-        matches!(&kinds[..], [ErrorKind::Fatal(message)] if message.contains("Failing")),
-        "{at:?}: {kinds:?}"
+        matches!(&error.kind, ErrorKind::Fatal(message) if message.contains("Failing")),
+        "{at:?}: {error}"
     );
+    assert!(error.location.file.ends_with("poll/errors.rs"), "{error}");
     Ok(())
 }
 

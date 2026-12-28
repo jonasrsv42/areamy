@@ -67,7 +67,7 @@ mod tests {
     use crate::poll;
     use crate::poll::future::{Input, Receiver, Sender};
     use crate::poll::{Either, race};
-    use crate::tests::support::{DEADLINE, deadline};
+    use crate::tests::support::ends;
     use crate::thread::ThreadBundle;
     use crate::{
         At, Closeable, Message, Pushable, Pushes, Trackable, Writes, biunion as biu, sync,
@@ -79,59 +79,60 @@ mod tests {
     /// as the contract asks, so each segment ends clean and the next starts fresh.
     #[test]
     fn a_racing_routine_drains_the_other_side_to_its_flush() {
-        let _deadline = deadline(DEADLINE);
-        let mut thread = poll::Thread::<BiunionFutureThread>::new();
-        let mut node = thread
-            .biunion(
-                |Inputs { left, right }: Inputs<Receiver<_>>, output: Sender<_>| async move {
-                    let other = loop {
-                        match race(left.recv(), right.recv()).await {
-                            Either::Left(item) => match item? {
-                                Input::Data(value) => output.send(value).await?,
-                                Input::Flush => break &right,
-                            },
-                            Either::Right(item) => match item? {
-                                Input::Data(value) => output.send(value).await?,
-                                Input::Flush => break &left,
-                            },
+        ends(|| {
+            let mut thread = poll::Thread::<BiunionFutureThread>::new();
+            let mut node = thread
+                .biunion(
+                    |Inputs { left, right }: Inputs<Receiver<_>>, output: Sender<_>| async move {
+                        let other = loop {
+                            match race(left.recv(), right.recv()).await {
+                                Either::Left(item) => match item? {
+                                    Input::Data(value) => output.send(value).await?,
+                                    Input::Flush => break &right,
+                                },
+                                Either::Right(item) => match item? {
+                                    Input::Data(value) => output.send(value).await?,
+                                    Input::Flush => break &left,
+                                },
+                            }
+                        };
+                        while let Input::Data(value) = other.recv().await? {
+                            output.send(value).await?;
                         }
-                    };
-                    while let Input::Data(value) = other.recv().await? {
-                        output.send(value).await?;
-                    }
-                    Ok(())
-                },
-            )
-            .at(biu::Left)
-            .input()
-            .at(biu::Right)
-            .input()
-            .output();
+                        Ok(())
+                    },
+                )
+                .at(biu::Left)
+                .input()
+                .at(biu::Right)
+                .input()
+                .output();
 
-        let mut left_input = node.at_ref(biu::Left).writer().unwrap();
-        let mut right_input = node.at_ref(biu::Right).writer().unwrap();
-        let output = sync::Receiver::new();
-        node.pushes(&output).unwrap();
-        thread.add(node);
-        let mut bundle = ThreadBundle::new();
-        bundle.add(thread);
+            let mut left_input = node.at_ref(biu::Left).writer().unwrap();
+            let mut right_input = node.at_ref(biu::Right).writer().unwrap();
+            let output = sync::Receiver::new();
+            node.pushes(&output).unwrap();
+            thread.add(node);
+            let mut bundle = ThreadBundle::new();
+            bundle.add(thread);
 
-        std::thread::scope(|s| {
-            let handle = bundle.start(s);
-            for segment in 0..2 {
-                left_input.push(Message::Data(segment)).unwrap();
-                left_input
-                    .push(Message::Flush(Trackable::new("f")))
-                    .unwrap();
-                assert_eq!(output.read_front().unwrap(), Message::Data(segment));
-                assert_eq!(
-                    output.read_front().unwrap(),
-                    Message::Flush(Trackable::new("f"))
-                );
-            }
-            left_input.close().unwrap();
-            right_input.close().unwrap();
-            assert!(handle.join().errors().is_empty());
-        });
+            std::thread::scope(|s| {
+                let handle = bundle.start(s);
+                for segment in 0..2 {
+                    left_input.push(Message::Data(segment)).unwrap();
+                    left_input
+                        .push(Message::Flush(Trackable::new("f")))
+                        .unwrap();
+                    assert_eq!(output.read_front().unwrap(), Message::Data(segment));
+                    assert_eq!(
+                        output.read_front().unwrap(),
+                        Message::Flush(Trackable::new("f"))
+                    );
+                }
+                left_input.close().unwrap();
+                right_input.close().unwrap();
+                assert!(handle.join().errors().is_empty());
+            });
+        })
     }
 }

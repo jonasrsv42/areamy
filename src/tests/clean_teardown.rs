@@ -4,7 +4,7 @@ use crate::error::{Error, ErrorKind};
 use crate::node::line::poll::routine::tests::MockLine;
 use crate::poll::thread::Thread;
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::thread::Join;
 use crate::work;
 use crate::{
@@ -76,52 +76,53 @@ impl LineRoutine<usize, usize> for PassThrough {}
 
 #[test]
 fn middle_thread_error_does_not_deadlock_drain() {
-    let _deadline = deadline(DEADLINE);
-    let mut middle = work::Line::of(FailingMiddle);
-    let sink_node = work::Line::of(PassThrough::new());
+    ends(|| {
+        let mut middle = work::Line::of(FailingMiddle);
+        let sink_node = work::Line::of(PassThrough::new());
 
-    let writer = middle.writer().unwrap();
-    middle.pushes(&sink_node).unwrap();
+        let writer = middle.writer().unwrap();
+        middle.pushes(&sink_node).unwrap();
 
-    let middle_thread = middle.stream::<MiddleThread>();
+        let middle_thread = middle.stream::<MiddleThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(middle_thread);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(middle_thread);
 
-    let reader = sink_node.reader().unwrap();
-    let mut io = LineIo::new(writer, reader);
+        let reader = sink_node.reader().unwrap();
+        let mut io = LineIo::new(writer, reader);
 
-    std::thread::scope(|s| {
-        let bundle_handle = bundle.start(s);
+        std::thread::scope(|s| {
+            let bundle_handle = bundle.start(s);
 
-        // Drain in a scoped helper thread so the main thread can join the bundle.
-        let drain_handle = s.spawn(move || {
-            loop {
-                match io.read() {
-                    Ok(_) => continue,
-                    Err(e) if matches!(e.kind, ErrorKind::Closed) => break Ok::<(), Error>(()),
-                    Err(other) => break Err(other),
+            // Drain in a scoped helper thread so the main thread can join the bundle.
+            let drain_handle = s.spawn(move || {
+                loop {
+                    match io.read() {
+                        Ok(_) => continue,
+                        Err(e) if matches!(e.kind, ErrorKind::Closed) => break Ok::<(), Error>(()),
+                        Err(other) => break Err(other),
+                    }
                 }
-            }
+            });
+
+            let joins = bundle_handle.join();
+            let drain_result = drain_handle.join().expect("drain helper panicked");
+
+            // Middle errored, so we expect Join::Error there; the
+            // property under test is that the bundle returned at all.
+            assert_eq!(joins.len(), 1);
+            assert!(
+                matches!(&joins[0], Join::Error(_)),
+                "expected Join::Error for the failing middle thread, got {:?}",
+                joins[0]
+            );
+            assert!(
+                drain_result.is_ok(),
+                "drain failed: {:?}",
+                drain_result.err()
+            );
         });
-
-        let joins = bundle_handle.join();
-        let drain_result = drain_handle.join().expect("drain helper panicked");
-
-        // Middle errored, so we expect Join::Error there; the
-        // property under test is that the bundle returned at all.
-        assert_eq!(joins.len(), 1);
-        assert!(
-            matches!(&joins[0], Join::Error(_)),
-            "expected Join::Error for the failing middle thread, got {:?}",
-            joins[0]
-        );
-        assert!(
-            drain_result.is_ok(),
-            "drain failed: {:?}",
-            drain_result.err()
-        );
-    });
+    })
 }
 
 /// Cross-thread sync → poll teardown.
@@ -138,26 +139,27 @@ fn middle_thread_error_does_not_deadlock_drain() {
 /// forever.
 #[test]
 fn poll_thread_does_not_deadlock_when_sync_input_drops() {
-    let _deadline = deadline(DEADLINE);
-    let mut thread = Thread::<PollThread>::new();
-    let node = thread.line(MockLine::new).input().output();
+    ends(|| {
+        let mut thread = Thread::<PollThread>::new();
+        let node = thread.line(MockLine::new).input().output();
 
-    let input = node.writer().unwrap();
+        let input = node.writer().unwrap();
 
-    thread.add(node);
-    std::thread::scope(|s| {
-        let handle = thread.start(s);
+        thread.add(node);
+        std::thread::scope(|s| {
+            let handle = thread.start(s);
 
-        // Producer dies without calling close().
-        drop(input);
+            // Producer dies without calling close().
+            drop(input);
 
-        let join = handle.join();
-        assert!(
-            matches!(join, Join::Ok),
-            "expected Join::Ok, got {:?}",
-            join
-        );
-    });
+            let join = handle.join();
+            assert!(
+                matches!(join, Join::Ok),
+                "expected Join::Ok, got {:?}",
+                join
+            );
+        });
+    })
 }
 
 // ---- shared routines for the topology tests below ----
@@ -207,60 +209,61 @@ impl BifurcationRoutine<usize, usize, usize> for Tee {}
 /// the bifurcation and both consumer threads exit cleanly.
 #[test]
 fn fan_out_bifurcation_into_two_consumer_threads() {
-    let _deadline = deadline(DEADLINE);
-    let mut tee = work::Bifurcation::of(Tee::new());
-    let mut consumer_a = work::Line::of(PassThrough::new());
-    let mut consumer_b = work::Line::of(PassThrough::new());
+    ends(|| {
+        let mut tee = work::Bifurcation::of(Tee::new());
+        let mut consumer_a = work::Line::of(PassThrough::new());
+        let mut consumer_b = work::Line::of(PassThrough::new());
 
-    let mut writer = tee.writer().unwrap();
+        let mut writer = tee.writer().unwrap();
 
-    tee.at_mut(bifurcation::Left).pushes(&consumer_a).unwrap();
-    tee.at_mut(bifurcation::Right).pushes(&consumer_b).unwrap();
+        tee.at_mut(bifurcation::Left).pushes(&consumer_a).unwrap();
+        tee.at_mut(bifurcation::Right).pushes(&consumer_b).unwrap();
 
-    let output_a: Receiver<Message<usize>> = Receiver::new();
-    let output_b: Receiver<Message<usize>> = Receiver::new();
-    consumer_a.pushes(&output_a).unwrap();
-    consumer_b.pushes(&output_b).unwrap();
+        let output_a: Receiver<Message<usize>> = Receiver::new();
+        let output_b: Receiver<Message<usize>> = Receiver::new();
+        consumer_a.pushes(&output_a).unwrap();
+        consumer_b.pushes(&output_b).unwrap();
 
-    let producer_thread = tee.stream::<ProducerThread>();
-    let consumer_a_thread = consumer_a.stream::<Consumer1>();
-    let consumer_b_thread = consumer_b.stream::<Consumer2>();
+        let producer_thread = tee.stream::<ProducerThread>();
+        let consumer_a_thread = consumer_a.stream::<Consumer1>();
+        let consumer_b_thread = consumer_b.stream::<Consumer2>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle
-        .add(producer_thread)
-        .add(consumer_a_thread)
-        .add(consumer_b_thread);
+        let mut bundle = ThreadBundle::new();
+        bundle
+            .add(producer_thread)
+            .add(consumer_a_thread)
+            .add(consumer_b_thread);
 
-    std::thread::scope(|s| {
-        let handle = bundle.start(s);
+        std::thread::scope(|s| {
+            let handle = bundle.start(s);
 
-        for v in 0..4 {
-            writer.push(Message::Data(v)).unwrap();
-        }
-        writer.close().unwrap();
-
-        let drain = |rx: Receiver<Message<usize>>| -> Vec<usize> {
-            let mut got = Vec::new();
-            loop {
-                match rx.read_front() {
-                    Ok(Message::Data(v)) => got.push(v),
-                    Ok(_) => continue,
-                    Err(e) if matches!(e.kind, ErrorKind::Closed) => break,
-                    Err(other) => panic!("unexpected drain error: {:?}", other),
-                }
+            for v in 0..4 {
+                writer.push(Message::Data(v)).unwrap();
             }
-            got
-        };
-        let a = drain(output_a);
-        let b = drain(output_b);
-        let joins = handle.join();
+            writer.close().unwrap();
 
-        assert_eq!(a, vec![0, 1, 2, 3]);
-        assert_eq!(b, vec![0, 1, 2, 3]);
-        assert_eq!(joins.len(), 3);
-        for j in joins.iter() {
-            assert!(matches!(j, Join::Ok), "expected Join::Ok, got {:?}", j);
-        }
-    });
+            let drain = |rx: Receiver<Message<usize>>| -> Vec<usize> {
+                let mut got = Vec::new();
+                loop {
+                    match rx.read_front() {
+                        Ok(Message::Data(v)) => got.push(v),
+                        Ok(_) => continue,
+                        Err(e) if matches!(e.kind, ErrorKind::Closed) => break,
+                        Err(other) => panic!("unexpected drain error: {:?}", other),
+                    }
+                }
+                got
+            };
+            let a = drain(output_a);
+            let b = drain(output_b);
+            let joins = handle.join();
+
+            assert_eq!(a, vec![0, 1, 2, 3]);
+            assert_eq!(b, vec![0, 1, 2, 3]);
+            assert_eq!(joins.len(), 3);
+            for j in joins.iter() {
+                assert!(matches!(j, Join::Ok), "expected Join::Ok, got {:?}", j);
+            }
+        });
+    })
 }

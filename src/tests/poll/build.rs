@@ -4,7 +4,7 @@ use crate::edge::sync::tests::join_within;
 use crate::error::Error;
 use crate::poll;
 use crate::signal::Trackable;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::thread::Join;
 use crate::work;
 use crate::{Closeable, Message, Pushable, Tees, Via, Writes};
@@ -15,25 +15,26 @@ use crate::poll::Upstream;
 /// Nodes mint in any order: none holds the thread borrow. A poll node with `.output()` tees.
 #[test]
 fn mint_then_wire() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut thread = poll::Thread::<IoThread>::new();
-    let a = thread.line(PollDouble::new);
-    let b = thread.line(PollDouble::new);
-    let c = thread.line(PollDouble::new);
+    ends(|| {
+        let mut thread = poll::Thread::<IoThread>::new();
+        let a = thread.line(PollDouble::new);
+        let b = thread.line(PollDouble::new);
+        let c = thread.line(PollDouble::new);
 
-    let a = a.input();
-    let mut writer = a.writer()?;
-    let mut tail = a.via(b)?.via(c)?.output();
-    let mut reader = tail.tee()?;
-    thread.add(tail);
+        let a = a.input();
+        let mut writer = a.writer()?;
+        let mut tail = a.via(b)?.via(c)?.output();
+        let mut reader = tail.tee()?;
+        thread.add(tail);
 
-    std::thread::scope(|s| -> Result<(), Error> {
-        let handle = thread.start(s);
-        writer.push(Message::Data(1))?;
-        assert_eq!(reader.read()?, Message::Data(8));
-        writer.close()?;
-        assert!(matches!(handle.join(), Join::Ok));
-        Ok(())
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = thread.start(s);
+            writer.push(Message::Data(1))?;
+            assert_eq!(reader.read()?, Message::Data(8));
+            writer.close()?;
+            assert!(matches!(handle.join(), Join::Ok));
+            Ok(())
+        })
     })
 }
 
@@ -93,8 +94,9 @@ fn optional_stage(stage: bool) -> Result<usize, Error> {
 
 #[test]
 fn optional_upstream_stage() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    assert_eq!(optional_stage(false)?, 4);
-    assert_eq!(optional_stage(true)?, 8);
-    Ok(())
+    ends(|| {
+        assert_eq!(optional_stage(false)?, 4);
+        assert_eq!(optional_stage(true)?, 8);
+        Ok(())
+    })
 }

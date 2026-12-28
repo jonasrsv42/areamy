@@ -113,45 +113,50 @@ where
 mod tests {
     use super::*;
     use crate::node::line::routine::tests::MockLine;
+    use crate::tests::support::ends;
     use crate::work;
     use crate::{Reads, Writes};
 
     #[test]
     fn readers_line_objects() {
-        let line = work::Line::of(MockLine::new());
-        let writer = line.writer().unwrap();
-        let reader = line.reader().unwrap();
+        ends(|| {
+            let line = work::Line::of(MockLine::new());
+            let writer = line.writer().unwrap();
+            let reader = line.reader().unwrap();
 
-        let mut io = LineIo::new(writer, reader);
+            let mut io = LineIo::new(writer, reader);
 
-        io.push(Message::Data(1)).unwrap();
-        io.push(Message::Data(2)).unwrap();
+            io.push(Message::Data(1)).unwrap();
+            io.push(Message::Data(2)).unwrap();
 
-        assert_eq!(io.read().unwrap(), Message::Data(2));
-        assert_eq!(io.read().unwrap(), Message::Data(6));
+            assert_eq!(io.read().unwrap(), Message::Data(2));
+            assert_eq!(io.read().unwrap(), Message::Data(6));
 
-        // Reset processing
-        io.push(Message::Flush("hi".into())).unwrap();
-        // Read the Flush
-        io.read().unwrap();
+            // Reset processing
+            io.push(Message::Flush("hi".into())).unwrap();
+            // Read the Flush
+            io.read().unwrap();
 
-        io.push(Message::Data(2)).unwrap();
-        assert_eq!(io.read().unwrap(), Message::Data(4));
+            io.push(Message::Data(2)).unwrap();
+            assert_eq!(io.read().unwrap(), Message::Data(4));
+        });
     }
 
     #[test]
     fn readers_line_mread() {
-        let line = work::Line::of(MockLine::new());
-        let writer = line.writer().unwrap();
-        let reader = line.reader().unwrap();
+        ends(|| {
+            let line = work::Line::of(MockLine::new());
+            let writer = line.writer().unwrap();
+            let reader = line.reader().unwrap();
 
-        let mut io = LineIo::new(writer, reader);
+            let mut io = LineIo::new(writer, reader);
 
-        io.push(Message::Data(1)).unwrap();
-        io.push(Message::Data(2)).unwrap();
+            io.push(Message::Data(1)).unwrap();
+            io.push(Message::Data(2)).unwrap();
 
-        let res: Vec<usize> = io.mark("unknown").unwrap();
+            let res: Vec<usize> = io.mark("unknown").unwrap();
 
-        assert_eq!(res, vec![2, 6]);
+            assert_eq!(res, vec![2, 6]);
+        });
     }
 }

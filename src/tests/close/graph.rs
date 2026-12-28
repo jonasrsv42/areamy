@@ -5,7 +5,7 @@ use crate::error::Error;
 use crate::poll;
 use crate::poll::future::{self, Input, Sender};
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::work;
 use crate::{Closeable, DefaultThread, Message, Pushable, Pushes, Streams, ThreadBundle, Writes};
 
@@ -60,9 +60,10 @@ fn run_once() -> Result<(), Error> {
 
 #[test]
 fn sync_to_async_flush_then_immediate_close() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    for _ in 0..10 {
-        run_once()?;
-    }
-    Ok(())
+    ends(|| {
+        for _ in 0..10 {
+            run_once()?;
+        }
+        Ok(())
+    })
 }

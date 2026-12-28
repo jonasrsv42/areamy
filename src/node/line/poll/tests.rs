@@ -5,23 +5,27 @@ use super::node::Line;
 use super::types::{LineConstraint, Types};
 use crate::edge::sync::Receiver;
 use crate::error::Error;
+use crate::fatal;
 use crate::graph::{Edge, Get, Out, Receivable, TryPushable};
 use crate::message::Message;
 use crate::node::line::poll::routine::tests::MockLine;
-use crate::poll::Budget;
 use crate::poll::context::mock::noop_context;
 use crate::poll::edge::{self, Async, Deferred, Direct, Null};
 use crate::poll::graph::Runtime;
 use crate::poll::graph::{Graph, GraphBuilder, Reservations};
 use crate::poll::traits::Upstream;
+use crate::poll::{Budget, Wakers};
 use crate::thread::{ThreadId, Threaded};
 use crate::wake::mock::noop_local_waker;
 use crate::{Pushable, Pushes, Trackable, Via, work};
+use core::cell::RefCell;
 use core::num::NonZeroUsize;
+
+use MockParent::{Builds, Fails};
 
 crate::thread_id!(TestThread);
 
-fn mock_factory() -> impl FnOnce(crate::poll::Wakers) -> MockLine + Send {
+fn mock_factory() -> impl FnOnce(Wakers) -> MockLine + Send {
     |wakers| MockLine::new(wakers)
 }
 
@@ -55,8 +59,11 @@ fn poll(
     node.pollable.poll(&mut noop_context())
 }
 
-/// Minimal Upstream that produces zero nodes of its own.
-struct MockParent;
+/// Minimal Upstream that produces zero nodes of its own, or fails to build.
+enum MockParent {
+    Builds,
+    Fails,
+}
 
 impl Threaded for MockParent {
     type ThreadId = TestThread;
@@ -72,7 +79,31 @@ impl Upstream<'static> for MockParent {
         _edge: edge::Sender<Message<usize>>,
         _graph: &mut Graph<'static, TestThread>,
     ) -> Result<(), Error> {
-        Ok(())
+        match *self {
+            Builds => Ok(()),
+            Fails => Err(fatal!("no parent")),
+        }
+    }
+}
+
+/// Builds `node`, once as the end of the graph and once as a parent itself: both must fail with the
+/// error of its parent that [Fails].
+#[track_caller]
+fn fails_to_build<N>(node: impl Fn(&mut Reservations<TestThread>) -> N)
+where
+    N: GraphBuilder<'static, TestThread>
+        + Upstream<'static, Message = Message<usize>, ThreadId = TestThread>,
+{
+    let mut reservations = Reservations::new();
+    let end = Box::new(node(&mut reservations));
+    let parent = Box::new(node(&mut reservations));
+    let mut graph = reservations.local();
+    let (sender, _owner) = edge::channel(noop_local_waker(), None);
+    let as_end = GraphBuilder::build(end, &mut graph);
+    let as_parent = Upstream::build(parent, sender, &mut graph);
+    for built in [as_end, as_parent] {
+        let error = built.unwrap_err();
+        assert!(error.to_string().contains("no parent"), "{error}");
     }
 }
 
@@ -96,74 +127,59 @@ fn same_thread_data_need_not_be_send<'params, T: Types<'params>>() {
     owned::<Line<'params, Async, Deferred, T>>();
 }
 
-// GraphBuilder, input first, then output
-
-#[test]
-fn input_sync_output_sync() {
+/// Builds a node connected in one of the ways that end the graph.
+#[track_caller]
+fn builds<N: GraphBuilder<'static, TestThread>>(
+    node: impl FnOnce(&mut Reservations<TestThread>) -> N,
+) {
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input().output();
+    let node = node(&mut reservations);
     assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
-#[test]
-fn input_sync_deferred_sink() {
+/// The same for a node that another one owns.
+#[track_caller]
+fn builds_as_parent<N>(node: impl FnOnce(&mut Reservations<TestThread>) -> N)
+where
+    N: Upstream<'static, Message = Message<usize>, ThreadId = TestThread>,
+{
     let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-// GraphBuilder, output first, then input
-
-#[test]
-fn output_sync_input_sync() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).output().input();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn output_sync_then_parent() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).output())
-        .unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-// GraphBuilder, async input via parent
-
-#[test]
-fn parent_output_sync() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations))
-        .unwrap()
-        .output();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn parent_deferred_sink() {
-    let mut reservations = Reservations::new();
-    let node = MockParent.via(deferred!(&mut reservations)).unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn multiple_parents_output_sync() {
-    let mut reservations = Reservations::new();
-    let node = MockParent.via(deferred!(&mut reservations)).unwrap();
-    let node = MockParent.via(node).unwrap().output();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-// Upstream, consumed as parent
-
-#[test]
-fn sync_deferred_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input();
+    let node = node(&mut reservations);
     assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 3);
+}
+
+/// Every kind of input with every kind of output, connected in either order.
+#[test]
+fn a_line_builds_however_it_is_connected() {
+    let owned = |line| Builds.via(line).unwrap();
+    builds(|r| deferred!(r).input());
+    builds(|r| deferred!(r).input().output());
+    builds(|r| deferred!(r).output().input());
+    builds(|r| deferred!(r).input().sink(Null::new()));
+    builds(|r| deferred!(r).sink(Null::new()).input());
+
+    builds(|r| owned(deferred!(r)));
+    builds(|r| owned(deferred!(r)).output());
+    builds(|r| Builds.via(deferred!(r).output()).unwrap());
+    builds(|r| owned(deferred!(r)).sink(Null::new()));
+    builds(|r| Builds.via(deferred!(r).sink(Null::new())).unwrap());
+    builds(|r| Builds.via(owned(deferred!(r))).unwrap().output());
+
+    builds_as_parent(|r| deferred!(r).input());
+    builds_as_parent(|r| owned(deferred!(r)));
+}
+
+#[test]
+fn a_parent_that_fails_to_build_fails_the_node() {
+    // The first of the parents, or the last.
+    fails_to_build(|reservations| {
+        let node = Fails.via(deferred!(reservations)).unwrap();
+        Builds.via(node).unwrap()
+    });
+    fails_to_build(|reservations| {
+        let node = Builds.via(deferred!(reservations)).unwrap();
+        Fails.via(node).unwrap()
+    });
 }
 
 /// Its owner's edge gets what it outputs, at most its output budget per poll.
@@ -190,48 +206,6 @@ fn an_owned_node_feeds_its_owner_within_its_budget() {
     let _ = poll(&mut runtime, 2).unwrap();
     assert_eq!(owner.try_recv().unwrap(), Some(Message::Data(0)));
     assert_eq!(owner.try_recv().unwrap(), None);
-}
-
-#[test]
-fn async_deferred_as_parent() {
-    let mut reservations = Reservations::new();
-    let node = MockParent.via(deferred!(&mut reservations)).unwrap();
-    assert_eq!(built_as_parent(node, reservations).0.nodes.len(), 3);
-}
-
-// GraphBuilder, direct sink output
-
-#[test]
-fn input_sync_direct_sink() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).input().sink(Null::new());
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn parent_direct_sink() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations))
-        .unwrap()
-        .sink(Null::new());
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn direct_sink_before_input() {
-    let mut reservations = Reservations::new();
-    let node = deferred!(&mut reservations).sink(Null::new()).input();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
-}
-
-#[test]
-fn direct_sink_before_parent() {
-    let mut reservations = Reservations::new();
-    let node = MockParent
-        .via(deferred!(&mut reservations).sink(Null::new()))
-        .unwrap();
-    assert_eq!(built(node, reservations).nodes.len(), 3);
 }
 
 // Options reach the built phases
@@ -407,11 +381,62 @@ fn nodes_wired_out_of_mint_order_fill_every_slot() {
     let mut reservations = Reservations::new();
     let first = deferred!(&mut reservations);
     let second = deferred!(&mut reservations).input();
-    let first = MockParent.via(first).unwrap().output();
+    let first = Builds.via(first).unwrap().output();
     let mut graph = reservations.local();
     GraphBuilder::build(Box::new(second), &mut graph).unwrap();
     // The parented input lands in the slot reserved at mint, before `second`'s.
     GraphBuilder::build(Box::new(first), &mut graph).unwrap();
     let (runtime, _) = graph.finish().unwrap();
     assert_eq!(runtime.nodes.len(), 6);
+}
+
+thread_local! {
+    /// The wakers that the last routine was built with. A factory is [Send] and they are not, so it
+    /// can't hand them out itself.
+    static WAKERS: RefCell<Option<Wakers>> = const { RefCell::new(None) };
+}
+
+/// The routine's wakers wake the phase they are named for, and so do those of the phases, which pass
+/// a Flush on from one to the next.
+#[test]
+fn each_waker_wakes_its_own_phase() {
+    let mut reservations = Reservations::new();
+    let node =
+        Line::<_, _, LineConstraint<usize, usize, Trackable<&'static str>, TestThread, _>>::deferred(
+            |wakers: Wakers| {
+                WAKERS.set(Some(Wakers {
+                    input: wakers.input.clone(),
+                    work: wakers.work.clone(),
+                    output: wakers.output.clone(),
+                }));
+                MockLine::new(wakers)
+            },
+            &mut reservations,
+        )
+        .input();
+    let mut upstream: Box<WorkSink> = Get::get(&node).unwrap();
+    let mut graph = reservations.local();
+    GraphBuilder::build(Box::new(node), &mut graph).unwrap();
+    let (mut runtime, mut consumer) = graph.finish().unwrap();
+    let wakers = WAKERS.take().unwrap();
+    let (input, work, output) = (0, 1, 2);
+    consumer.woken();
+
+    wakers.input.wake();
+    assert_eq!(consumer.woken(), [input]);
+    wakers.work.wake.local.wake();
+    assert_eq!(consumer.woken(), [work]);
+    wakers.output.wake();
+    assert_eq!(consumer.woken(), [output]);
+
+    upstream.push(Message::Flush("f".into())).unwrap();
+    assert_eq!(consumer.woken(), [input]);
+    let _ = poll(&mut runtime, input).unwrap();
+    assert_eq!(consumer.woken(), [work]);
+    let _ = poll(&mut runtime, work).unwrap();
+    assert_eq!(consumer.woken(), [output]);
+    let _ = poll(&mut runtime, output).unwrap();
+    let mut woken = consumer.woken();
+    woken.sort();
+    assert_eq!(woken, [input, work]);
 }

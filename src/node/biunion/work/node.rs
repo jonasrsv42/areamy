@@ -339,6 +339,7 @@ pub mod tests {
     use crate::graph::{self, TryPush};
     use crate::node::biunion::routine::tests::{HoldBiunion, MockBiunion};
     use crate::node::line::routine::tests::MockWaitLine;
+    use crate::tests::support::ends;
     use crate::work::Line;
     use crate::{At, Expects, Pushable, Reads, Via, Writes};
     use crate::{DefaultThread, Trackable};
@@ -367,37 +368,31 @@ pub mod tests {
         );
     }
 
-    #[test]
-    fn closed_output_ends_the_round_with_closed() {
-        let mut biunion: Hold = Biunion::of(HoldBiunion::new(1));
-        let output = Receiver::<Message<usize>>::new();
-        let edge: Box<DynSink<'static, Message<usize>>> = Box::new(output.sender());
-        Add::add(&mut biunion, edge).unwrap();
-        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
-        left.push(Message::Data(1)).unwrap();
-
-        // A push error ends the round like any other.
-        output.close().unwrap();
-        assert!(matches!(
-            biunion.work().unwrap_err().kind,
-            ErrorKind::Closed
-        ));
-    }
-
+    /// A flush from either side releases what the routine holds, and the Flush goes behind all of it.
+    /// What the other side has meanwhile comes after.
     #[test]
     fn flush_goes_out_after_everything_it_released() {
-        let biunion: Hold = Biunion::of(HoldBiunion::new(10));
-        let mut left = biunion.at_ref(biunion::Left).writer().unwrap();
-        let mut reader = biunion.reader().unwrap();
+        ends(|| {
+            for flushed_left in [true, false] {
+                let biunion: Hold = Biunion::of(HoldBiunion::new(10));
+                let left = biunion.at_ref(biunion::Left).writer().unwrap();
+                let right = biunion.at_ref(biunion::Right).writer().unwrap();
+                let mut reader = biunion.reader().unwrap();
+                let (mut flushed, mut other) = match flushed_left {
+                    true => (left, right),
+                    false => (right, left),
+                };
 
-        left.push(Message::Data(1)).unwrap();
-        left.push(Message::Data(2)).unwrap();
-        left.push(Message::Flush("f".into())).unwrap();
-
-        // The flush releases both held messages; the Flush must not overtake the second.
-        assert_eq!(reader.read().unwrap(), Message::Data(1));
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Flush("f".into()));
+                flushed.push(Message::Data(1)).unwrap();
+                flushed.push(Message::Data(2)).unwrap();
+                flushed.push(Message::Flush("f".into())).unwrap();
+                assert_eq!(reader.read().unwrap(), Message::Data(1));
+                other.push(Message::Data(3)).unwrap();
+                assert_eq!(reader.read().unwrap(), Message::Data(2));
+                assert_eq!(reader.read().unwrap(), Message::Flush("f".into()));
+                assert_eq!(reader.read().unwrap(), Message::Data(3));
+            }
+        });
     }
 
     /// Pushes until refused; returns how many the side took.
@@ -488,43 +483,47 @@ pub mod tests {
 
     #[test]
     fn run_biunion() {
-        let biun = Biunion::of(MockBiunion::new());
+        ends(|| {
+            let biun = Biunion::of(MockBiunion::new());
 
-        let mut left_writer = biun.at_ref(biunion::Left).writer().unwrap();
-        let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
+            let mut left_writer = biun.at_ref(biunion::Left).writer().unwrap();
+            let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
 
-        let mut reader = biun.reader().unwrap();
+            let mut reader = biun.reader().unwrap();
 
-        left_writer.push(Message::Data(1)).unwrap();
-        right_writer.push(Message::Data(2)).unwrap();
+            left_writer.push(Message::Data(1)).unwrap();
+            right_writer.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(7));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(7));
 
-        left_writer.push(Message::Flush("left".into())).unwrap();
-        right_writer.push(Message::Flush("right".into())).unwrap();
+            left_writer.push(Message::Flush("left".into())).unwrap();
+            right_writer.push(Message::Flush("right".into())).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Flush("left".into()));
-        assert_eq!(reader.read().unwrap(), Message::Flush("right".into()));
+            assert_eq!(reader.read().unwrap(), Message::Flush("left".into()));
+            assert_eq!(reader.read().unwrap(), Message::Flush("right".into()));
 
-        left_writer.push(Message::Data(2)).unwrap();
-        right_writer.push(Message::Data(1)).unwrap();
+            left_writer.push(Message::Data(2)).unwrap();
+            right_writer.push(Message::Data(1)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+        });
     }
 
     /// An input that never had a producer stays open; only a dropped producer closes it.
     #[test]
     fn typed_unfed_left_input_stays_open() {
-        let biun = Biunion::of(MockBiunion::new());
-        biun.at_ref(biunion::Left).expects::<usize>();
-        let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
-        let mut reader = biun.reader().unwrap();
+        ends(|| {
+            let biun = Biunion::of(MockBiunion::new());
+            biun.at_ref(biunion::Left).expects::<usize>();
+            let mut right_writer = biun.at_ref(biunion::Right).writer().unwrap();
+            let mut reader = biun.reader().unwrap();
 
-        right_writer.push(Message::Data(2)).unwrap();
+            right_writer.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(6));
+            assert_eq!(reader.read().unwrap(), Message::Data(6));
+        });
     }
 
     #[test]

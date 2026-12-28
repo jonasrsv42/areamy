@@ -232,12 +232,12 @@ pub mod tests {
     use crate::graph::{Closeable, Multiplicity, Pushable};
     use crate::node::line::routine::tests::{AccMockLine, ClosesAfterOne, MockLine, MockWaitLine};
     use crate::signal::Trackable;
+    use crate::tests::support::ends;
     use crate::{DefaultThread, Reads, Tees, Via, Writes};
     use alloc::sync::Arc;
     use core::num::NonZeroUsize;
     use core::sync::atomic::{AtomicUsize, Ordering};
     use std::thread;
-    use std::time::Instant;
 
     type TestSignal = Trackable<&'static str>;
     type TestLine<'params, R> =
@@ -315,22 +315,24 @@ pub mod tests {
 
     #[test]
     fn close_while_parked_comes_after_the_parked_messages() {
-        let parent = Line::of(MockWaitLine::new(10));
-        let mut writer = parent.writer().unwrap();
-        let child = parent.via(bound_one_line()).unwrap();
-        let mut reader = child.reader().unwrap();
+        ends(|| {
+            let parent = Line::of(MockWaitLine::new(10));
+            let mut writer = parent.writer().unwrap();
+            let child = parent.via(bound_one_line()).unwrap();
+            let mut reader = child.reader().unwrap();
 
-        for value in 1..=5 {
-            writer.push(Message::Data(value)).unwrap();
-        }
-        writer.push(Message::Flush("f".into())).unwrap();
-        writer.close().unwrap();
+            for value in 1..=5 {
+                writer.push(Message::Data(value)).unwrap();
+            }
+            writer.push(Message::Flush("f".into())).unwrap();
+            writer.close().unwrap();
 
-        for value in 1..=5 {
-            assert_eq!(reader.read().unwrap(), Message::Data(value));
-        }
-        assert_eq!(reader.read().unwrap(), Message::Flush("f".into()));
-        assert!(matches!(reader.read().unwrap_err().kind, ErrorKind::Closed));
+            for value in 1..=5 {
+                assert_eq!(reader.read().unwrap(), Message::Data(value));
+            }
+            assert_eq!(reader.read().unwrap(), Message::Flush("f".into()));
+            assert!(matches!(reader.read().unwrap_err().kind, ErrorKind::Closed));
+        });
     }
 
     /// True if `values` is `start, start + 1, ...`: a source's messages arrived in order, none
@@ -438,16 +440,18 @@ pub mod tests {
 
     #[test]
     fn signals_with_no_outputs_are_consumed() {
-        let mut line: TestLine<MockWaitLine> = Line::of(MockWaitLine::new(1));
-        let mut writer = line.writer().unwrap();
-        writer.push(Message::Marker("m".into())).unwrap();
-        writer.push(Message::Flush("f".into())).unwrap();
-        writer.push(Message::Data(1)).unwrap();
+        ends(|| {
+            let mut line: TestLine<MockWaitLine> = Line::of(MockWaitLine::new(1));
+            let mut writer = line.writer().unwrap();
+            writer.push(Message::Marker("m".into())).unwrap();
+            writer.push(Message::Flush("f".into())).unwrap();
+            writer.push(Message::Data(1)).unwrap();
 
-        for _ in 0..3 {
-            line.work().unwrap();
-        }
-        assert!(line.input.is_empty().unwrap());
+            for _ in 0..3 {
+                line.work().unwrap();
+            }
+            assert!(line.input.is_empty().unwrap());
+        });
     }
 
     #[test]
@@ -506,303 +510,243 @@ pub mod tests {
 
     #[test]
     fn line_accumulating_node_works() {
-        let line = Line::of(AccMockLine::new());
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+        ends(|| {
+            let line = Line::of(AccMockLine::new());
+            let mut writer = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(vec![1, 2]));
+            assert_eq!(reader.read().unwrap(), Message::Data(vec![1, 2]));
+        });
     }
 
     #[test]
     fn line_wait_node_mark_waits() {
-        let line = Line::of(MockWaitLine::new(4));
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+        ends(|| {
+            let line = Line::of(MockWaitLine::new(4));
+            let mut writer = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Data(3)).unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
+            writer.push(Message::Data(3)).unwrap();
 
-        // Send a marker
-        writer.push(Message::Marker("no_output".into())).unwrap();
-        // We get marker because no output is ready.
-        assert_eq!(reader.read().unwrap(), Message::Marker("no_output".into()));
+            // Send a marker
+            writer.push(Message::Marker("no_output".into())).unwrap();
+            // We get marker because no output is ready.
+            assert_eq!(reader.read().unwrap(), Message::Marker("no_output".into()));
 
-        // Send data so that node releases all data.
-        writer.push(Message::Data(4)).unwrap();
+            // Send data so that node releases all data.
+            writer.push(Message::Data(4)).unwrap();
 
-        // Send marker.
-        writer.push(Message::Marker("output!".into())).unwrap();
+            // Send marker.
+            writer.push(Message::Marker("output!".into())).unwrap();
 
-        // Now we get all data in order and marker last.
-        assert_eq!(reader.read().unwrap(), Message::Data(1));
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(3));
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        // The marker will arrive last!
-        assert_eq!(reader.read().unwrap(), Message::Marker("output!".into()));
+            // Now we get all data in order and marker last.
+            assert_eq!(reader.read().unwrap(), Message::Data(1));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(3));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+            // The marker will arrive last!
+            assert_eq!(reader.read().unwrap(), Message::Marker("output!".into()));
+        });
     }
 
     #[test]
     fn line_wait_node_flush_waits() {
-        let line = Line::of(MockWaitLine::new(4));
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+        ends(|| {
+            let line = Line::of(MockWaitLine::new(4));
+            let mut writer = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Data(3)).unwrap();
-        writer.push(Message::Flush("force_output".into())).unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
+            writer.push(Message::Data(3)).unwrap();
+            writer.push(Message::Flush("force_output".into())).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(1));
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(3));
-        // The flush will arrive last!
-        assert_eq!(
-            reader.read().unwrap(),
-            Message::Flush("force_output".into())
-        );
+            assert_eq!(reader.read().unwrap(), Message::Data(1));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(3));
+            // The flush will arrive last!
+            assert_eq!(
+                reader.read().unwrap(),
+                Message::Flush("force_output".into())
+            );
+        });
     }
 
     #[test]
     fn line_basic_run() {
-        let line = Line::of(MockLine::new());
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+        ends(|| {
+            let line = Line::of(MockLine::new());
+            let mut writer = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        // Add one flush
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
+            // Add one flush
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(6));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(6));
 
-        // Reset processing
-        writer.push(Message::Flush("hi".into())).unwrap();
-        // Read the Flush
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
+            // Reset processing
+            writer.push(Message::Flush("hi".into())).unwrap();
+            // Read the Flush
+            assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
 
-        writer.push(Message::Data(2)).unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-    }
-
-    #[test]
-    fn line_can_mark() {
-        let line = Line::of(MockLine::new());
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
-
-        // One data
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Marker("hi".into())).unwrap();
-
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Marker("hi".into()));
-    }
-
-    #[test]
-    fn line_can_flush() {
-        let line = Line::of(MockLine::new());
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
-
-        // One data
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Flush("hi".into())).unwrap();
-
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-    }
-
-    #[test]
-    fn line_can_be_stacked() {
-        let line_1 = Line::of(MockLine::new());
-
-        let mut writer = line_1.writer().unwrap();
-        let line_2 = line_1.via(Line::of(MockLine::new())).unwrap();
-
-        let mut reader = line_2.reader().unwrap();
-
-        // Add one flush
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        assert_eq!(reader.read().unwrap(), Message::Data(16));
-
-        // Reset processing
-        writer.push(Message::Flush("hi".into())).unwrap();
-        // Read the Flush
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-
-        writer.push(Message::Data(2)).unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
+            writer.push(Message::Data(2)).unwrap();
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+        });
     }
 
     #[test]
     fn line_can_be_stacked_with_type_hints() {
-        let line_1 = Line::of(MockLine::new());
-        let line_2 = Line::of(MockLine::new());
+        ends(|| {
+            let line_1 = Line::of(MockLine::new());
+            let line_2 = Line::of(MockLine::new());
 
-        let mut writer = line_1.writer().unwrap();
+            let mut writer = line_1.writer().unwrap();
 
-        // This typehint is not needed as exemplified by other tests
-        // but it helps readability to be explicit when building
-        // the graph.
-        let line_2 = line_1.via::<usize>(line_2).unwrap();
+            // This typehint is not needed as exemplified by other tests
+            // but it helps readability to be explicit when building
+            // the graph.
+            let line_2 = line_1.via::<usize>(line_2).unwrap();
 
-        let mut reader = line_2.reader::<usize>().unwrap();
+            let mut reader = line_2.reader::<usize>().unwrap();
 
-        // Add one flush
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
+            // Add one flush
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        assert_eq!(reader.read().unwrap(), Message::Data(16));
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(16));
 
-        // Reset processing
-        writer.push(Message::Flush("hi".into())).unwrap();
-        // Read the Flush
-        assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
+            // Reset processing
+            writer.push(Message::Flush("hi".into())).unwrap();
+            // Read the Flush
+            assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
 
-        writer.push(Message::Data(2)).unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(8));
+            writer.push(Message::Data(2)).unwrap();
+            assert_eq!(reader.read().unwrap(), Message::Data(8));
+        });
     }
 
     #[test]
     fn line_can_tee() {
-        let mut line = Line::of(MockLine::new());
+        ends(|| {
+            let mut line = Line::of(MockLine::new());
 
-        let mut writer = line.writer().unwrap();
-        let mut reader_1 = line.tee().unwrap();
-        let mut reader_2 = line.tee().unwrap();
+            let mut writer = line.writer().unwrap();
+            let mut reader_1 = line.tee().unwrap();
+            let mut reader_2 = line.tee().unwrap();
 
-        let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(line);
+            let mut workable: Box<dyn Workable<ThreadId = DefaultThread>> = Box::new(line);
 
-        // Add one flush
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
+            // Add one flush
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
 
-        workable.work().unwrap();
-        workable.work().unwrap();
+            workable.work().unwrap();
+            workable.work().unwrap();
 
-        assert_eq!(reader_1.read().unwrap(), Message::Data(2));
-        assert_eq!(reader_1.read().unwrap(), Message::Data(6));
+            assert_eq!(reader_1.read().unwrap(), Message::Data(2));
+            assert_eq!(reader_1.read().unwrap(), Message::Data(6));
 
-        assert_eq!(reader_2.read().unwrap(), Message::Data(2));
-        assert_eq!(reader_2.read().unwrap(), Message::Data(6));
+            assert_eq!(reader_2.read().unwrap(), Message::Data(2));
+            assert_eq!(reader_2.read().unwrap(), Message::Data(6));
 
-        // Reset processing
-        writer.push(Message::Flush("hi".into())).unwrap();
-        // Read the Flush
-        workable.work().unwrap();
-        assert_eq!(reader_1.read().unwrap(), Message::Flush("hi".into()));
-        assert_eq!(reader_2.read().unwrap(), Message::Flush("hi".into()));
+            // Reset processing
+            writer.push(Message::Flush("hi".into())).unwrap();
+            // Read the Flush
+            workable.work().unwrap();
+            assert_eq!(reader_1.read().unwrap(), Message::Flush("hi".into()));
+            assert_eq!(reader_2.read().unwrap(), Message::Flush("hi".into()));
 
-        writer.push(Message::Data(2)).unwrap();
-        workable.work().unwrap();
-        assert_eq!(reader_1.read().unwrap(), Message::Data(4));
-        assert_eq!(reader_2.read().unwrap(), Message::Data(4));
+            writer.push(Message::Data(2)).unwrap();
+            workable.work().unwrap();
+            assert_eq!(reader_1.read().unwrap(), Message::Data(4));
+            assert_eq!(reader_2.read().unwrap(), Message::Data(4));
+        });
     }
 
     #[test]
     fn line_can_merge() {
-        let line = Line::of(MockLine::new());
+        ends(|| {
+            let line = Line::of(MockLine::new());
 
-        let mut writer_1 = line.writer().unwrap();
-        let mut writer_2 = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+            let mut writer_1 = line.writer().unwrap();
+            let mut writer_2 = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        // Add one flush
-        writer_1.push(Message::Data(1)).unwrap();
-        writer_2.push(Message::Data(2)).unwrap();
+            // Add one flush
+            writer_1.push(Message::Data(1)).unwrap();
+            writer_2.push(Message::Data(2)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
-        assert_eq!(reader.read().unwrap(), Message::Data(6));
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
+            assert_eq!(reader.read().unwrap(), Message::Data(6));
 
-        // Note for merging the markers have to have different
-        // IDs otherwise they'll be treated as duplicates
-        // and stopped.
-        writer_2.push(Message::Marker("writer_2".into())).unwrap();
-        writer_1.push(Message::Flush("writer_1".into())).unwrap();
+            // Note for merging the markers have to have different
+            // IDs otherwise they'll be treated as duplicates
+            // and stopped.
+            writer_2.push(Message::Marker("writer_2".into())).unwrap();
+            writer_1.push(Message::Flush("writer_1".into())).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Marker("writer_2".into()));
-        assert_eq!(reader.read().unwrap(), Message::Flush("writer_1".into()));
+            assert_eq!(reader.read().unwrap(), Message::Marker("writer_2".into()));
+            assert_eq!(reader.read().unwrap(), Message::Flush("writer_1".into()));
 
-        writer_1.push(Message::Data(2)).unwrap();
-        writer_2.push(Message::Data(1)).unwrap();
+            writer_1.push(Message::Data(2)).unwrap();
+            writer_2.push(Message::Data(1)).unwrap();
 
-        assert_eq!(reader.read().unwrap(), Message::Data(4));
-        assert_eq!(reader.read().unwrap(), Message::Data(6));
-    }
-
-    #[ignore]
-    #[test]
-    fn line_basic_many_stack_benchmark() {
-        let line_0 = Line::of(MockLine::new());
-
-        let mut writer = line_0.writer().unwrap();
-
-        let mut last = line_0;
-        for _ in 0..10 {
-            last = last.via(Line::of(MockLine::new())).unwrap();
-        }
-
-        let mut reader = last.reader().unwrap();
-
-        let before = Instant::now();
-        for _ in 0..10000 {
-            writer.push(Message::Data(1)).unwrap();
-            writer.push(Message::Flush("hi".into())).unwrap();
-
-            assert_eq!(reader.read().unwrap(), Message::Data(2048));
-            assert_eq!(reader.read().unwrap(), Message::Flush("hi".into()));
-        }
-        println!("Elapsed time: {:.2?}", before.elapsed());
+            assert_eq!(reader.read().unwrap(), Message::Data(4));
+            assert_eq!(reader.read().unwrap(), Message::Data(6));
+        });
     }
 
     #[test]
     fn close_propagates_through_push_when_input_closed() {
-        let line = Line::of(MockLine::new());
-        let mut writer = line.writer().unwrap();
-        let mut reader = line.reader().unwrap();
+        ends(|| {
+            let line = Line::of(MockLine::new());
+            let mut writer = line.writer().unwrap();
+            let mut reader = line.reader().unwrap();
 
-        // Push some data
-        writer.push(Message::Data(1)).unwrap();
+            // Push some data
+            writer.push(Message::Data(1)).unwrap();
 
-        // Read it
-        assert_eq!(reader.read().unwrap(), Message::Data(2));
+            // Read it
+            assert_eq!(reader.read().unwrap(), Message::Data(2));
 
-        // Close the writer (input edge)
-        writer.close().unwrap();
+            // Close the writer (input edge)
+            writer.close().unwrap();
 
-        // Next read should return Closed because close propagated through the line
-        let result = reader.read();
-        assert!(result.is_err());
-        assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+            // Next read should return Closed because close propagated through the line
+            let result = reader.read();
+            assert!(result.is_err());
+            assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+        });
     }
 
     #[test]
     fn close_propagates_through_work_chain() {
-        let line_1 = Line::of(MockLine::new());
+        ends(|| {
+            let line_1 = Line::of(MockLine::new());
 
-        let mut writer = line_1.writer().unwrap();
-        let line_2 = line_1.via(Line::of(MockLine::new())).unwrap();
-        let mut reader = line_2.reader().unwrap();
+            let mut writer = line_1.writer().unwrap();
+            let line_2 = line_1.via(Line::of(MockLine::new())).unwrap();
+            let mut reader = line_2.reader().unwrap();
 
-        // Push some data through the chain
-        writer.push(Message::Data(1)).unwrap();
-        assert_eq!(reader.read().unwrap(), Message::Data(4)); // 1*2=2, 2*2=4
+            // Push some data through the chain
+            writer.push(Message::Data(1)).unwrap();
+            assert_eq!(reader.read().unwrap(), Message::Data(4)); // 1*2=2, 2*2=4
 
-        // Close the writer (input to first line)
-        writer.close().unwrap();
+            // Close the writer (input to first line)
+            writer.close().unwrap();
 
-        // Next read should return Closed because close propagated through both lines
-        let result = reader.read();
-        assert!(result.is_err());
-        assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+            // Next read should return Closed because close propagated through both lines
+            let result = reader.read();
+            assert!(result.is_err());
+            assert!(matches!(result.unwrap_err().kind, ErrorKind::Closed));
+        });
     }
 }

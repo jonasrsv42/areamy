@@ -22,6 +22,7 @@ pub fn read_until<MessageType: PartialEq>(
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::tests::support::ends;
     use crate::work::Writer;
     use crate::writer::pull::WriterBuffer;
     use crate::{DefaultThread, Message, Pushable};
@@ -63,33 +64,35 @@ pub mod tests {
 
     #[test]
     fn line_nosync_readers_basic() {
-        let buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
-        let mut writer = Writer::of(&buffer).unwrap();
+        ends(|| {
+            let buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
+            let mut writer = Writer::of(&buffer).unwrap();
 
-        let mut line = buffer.then(Identity::new());
+            let mut line = buffer.then(Identity::new());
 
-        writer.push(Message::Data(1)).unwrap();
-        writer.push(Message::Data(2)).unwrap();
-        writer.push(Message::Data(3)).unwrap();
-        writer.push(Message::Data(4)).unwrap();
-        writer.push(Message::Marker(0)).unwrap();
-        writer.push(Message::Data(5)).unwrap();
-        writer.push(Message::Data(6)).unwrap();
-        writer.push(Message::Marker(0)).unwrap();
+            writer.push(Message::Data(1)).unwrap();
+            writer.push(Message::Data(2)).unwrap();
+            writer.push(Message::Data(3)).unwrap();
+            writer.push(Message::Data(4)).unwrap();
+            writer.push(Message::Marker(0)).unwrap();
+            writer.push(Message::Data(5)).unwrap();
+            writer.push(Message::Data(6)).unwrap();
+            writer.push(Message::Marker(0)).unwrap();
 
-        assert_eq!(
-            read_until(&mut line, Message::Marker(0)).unwrap(),
-            vec![
-                Message::Data(1),
-                Message::Data(2),
-                Message::Data(3),
-                Message::Data(4)
-            ]
-        );
+            assert_eq!(
+                read_until(&mut line, Message::Marker(0)).unwrap(),
+                vec![
+                    Message::Data(1),
+                    Message::Data(2),
+                    Message::Data(3),
+                    Message::Data(4)
+                ]
+            );
 
-        assert_eq!(
-            read_until(&mut line, Message::Marker(0)).unwrap(),
-            vec![Message::Data(5), Message::Data(6),]
-        );
+            assert_eq!(
+                read_until(&mut line, Message::Marker(0)).unwrap(),
+                vec![Message::Data(5), Message::Data(6),]
+            );
+        });
     }
 }

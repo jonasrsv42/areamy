@@ -3,7 +3,7 @@
 use crate::error::Error;
 use crate::poll;
 use crate::sync::Receiver;
-use crate::tests::support::{DEADLINE, deadline};
+use crate::tests::support::ends;
 use crate::work;
 use crate::{
     Accept, Closeable, DefaultThread, Message, Pushable, Pushes, Streams, ThreadBundle, Via, Writes,
@@ -111,58 +111,59 @@ impl poll::LineRoutine<usize, usize> for HalfCloseRoutine {}
 /// Data sent before the flush is doubled and forwarded.
 #[test]
 fn flush_waits_for_routine_ready() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
+    ends(|| {
+        let mut writer_node = work::Line::of(Double::new());
+        let mut writer = writer_node.writer()?;
 
-    let flush_count = Arc::new(Mutex::new(0));
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let flush_count = Arc::new(Mutex::new(0));
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    // HalfCloseRoutine needs 3 poll cycles to complete flush handshake
-    let parent = async_thread
-        .line({
-            let fc = flush_count.clone();
-            move |w| HalfCloseRoutine::new(w, 3, fc)
+        // HalfCloseRoutine needs 3 poll cycles to complete flush handshake
+        let parent = async_thread
+            .line({
+                let fc = flush_count.clone();
+                move |w| HalfCloseRoutine::new(w, 3, fc)
+            })
+            .input();
+        writer_node.pushes(&parent)?;
+
+        // Child collects output to verify flush ordering
+        let mut child = parent.via(async_thread.line(PollDouble::new))?.output();
+
+        let output = Receiver::new();
+        child.pushes(&output)?;
+
+        async_thread.add(child);
+
+        let sync_thread = writer_node.stream::<DefaultThread>();
+
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_thread).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
+
+            // Send data then flush
+            // 5 → Double → 10 → HalfCloseRoutine.send(10) → pending=[10]
+            writer.push(Message::Data(5))?;
+
+            // Flush: HalfCloseRoutine.flush() → output=[20], starts 3-cycle handshake
+            // After 3 poll cycles: Ready → Flush signal forwarded → child receives it
+            writer.push(Message::Flush("segment-1".into()))?;
+
+            // Data(20) arrives at child (PollDouble) → 40
+            assert_eq!(output.read_front()?, Message::Data(40));
+
+            // Flush signal arrives at child after handshake completes
+            assert_eq!(output.read_front()?, Message::Flush("segment-1".into()));
+
+            // Verify handshake completed exactly once
+            assert_eq!(*flush_count.lock().unwrap(), 1);
+
+            writer.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
         })
-        .input();
-    writer_node.pushes(&parent)?;
-
-    // Child collects output to verify flush ordering
-    let mut child = parent.via(async_thread.line(PollDouble::new))?.output();
-
-    let output = Receiver::new();
-    child.pushes(&output)?;
-
-    async_thread.add(child);
-
-    let sync_thread = writer_node.stream::<DefaultThread>();
-
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
-        let handle = bundle.start(s);
-
-        // Send data then flush
-        // 5 → Double → 10 → HalfCloseRoutine.send(10) → pending=[10]
-        writer.push(Message::Data(5))?;
-
-        // Flush: HalfCloseRoutine.flush() → output=[20], starts 3-cycle handshake
-        // After 3 poll cycles: Ready → Flush signal forwarded → child receives it
-        writer.push(Message::Flush("segment-1".into()))?;
-
-        // Data(20) arrives at child (PollDouble) → 40
-        assert_eq!(output.read_front()?, Message::Data(40));
-
-        // Flush signal arrives at child after handshake completes
-        assert_eq!(output.read_front()?, Message::Flush("segment-1".into()));
-
-        // Verify handshake completed exactly once
-        assert_eq!(*flush_count.lock().unwrap(), 1);
-
-        writer.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
     })
 }
 
@@ -243,55 +244,56 @@ impl poll::LineRoutine<usize, usize> for BatchRoutine {}
 ///   Close                          → empty flush, close propagates
 #[test]
 fn multi_flush_then_close() -> Result<(), Error> {
-    let _deadline = deadline(DEADLINE);
-    let mut writer_node = work::Line::of(Double::new());
-    let mut writer = writer_node.writer()?;
+    ends(|| {
+        let mut writer_node = work::Line::of(Double::new());
+        let mut writer = writer_node.writer()?;
 
-    let mut async_thread = poll::Thread::<IoThread>::new();
+        let mut async_thread = poll::Thread::<IoThread>::new();
 
-    let parent = async_thread.line(|w| BatchRoutine::new(w, 2)).input();
-    writer_node.pushes(&parent)?;
+        let parent = async_thread.line(|w| BatchRoutine::new(w, 2)).input();
+        writer_node.pushes(&parent)?;
 
-    let mut child = parent.via(async_thread.line(PollDouble::new))?.output();
+        let mut child = parent.via(async_thread.line(PollDouble::new))?.output();
 
-    let output = Receiver::new();
-    child.pushes(&output)?;
+        let output = Receiver::new();
+        child.pushes(&output)?;
 
-    async_thread.add(child);
+        async_thread.add(child);
 
-    let sync_thread = writer_node.stream::<DefaultThread>();
+        let sync_thread = writer_node.stream::<DefaultThread>();
 
-    let mut bundle = ThreadBundle::new();
-    bundle.add(sync_thread).add(async_thread);
-    std::thread::scope(|s| -> Result<(), Error> {
-        let handle = bundle.start(s);
+        let mut bundle = ThreadBundle::new();
+        bundle.add(sync_thread).add(async_thread);
+        std::thread::scope(|s| -> Result<(), Error> {
+            let handle = bundle.start(s);
 
-        // Segment 1: Data(1), Data(2), Flush
-        // Double: 1→2, 2→4. Batch accumulates 2+4=6.
-        // Flush: emits 6, 2-cycle handshake, Flush("s1") forwarded.
-        // PollDouble: 6→12
-        writer.push(Message::Data(1))?;
-        writer.push(Message::Data(2))?;
-        writer.push(Message::Flush("s1".into()))?;
+            // Segment 1: Data(1), Data(2), Flush
+            // Double: 1→2, 2→4. Batch accumulates 2+4=6.
+            // Flush: emits 6, 2-cycle handshake, Flush("s1") forwarded.
+            // PollDouble: 6→12
+            writer.push(Message::Data(1))?;
+            writer.push(Message::Data(2))?;
+            writer.push(Message::Flush("s1".into()))?;
 
-        assert_eq!(output.read_front()?, Message::Data(12));
-        assert_eq!(output.read_front()?, Message::Flush("s1".into()));
+            assert_eq!(output.read_front()?, Message::Data(12));
+            assert_eq!(output.read_front()?, Message::Flush("s1".into()));
 
-        // Segment 2: Data(3), Flush
-        // Double: 3→6. Batch accumulates 6.
-        // Flush: emits 6, 2-cycle handshake, Flush("s2") forwarded.
-        // PollDouble: 6→12
-        writer.push(Message::Data(3))?;
-        writer.push(Message::Flush("s2".into()))?;
+            // Segment 2: Data(3), Flush
+            // Double: 3→6. Batch accumulates 6.
+            // Flush: emits 6, 2-cycle handshake, Flush("s2") forwarded.
+            // PollDouble: 6→12
+            writer.push(Message::Data(3))?;
+            writer.push(Message::Flush("s2".into()))?;
 
-        assert_eq!(output.read_front()?, Message::Data(12));
-        assert_eq!(output.read_front()?, Message::Flush("s2".into()));
+            assert_eq!(output.read_front()?, Message::Data(12));
+            assert_eq!(output.read_front()?, Message::Flush("s2".into()));
 
-        // Close: flush() called (accumulator=0, nothing emitted).
-        // poll() returns Ready → close propagates.
-        writer.close()?;
-        let errors = handle.join().errors();
-        assert!(errors.is_empty());
-        Ok(())
+            // Close: flush() called (accumulator=0, nothing emitted).
+            // poll() returns Ready → close propagates.
+            writer.close()?;
+            let errors = handle.join().errors();
+            assert!(errors.is_empty());
+            Ok(())
+        })
     })
 }

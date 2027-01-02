@@ -2,7 +2,7 @@ use crate::biunion::Inputs;
 use crate::biunion::poll::routine::BiunionRoutine as PollBiunionRoutine;
 use crate::edge::sync::tests::join_within;
 use crate::error::Error;
-use crate::graph::Multiplicity;
+use crate::graph::{Edge, Multiplicity, Out};
 use crate::poll::{self, Context, Wakers};
 use crate::sync::Receiver;
 use crate::thread::{ThreadId, Threaded};
@@ -305,9 +305,11 @@ impl Threaded for Script {
     type ThreadId = DefaultThread;
 }
 
-impl Pullable for Script {
+impl Edge<Out> for Script {
     type Message = Message<usize, Signal>;
+}
 
+impl Pullable for Script {
     fn pull(&mut self) -> Result<Msg, Error> {
         self.0.pop_front().ok_or_else(|| closed!())
     }

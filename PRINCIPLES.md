@@ -4,7 +4,7 @@ Areamy trades flexibility for compile-time guarantees. A wrong graph shouldn't c
 
 ## Ownership is the scheduling graph
 
-- `via` / `schedules` / `reader` / `Pullable::then` **move** the upstream into its owner. Each node has one owner: a downstream, a reader, or its thread if it's a root.
+- `via` / `schedules` / `reader` **move** the upstream into its owner. Each node has one owner: a downstream, a reader, or its thread if it's a root.
 - Ownership is a forest rooted at threads and readers, so scheduling cycles can't be written.
 - `pushes` / `tee` **borrow**: the upstream holds a `Sender` to the downstream's input, or to the `tee`'s reader. Push edges may form cycles; they carry data, never scheduling. Back-edges use `edge::policy::FollowData`.
 - Fan-out: one consumer owns the node, the rest get `pushes` or `tee`.

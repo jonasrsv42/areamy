@@ -43,7 +43,7 @@ pub use node::{
 };
 pub use node::{bifurcation, biunion};
 pub use poll::Pollable;
-pub use pull::{PullWriter, Pullable};
+pub use pull::Pullable;
 pub use reader::Reader;
 pub use signal::{Origin, Trackable};
 pub use thread::{DefaultThread, Spawn, ThreadBundle, ThreadBundleHandle, ThreadId, Threaded};

@@ -9,13 +9,14 @@ use crate::edge::sync::Receiver;
 use crate::error::Error;
 use crate::poll;
 use crate::poll::future::{Input, input, output};
+use crate::pull;
 use crate::tests::support::ends;
 use crate::thread::{Join, ThreadBundle};
 use crate::work;
 use crate::writer::pull::WriterBuffer;
 use crate::{
-    At, BifurcationIo, BiunionIo, Closeable, Expects, LineIo, Message, Pullable, Pushable, Pushes,
-    Reads, Schedules, Streams, Tees, Via, bifurcation, biunion,
+    At, BifurcationIo, BiunionIo, Closeable, Expects, LineIo, Message, Pushable, Pushes, Reads,
+    Schedules, Streams, Tees, Via, bifurcation, biunion,
 };
 use core::cell::Cell;
 
@@ -32,7 +33,7 @@ fn owning_chain_carries_borrowed_messages() {
 
         let buffer = WriterBuffer::new();
         let mut to_path = work::Writer::of(&buffer).unwrap();
-        let pulled = work::Pulled::of(buffer.then(Trim::default()));
+        let pulled = work::Pulled::of(buffer.via(pull::Line::of(Trim::default())).unwrap());
         let mut outer = pulled
             .via(work::Bifurcation::of(SplitKey::default()))
             .unwrap();

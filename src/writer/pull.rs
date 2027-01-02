@@ -2,7 +2,7 @@
 
 use crate::edge::sync::Receiver;
 use crate::error::Error;
-use crate::graph::{self, Get};
+use crate::graph::{self, Edge, Get, Out};
 use crate::pull::Pullable;
 use crate::thread::{ThreadId, Threaded};
 use core::marker::PhantomData;
@@ -11,13 +11,13 @@ use core::num::NonZeroUsize;
 /// The start of a [`Pullable`] chain that we push into. Writers push at one end and the chain pulls
 /// from the other.
 ///
-/// If the data can be read on demand, like from a file, implement
-/// [`PullWriter`](crate::pull::PullWriter) instead and skip the buffer.
+/// If the data can be read on demand, like from a file, implement [`Pullable`] instead and skip the
+/// buffer.
 ///
 /// ```ignore
 /// let source = WriterBuffer::new();
 /// let mut input = source.writer::<Frame>()?;
-/// let mel = source.then(Framer::new()).then(Mel::new());
+/// let mel = source.via(Line::of(Framer::new()))?.via(Line::of(Mel::new()))?;
 /// ```
 pub struct WriterBuffer<MessageType, ThreadIdType> {
     pub input: Receiver<MessageType>,
@@ -74,13 +74,17 @@ impl<MessageType, ThreadIdType: ThreadId> Threaded for WriterBuffer<MessageType,
     type ThreadId = ThreadIdType;
 }
 
+impl<MessageType: graph::Message, ThreadIdType> Edge<Out>
+    for WriterBuffer<MessageType, ThreadIdType>
+{
+    type Message = MessageType;
+}
+
 impl<MessageType, ThreadIdType> Pullable for WriterBuffer<MessageType, ThreadIdType>
 where
     MessageType: graph::Message + Send,
     ThreadIdType: ThreadId,
 {
-    type Message = MessageType;
-
     fn pull(&mut self) -> Result<Self::Message, Error> {
         self.input.read_front()
     }

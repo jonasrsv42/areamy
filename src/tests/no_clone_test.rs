@@ -6,7 +6,7 @@
 use crate::error::Error;
 use crate::node::line::LineRoutine;
 use crate::poll::future::{Input, input, output};
-use crate::pull::{Reader, WriterBuffer};
+use crate::pull::{self, Reader, WriterBuffer};
 use crate::tests::support::{DEADLINE, deadline};
 use crate::work::{self, Writer};
 use crate::{
@@ -61,8 +61,10 @@ fn pull_chain_moves_data_and_signals() {
     let buffer = WriterBuffer::new();
     let mut writer = Writer::of(&buffer).unwrap();
     let chain = buffer
-        .then::<_, Owned, _, _>(Increment::default())
-        .then::<_, Owned, _, _>(Increment::default());
+        .via(pull::Line::of(Increment::default()))
+        .unwrap()
+        .via::<Owned>(pull::Line::of(Increment::default()))
+        .unwrap();
     let mut reader = Reader::new(chain);
 
     writer.push(Message::Data(Owned(1))).unwrap();

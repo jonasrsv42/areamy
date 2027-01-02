@@ -336,8 +336,6 @@ fn via_chain_pushes_into_sink() {
 /// See [crate::node::line::pull::Line] for an example. This can be useful for hotpath(s) of
 /// the graph if small messages are passed.
 impl Pullable for Node {
-    type Message = Message<usize>;
-
     fn pull(&mut self) -> Result<Self::Message, Error> {
         let value = match &mut self.pullable {
             Some(pullable) => pullable.pull()?,

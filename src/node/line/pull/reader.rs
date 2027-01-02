@@ -20,47 +20,14 @@ pub fn read_until<MessageType: PartialEq>(
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
+    use crate::node::line::routine::tests::MockWaitLine;
+    use crate::pull::Line;
     use crate::tests::support::ends;
     use crate::work::Writer;
     use crate::writer::pull::WriterBuffer;
-    use crate::{DefaultThread, Message, Pushable};
-    use crate::{Next, Send};
-    use alloc::collections::VecDeque;
-
-    pub struct Identity {
-        output: VecDeque<usize>,
-    }
-
-    impl Identity {
-        pub fn new() -> Self {
-            Self {
-                output: VecDeque::new(),
-            }
-        }
-    }
-
-    impl Send<usize> for Identity {
-        fn send(&mut self, message: usize) -> Result<(), Error> {
-            self.output.push_back(message);
-            Ok(())
-        }
-    }
-
-    impl Next<usize> for Identity {
-        fn next(&mut self) -> Result<Option<usize>, Error> {
-            Ok(self.output.pop_front())
-        }
-    }
-
-    impl crate::Flush for Identity {
-        fn flush(&mut self) -> Result<(), Error> {
-            Ok(())
-        }
-    }
-
-    impl crate::LineRoutine<usize, usize> for Identity {}
+    use crate::{DefaultThread, Message, Pushable, Via};
 
     #[test]
     fn line_nosync_readers_basic() {
@@ -68,7 +35,7 @@ pub mod tests {
             let buffer = WriterBuffer::<Message<usize, usize>, DefaultThread>::new();
             let mut writer = Writer::of(&buffer).unwrap();
 
-            let mut line = buffer.then(Identity::new());
+            let mut line = buffer.via(Line::of(MockWaitLine::new(1))).unwrap();
 
             writer.push(Message::Data(1)).unwrap();
             writer.push(Message::Data(2)).unwrap();

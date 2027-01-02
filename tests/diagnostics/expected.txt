@@ -1,7 +1,7 @@
 # Errors the compiler prints for each wrong graph in cases/: the count, then the sorted
 # error codes, one per error. Checked by scripts/diagnostics-check.sh, rewritten by its
 # --bless. Written with:
-# rustc 1.97.0 (2d8144b78 2026-07-07)
+# rustc 1.100.1 (20ddd0171 2026-11-25)
 bifurcation_side_via_biunion_side_data_mismatch  1 E0271
 bifurcation_side_via_data_mismatch               1 E0271
 bifurcation_side_via_poll_on_another_thread      3 E0271 E0277 E0277
@@ -20,6 +20,10 @@ poll_via_data_mismatch                           1 E0271
 poll_via_thread_mismatch                         1 E0271
 poll_via_work                                    2 E0277 E0277
 poll_via_work_on_another_thread                  3 E0271 E0277 E0277
+pull_via_bare_routine                            1 E0277
+pull_via_data_mismatch                           1 E0271
+pull_via_non_routine                             2 E0277 E0599
+pull_via_work                                    2 E0277 E0277
 pulled_pushes_data_mismatch                      1 E0271
 pulled_via_data_mismatch                         1 E0271
 pulled_via_signal_mismatch                       1 E0271
@@ -33,8 +37,6 @@ reader_from_unnamed_side                         1 E0599
 reader_wrong_annotation                          1 E0271
 schedules_unnamed_side                           1 E0277
 tee_wrong_annotation                             1 E0271
-then_data_mismatch                               1 E0277
-then_non_routine                                 1 E0277
 via_annotation_data_mismatch                     1 E0271
 via_annotation_upstream_mismatch                 2 E0271 E0271
 via_biunion_side_data_mismatch                   1 E0271
@@ -51,6 +53,7 @@ via_wrong_annotation                             1 E0271
 work_via_poll                                    2 E0277 E0277
 work_via_poll_data_mismatch                      3 E0271 E0277 E0277
 work_via_poll_on_another_thread                  3 E0271 E0277 E0277
+work_via_pull                                    1 E0277
 writer_from_unnamed_side                         1 E0277
 writer_on_non_routine                            1 E0277
 writer_wrong_annotation                          1 E0271

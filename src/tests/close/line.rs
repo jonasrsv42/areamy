@@ -9,7 +9,7 @@ use crate::poll::{self, Wakers};
 use crate::pull;
 use crate::sync::Receiver;
 use crate::work;
-use crate::{Closeable, Message, Pullable, Pushable, Pushes, Reads, Via, Writes};
+use crate::{Closeable, Message, Pushable, Pushes, Reads, Via, Writes};
 use std::thread;
 
 fn flushed(messages: Vec<Msg>) {
@@ -142,7 +142,7 @@ fn script() -> Script {
 
 #[test]
 fn pull_line_flush_then_close() -> Result<(), Error> {
-    let reader = pull::Reader::new(script().then(Hold::new()));
+    let reader = pull::Reader::new(script().via(pull::Line::of(Hold::new()))?);
     flushed(drain(reader)?);
     Ok(())
 }

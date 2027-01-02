@@ -15,7 +15,8 @@ use crate::error::Error;
 #[diagnostic::on_unimplemented(
     message = "`{UpstreamType}` can't be owned by `{Self}`",
     label = "can't own it here",
-    note = "a node with several inputs or outputs needs one named by `at`, which moves it: `up.at(Multiplicity).via(down.at(Multiplicity))`; `at_mut` / `at_ref` only borrow"
+    note = "a node with several inputs or outputs needs one named by `at`, which moves it: `up.at(Multiplicity).via(down.at(Multiplicity))`; `at_mut` / `at_ref` only borrow",
+    note = "a routine is not a node: wrap it, e.g. `up.via(Line::of(routine))`"
 )]
 pub trait Downstream<UpstreamType> {
     /// What we get back from `via`, usually the node itself.

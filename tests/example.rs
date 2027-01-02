@@ -5,8 +5,7 @@ use areamy::poll::future::{Input, Receiver, Sender};
 use areamy::thread::Join;
 use areamy::work::Line;
 use areamy::{
-    Accept, Closeable, Message, Pullable, Pushable, Pushes, Reads, Streams, Tees, TrySend, Via,
-    Writes, poll,
+    Accept, Closeable, Message, Pushable, Pushes, Reads, Streams, Tees, TrySend, Via, Writes, poll,
 };
 use std::collections::VecDeque;
 
@@ -122,9 +121,9 @@ fn simple_nosync() -> Result<(), areamy::error::Error> {
     let writer = inputs.writer()?;
 
     let outputs = inputs
-        .then(AddOne::new())
-        .then(AddOne::new())
-        .then(AddOne::new());
+        .via(areamy::pull::Line::of(AddOne::new()))?
+        .via(areamy::pull::Line::of(AddOne::new()))?
+        .via(areamy::pull::Line::of(AddOne::new()))?;
 
     let reader = areamy::pull::Reader::new(outputs);
 

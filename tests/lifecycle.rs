@@ -10,12 +10,12 @@
 
 use areamy::error::Error;
 use areamy::poll::future::{Input, Receiver, Sender};
-use areamy::pull::WriterBuffer;
+use areamy::pull::{self, WriterBuffer};
 use areamy::thread::{ThreadBundle, ThreadBundleHandle};
 use areamy::work::{self, Writer};
 use areamy::{
-    Closeable, Flush, LineRoutine, Message, Next, Pullable, Pushable, Pushes, Send as RoutineSend,
-    Streams, Via, Writes, fatal, poll, sync,
+    Closeable, Flush, LineRoutine, Message, Next, Pushable, Pushes, Send as RoutineSend, Streams,
+    Via, Writes, fatal, poll, sync,
 };
 use std::collections::VecDeque;
 use std::sync::mpsc;
@@ -148,7 +148,7 @@ fn build_graph<'params>(
     // the writer stays with us.
     let buffer = WriterBuffer::new();
     let writer = buffer.writer().unwrap();
-    let pull_line = buffer.then(PullIdentity::new());
+    let pull_line = buffer.via(pull::Line::of(PullIdentity::new())).unwrap();
 
     // Work segment: a work-line fed by the pull tail that accepts
     // one message and then errors. Lives on its own OS thread.

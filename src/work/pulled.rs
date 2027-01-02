@@ -10,7 +10,7 @@ use core::any::type_name;
 /// message and pushes it on.
 ///
 /// ```ignore
-/// let frontend = root.then(Framer::new()).then(Mel::new());
+/// let frontend = root.via(pull::Line::of(Framer::new()))?.via(pull::Line::of(Mel::new()))?;
 /// let model = work::Pulled::of(frontend).via(model)?;
 /// ```
 #[must_use = "a node does nothing until owned (`via` / `schedules`) or added to a thread"]
@@ -80,10 +80,9 @@ mod tests {
     use crate::edge::sync::Receiver;
     use crate::edge::sync::tests::{join_within, wait_until};
     use crate::error::Error;
-    use crate::graph::{Add, Pushable};
+    use crate::graph::{Add, Edge, Out, Pushable};
     use crate::node::line::routine::tests::{MockLine, MockWaitLine};
-    use crate::pull::WriterBuffer;
-    use crate::signal::Origin;
+    use crate::pull::{self, WriterBuffer};
     use crate::thread::Threaded;
     use crate::work::{self, DynSink, Line, Workable};
     use crate::{
@@ -96,9 +95,10 @@ mod tests {
 
     type TestSignal = Trackable<&'static str>;
 
-    /// Pulls 0, 1, 2, … and counts its pulls.
+    /// Pulls `next`, `next + step`, … and counts its pulls.
     struct Counter {
         next: usize,
+        step: usize,
         pulls: Arc<AtomicUsize>,
     }
 
@@ -106,70 +106,39 @@ mod tests {
         type ThreadId = DefaultThread;
     }
 
-    impl Pullable for Counter {
+    impl Edge<Out> for Counter {
         type Message = Message<usize, TestSignal>;
+    }
 
+    impl Pullable for Counter {
         fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
             self.pulls.fetch_add(1, Ordering::Relaxed);
-            self.next += 1;
-            Ok(Message::Data(self.next - 1))
+            let value = self.next;
+            self.next += self.step;
+            Ok(Message::Data(value))
         }
     }
 
-    fn counter() -> (Counter, Arc<AtomicUsize>) {
+    fn counter(next: usize, step: usize) -> (Counter, Arc<AtomicUsize>) {
         let pulls = Arc::new(AtomicUsize::new(0));
         let counter = Counter {
-            next: 0,
+            next,
+            step,
             pulls: pulls.clone(),
         };
         (counter, pulls)
     }
 
-    /// Maps a counter's `n` to `2n + offset`, so two counters stay distinguishable.
-    struct Tag<P> {
-        parent: P,
-        offset: usize,
-    }
-
-    impl<P: Threaded> Threaded for Tag<P> {
-        type ThreadId = P::ThreadId;
-    }
-
-    impl<P, SignalType> Pullable for Tag<P>
-    where
-        P: Pullable<Message = Message<usize, SignalType>>,
-        SignalType: Origin + Send + Sync,
-    {
-        type Message = Message<usize, SignalType>;
-
-        fn pull(&mut self) -> Result<Message<usize, SignalType>, Error> {
-            Ok(match self.parent.pull()? {
-                Message::Data(n) => Message::Data(2 * n + self.offset),
-                other => other,
-            })
-        }
-    }
-
     #[test]
     fn two_pulled_parents_share_a_bounded_owner() {
-        let (a, a_pulls) = counter();
-        let (b, b_pulls) = counter();
+        let (a, a_pulls) = counter(0, 2);
+        let (b, b_pulls) = counter(1, 2);
         let line = Line::builder()
             .bounded(NonZeroUsize::MIN)
             .build(MockWaitLine::new(1));
         // `a` yields evens, `b` odds. Whoever pushes second is refused (`Full`) every round.
-        let line = work::Pulled::of(Tag {
-            parent: a,
-            offset: 0,
-        })
-        .via(line)
-        .unwrap();
-        let line = work::Pulled::of(Tag {
-            parent: b,
-            offset: 1,
-        })
-        .via(line)
-        .unwrap();
+        let line = work::Pulled::of(a).via(line).unwrap();
+        let line = work::Pulled::of(b).via(line).unwrap();
         let mut reader = line.reader().unwrap();
 
         // A parent blocking on the owner's input, filled by its sibling, would deadlock here.
@@ -192,7 +161,7 @@ mod tests {
 
     #[test]
     fn suspended_pulled_does_not_pull() {
-        let (counter, pulls) = counter();
+        let (counter, pulls) = counter(0, 1);
         let mut pulled = work::Pulled::of(counter);
         let side = Receiver::<Message<usize>>::bounded(NonZeroUsize::MIN);
         let edge: Box<DynSink<'static, Message<usize>>> = Box::new(side.sender());
@@ -222,7 +191,7 @@ mod tests {
         let buffer = WriterBuffer::new();
         let mut writer = buffer.writer().unwrap();
 
-        let mut pulled = work::Pulled::of(buffer.then(MockLine::new()));
+        let mut pulled = work::Pulled::of(buffer.via(pull::Line::of(MockLine::new())).unwrap());
         let other = Line::of(MockLine::new());
         pulled.pushes(&other).unwrap();
 
@@ -245,9 +214,11 @@ mod tests {
         type ThreadId = DefaultThread;
     }
 
-    impl Pullable for Broken {
+    impl Edge<Out> for Broken {
         type Message = Message<usize, TestSignal>;
+    }
 
+    impl Pullable for Broken {
         fn pull(&mut self) -> Result<Message<usize, TestSignal>, Error> {
             Err((self.0)())
         }
@@ -260,7 +231,7 @@ mod tests {
             (Broken(|| closed!()), true),
             (Broken(|| fatal!("broken")), false),
         ] {
-            let line = work::Pulled::of(error.then(MockLine::new()))
+            let line = work::Pulled::of(error.via(pull::Line::of(MockLine::new())).unwrap())
                 .via(Line::of(MockLine::new()))
                 .unwrap();
             let error = line.reader().unwrap().read().unwrap_err();

@@ -10,7 +10,7 @@ use crate::message::Message;
 use crate::node::line::routine::tests::MockWaitLine;
 use crate::poll;
 use crate::poll::future::FutureRoutine;
-use crate::pull::{Pullable, WriterBuffer};
+use crate::pull::{self, WriterBuffer};
 use crate::tests::support::ends;
 use crate::thread::ThreadBundle;
 use crate::work::{self, Line, Writer};
@@ -39,7 +39,7 @@ fn a_stalled_sink_stops_pull_work_and_poll_stages_back_to_the_writer() {
         // Pull stage, run by the first work thread: writer → bounded buffer → pull line.
         let buffer = WriterBuffer::<Message<usize>, PullStage>::bounded(one());
         let mut writer: Writer<'static, Message<usize>> = buffer.writer().unwrap();
-        let pulled = work::Pulled::of(buffer.then(MockWaitLine::new(1)));
+        let pulled = work::Pulled::of(buffer.via(pull::Line::of(MockWaitLine::new(1))).unwrap());
         let mut first = pulled
             .via(Line::builder().bounded(one()).build(MockWaitLine::new(1)))
             .unwrap();

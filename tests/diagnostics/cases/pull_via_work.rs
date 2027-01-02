@@ -1,13 +1,11 @@
-// `then` with a type that is no routine.
+// A pull chain straight into a work node, without `Pulled`.
 #![allow(unused)]
-// hint: explicit `impl LineRoutine
+// hint: Pulled
 include!("../../../src/graph/misuse/routines.rs");
-use areamy::{DefaultThread, Message, Pullable};
-
-struct Nope;
+use areamy::{DefaultThread, Message, Via, work};
 
 fn main() -> Result<(), areamy::error::Error> {
     let buffer = areamy::pull::WriterBuffer::<Message<usize>, DefaultThread>::new();
-    let _chain = buffer.then(Nope);
+    let _line = buffer.via(work::Line::of(pass()))?;
     Ok(())
 }

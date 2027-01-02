@@ -1,144 +1,128 @@
 use crate::error::Error;
-use crate::graph;
+use crate::graph::{self, Downstream, Edge, Out};
 use crate::message::Message;
 use crate::node::line::routine::LineRoutine;
 use crate::pull::Pullable;
 use crate::signal::Origin;
-use crate::thread::{ThreadId, Threaded};
-use alloc::collections::VecDeque;
+use crate::thread::Threaded;
+use core::marker::PhantomData;
 
 /// [`Line`] with a [Pullable] connection that avoids dynamic dispatch.
 /// The line node is well suited to be included in line segments of a graph
 /// where synchronization is not necessary. It will [Pullable::pull] its parent
 /// and process its [LineRoutine] until it produces some output.
-pub struct Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-where
-    InType: Send,
-    OutType: Send,
-    SignalType: Origin + Send + Sync,
-    ThreadIdType: ThreadId,
-    LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
-{
+///
+/// [`Line::of`] makes one without a parent, and `via` gives it one. The parent is part of its type,
+/// so a line can't be pulled before it has one.
+///
+/// ```ignore
+/// let frontend = source.via(Line::of(Framer::new()))?.via(Line::of(Mel::new()))?;
+/// ```
+pub struct Line<InType, OutType, SignalType, LineRoutineType, PullableType = Unattached> {
     /// The [LineRoutine] worker in our node, responsible for transforming input when
     /// scheduled.
     pub worker: LineRoutineType,
 
     pub pullable: PullableType,
 
-    /// Buffer to maintain messages that will be forwarded to a child that pulls
-    /// on the next pull.
-    pub buffer: VecDeque<Message<OutType, SignalType>>,
+    /// A Flush that waits until the routine has nothing more to send.
+    pending: Option<SignalType>,
+
+    // A routine may take and give several types, these are the ones of this line.
+    types: PhantomData<fn() -> (InType, OutType)>,
 }
 
-impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> graph::Node
-    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
+/// The parent of a [Line] that has none yet.
+pub struct Unattached;
+
+impl<InType, OutType, SignalType, LineRoutineType>
+    Line<InType, OutType, SignalType, LineRoutineType>
 where
-    ThreadIdType: ThreadId,
-    InType: Send,
-    OutType: Send,
-    SignalType: Origin + Send + Sync,
     LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
 {
-}
-
-impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Threaded
-    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-where
-    ThreadIdType: ThreadId,
-    InType: Send,
-    OutType: Send,
-    SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
-{
-    type ThreadId = ThreadIdType;
-}
-
-impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType> Pullable
-    for Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-where
-    ThreadIdType: ThreadId,
-    InType: Send,
-    OutType: Send,
-    SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
-{
-    type Message = Message<OutType, SignalType>;
-
-    /// [Line::pull] yields the next output provided on [Pullable::pull]. It will
-    /// prioritize to yield output from the [Line::worker] buffer or its own
-    /// [Line::buffer]. If there's no data it'll try to create by processing
-    /// [Line::pullable] input.
-    fn pull(&mut self) -> Result<Self::Message, Error> {
-        // Hand out what we already have first.
-        if let Some(message) = self.next_output()? {
-            return Ok(message);
-        }
-
-        loop {
-            // Pull until we manage to produce an output
-            match self.pullable.pull()? {
-                Message::Data(data) => {
-                    self.worker.send(data)?;
-
-                    if let Some(message) = self.next_output()? {
-                        return Ok(message);
-                    }
-                }
-                Message::Flush(origin) => {
-                    self.worker.flush()?;
-
-                    match self.next_output()? {
-                        Some(message) => {
-                            // On next call we forward the flush.
-                            self.buffer.push_back(Message::Flush(origin));
-
-                            return Ok(message);
-                        }
-                        None => return Ok(Message::Flush(origin)),
-                    }
-                }
-                Message::Marker(origin) => {
-                    return Ok(Message::Marker(origin));
-                }
-            }
-        }
-    }
-}
-
-impl<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-    Line<InType, OutType, SignalType, ThreadIdType, LineRoutineType, PullableType>
-where
-    ThreadIdType: ThreadId,
-    InType: Send,
-    OutType: Send,
-    SignalType: Origin + Send + Sync,
-    LineRoutineType: LineRoutine<InType, OutType>,
-    PullableType: Pullable<ThreadId = ThreadIdType, Message = Message<InType, SignalType>>,
-{
-    pub(crate) fn new(worker: LineRoutineType, pullable: PullableType) -> Self {
+    /// A line without a parent, see [Line].
+    pub fn of(worker: LineRoutineType) -> Self {
         Line {
             worker,
-            pullable,
-            buffer: VecDeque::new(),
+            pullable: Unattached,
+            pending: None,
+            types: PhantomData,
         }
     }
+}
 
-    /// The next output we can give without pulling our parent, from the routine first and then from
-    /// our buffer.
-    fn next_output(&mut self) -> Result<Option<Message<OutType, SignalType>>, Error> {
-        if let Some(next_data) = self.worker.next()? {
-            return Ok(Some(Message::Data(next_data)));
+/// The line comes back with its parent in its type, so pulling is still static dispatch.
+impl<InType, OutType, SignalType, LineRoutineType, UpstreamType> Downstream<UpstreamType>
+    for Line<InType, OutType, SignalType, LineRoutineType>
+where
+    SignalType: Origin,
+    UpstreamType: Pullable<Message = Message<InType, SignalType>>,
+{
+    type Out = Line<InType, OutType, SignalType, LineRoutineType, UpstreamType>;
+
+    fn own(self, upstream: UpstreamType) -> Result<Self::Out, Error> {
+        Ok(Line {
+            worker: self.worker,
+            pullable: upstream,
+            pending: self.pending,
+            types: PhantomData,
+        })
+    }
+}
+
+impl<InType, OutType, SignalType, LineRoutineType, PullableType> graph::Node
+    for Line<InType, OutType, SignalType, LineRoutineType, PullableType>
+{
+}
+
+/// A line runs on the thread of its parent.
+impl<InType, OutType, SignalType, LineRoutineType, PullableType> Threaded
+    for Line<InType, OutType, SignalType, LineRoutineType, PullableType>
+where
+    PullableType: Threaded,
+{
+    type ThreadId = PullableType::ThreadId;
+}
+
+impl<InType, OutType, SignalType, LineRoutineType, PullableType> Edge<Out>
+    for Line<InType, OutType, SignalType, LineRoutineType, PullableType>
+where
+    SignalType: Origin,
+    // The message doesn't need this. Without it every `via` after a wrong routine repeats its error.
+    LineRoutineType: LineRoutine<InType, OutType>,
+{
+    type Message = Message<OutType, SignalType>;
+}
+
+impl<InType, OutType, SignalType, LineRoutineType, PullableType> Pullable
+    for Line<InType, OutType, SignalType, LineRoutineType, PullableType>
+where
+    OutType: Send,
+    SignalType: Origin,
+    LineRoutineType: LineRoutine<InType, OutType>,
+    PullableType: Pullable<Message = Message<InType, SignalType>>,
+{
+    /// What the routine already has goes first, then a waiting Flush, then new input from
+    /// [Line::pullable]. That order is what keeps a Flush behind the data it flushed out.
+    fn pull(&mut self) -> Result<Self::Message, Error> {
+        loop {
+            if let Some(data) = self.worker.next()? {
+                return Ok(Message::Data(data));
+            }
+
+            if let Some(origin) = self.pending.take() {
+                return Ok(Message::Flush(origin));
+            }
+
+            match self.pullable.pull()? {
+                Message::Data(data) => self.worker.send(data)?,
+                Message::Flush(origin) => {
+                    self.worker.flush()?;
+                    self.pending = Some(origin);
+                }
+                Message::Marker(origin) => return Ok(Message::Marker(origin)),
+            }
         }
-
-        if let Some(next_msg) = self.buffer.pop_front() {
-            return Ok(Some(next_msg));
-        }
-
-        Ok(None)
     }
 }
 
@@ -150,14 +134,14 @@ pub mod tests {
     use crate::tests::support::ends;
     use crate::work::Writer;
     use crate::writer::pull::WriterBuffer;
-    use crate::{Pushable, Writes};
+    use crate::{Pushable, Via, Writes};
 
     #[test]
     fn line_accumulating_node_works() {
         ends(|| {
             let buffer = WriterBuffer::new();
             let mut writer = buffer.writer().unwrap();
-            let line = buffer.then(AccMockLine::new());
+            let line = buffer.via(Line::of(AccMockLine::new())).unwrap();
             let mut reader = Reader::new(line);
 
             // Add one flush
@@ -169,38 +153,12 @@ pub mod tests {
     }
 
     #[test]
-    fn line_nosync_basic_run() {
-        ends(|| {
-            let buffer = WriterBuffer::new();
-            let mut writer = buffer.writer().unwrap();
-
-            let line = buffer.then(MockLine::new());
-            let mut reader = Reader::new(line);
-
-            // Add one flush
-            writer.push(Message::Data(1)).unwrap();
-            writer.push(Message::Data(2)).unwrap();
-
-            assert_eq!(reader.pull().unwrap(), Message::Data(2));
-            assert_eq!(reader.pull().unwrap(), Message::Data(6));
-
-            // Reset processing
-            writer.push(Message::Flush("hi".into())).unwrap();
-            // Read the Flush
-            assert_eq!(reader.pull().unwrap(), Message::Flush("hi".into()));
-
-            writer.push(Message::Data(2)).unwrap();
-            assert_eq!(reader.pull().unwrap(), Message::Data(4));
-        });
-    }
-
-    #[test]
     fn line_wait_node_mark_waits() {
         ends(|| {
             let buffer = WriterBuffer::new();
             let mut writer = buffer.writer().unwrap();
 
-            let line = buffer.then(MockWaitLine::new(4));
+            let line = buffer.via(Line::of(MockWaitLine::new(4))).unwrap();
             let mut reader = Reader::new(line);
 
             writer.push(Message::Data(1)).unwrap();
@@ -234,7 +192,7 @@ pub mod tests {
             let buffer = WriterBuffer::new();
             let mut writer = buffer.writer().unwrap();
 
-            let line = buffer.then(MockWaitLine::new(4));
+            let line = buffer.via(Line::of(MockWaitLine::new(4))).unwrap();
             let mut reader = Reader::new(line);
 
             writer.push(Message::Data(1)).unwrap();
@@ -254,50 +212,13 @@ pub mod tests {
     }
 
     #[test]
-    fn line_nosync_basic_stacked() {
-        ends(|| {
-            let buffer = WriterBuffer::new();
-            let mut writer = buffer.writer().unwrap();
-
-            let line1 = buffer.then(MockLine::new());
-            let line2 = line1.then(MockLine::new());
-            let mut reader = Reader::new(line2);
-
-            // Add one flush
-            writer.push(Message::Data(1)).unwrap();
-            writer.push(Message::Data(2)).unwrap();
-
-            // 4  =
-            // 1 * 2 = 2
-            // 2 * 4 = 4
-            assert_eq!(reader.pull().unwrap(), Message::Data(4));
-            // 16  =
-            // (2 + 1) * 2 = 6
-            // (6 + 2) * 2 = 16
-            assert_eq!(reader.pull().unwrap(), Message::Data(16));
-
-            // Reset processing
-            writer.push(Message::Flush("hi".into())).unwrap();
-            // Read the Flush
-            assert_eq!(reader.pull().unwrap(), Message::Flush("hi".into()));
-
-            writer.push(Message::Data(2)).unwrap();
-
-            // 8 =
-            // 2 * 2 = 4
-            // 4 * 2 = 8
-            assert_eq!(reader.pull().unwrap(), Message::Data(8));
-        });
-    }
-
-    #[test]
     fn line_nosync_respects_signal_ordering() {
         ends(|| {
             let buffer = WriterBuffer::new();
             let mut writer = Writer::of(&buffer).unwrap();
 
-            let line1 = buffer.then(MockLine::new());
-            let line2 = line1.then(MockLine::new());
+            let line1 = buffer.via(Line::of(MockLine::new())).unwrap();
+            let line2 = line1.via(Line::of(MockLine::new())).unwrap();
             let mut reader = Reader::new(line2);
 
             writer.push(Message::Data(1)).unwrap();

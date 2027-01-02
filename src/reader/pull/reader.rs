@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::graph;
+use crate::graph::{self, Edge, Out};
 use crate::pull::Pullable;
 use crate::reader;
 use crate::thread::{DefaultThread, Threaded};
@@ -25,9 +25,11 @@ impl<MessageType> Threaded for Reader<'_, MessageType> {
     type ThreadId = DefaultThread;
 }
 
-impl<MessageType: graph::Message + Send> Pullable for Reader<'_, MessageType> {
+impl<MessageType: graph::Message> Edge<Out> for Reader<'_, MessageType> {
     type Message = MessageType;
+}
 
+impl<MessageType: graph::Message + Send> Pullable for Reader<'_, MessageType> {
     fn pull(&mut self) -> Result<Self::Message, Error> {
         self.pullable.pull()
     }

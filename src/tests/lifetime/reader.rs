@@ -5,7 +5,7 @@ use crate::pull;
 use crate::tests::support::ends;
 use crate::work;
 use crate::writer::pull::WriterBuffer;
-use crate::{DefaultThread, LineIo, Message, Pullable, Pushable, Reads, Tees, Writes};
+use crate::{DefaultThread, LineIo, Message, Pullable, Pushable, Reads, Tees, Via, Writes};
 
 /// [`work::Reader`] owning a borrowed work-line. Drives the line on
 /// the main thread (no `ThreadBundle` — `Reader::read` is synchronous).
@@ -56,7 +56,9 @@ fn pull_reader_wraps_borrowed_pull_line() {
         let buffer = WriterBuffer::new();
         let mut writer = buffer.writer().unwrap();
 
-        let pull_line = buffer.then(BorrowingLine::new(&multiplier));
+        let pull_line = buffer
+            .via(pull::Line::of(BorrowingLine::new(&multiplier)))
+            .unwrap();
         let mut reader = pull::Reader::new(pull_line);
 
         writer.push(Message::Data(2)).unwrap();

@@ -9,7 +9,8 @@ use crate::work::{DynSink, Workable};
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be owned here",
     note = "only a work node with an output can be owned here; if it has several, move one with `at`: `at_mut` / `at_ref` only borrow",
-    note = "to connect without owning, use `pushes`, or `tee` to read, from an open output, e.g. after `.output()`"
+    note = "to connect without owning, use `pushes`, or `tee` to read, from an open output, e.g. after `.output()`",
+    note = "a pull chain goes into a work graph through `work::Pulled::of(chain)`"
 )]
 pub trait Upstream<'params>: Threaded + Edge<Out> {
     /// Connect the output of the node to `sink`, then hand over the node to its new owner.

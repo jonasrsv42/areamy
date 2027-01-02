@@ -3,11 +3,12 @@
 
 use super::mock::{BorrowingLine, LifetimeThread};
 use crate::edge::sync::Receiver;
+use crate::pull;
 use crate::tests::support::ends;
 use crate::thread::ThreadBundle;
 use crate::work;
 use crate::writer::pull::WriterBuffer;
-use crate::{Closeable, Message, Pullable, Pushable, Pushes, Streams, Via, Writes};
+use crate::{Closeable, Message, Pushable, Pushes, Streams, Via, Writes};
 
 /// [`Writes::writer`] on a borrowed work-line node.
 #[test]
@@ -48,7 +49,9 @@ fn work_writer_from_buffer_with_borrowed_pull() {
         let buffer = WriterBuffer::new();
         let mut writer = buffer.writer().unwrap();
 
-        let pull_line = buffer.then(BorrowingLine::new(&multiplier));
+        let pull_line = buffer
+            .via(pull::Line::of(BorrowingLine::new(&multiplier)))
+            .unwrap();
         let mut bridged = work::Pulled::of(pull_line)
             .via(work::Line::of(BorrowingLine::new(&multiplier)))
             .unwrap();

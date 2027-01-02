@@ -97,7 +97,6 @@ where
 impl<InType, OutType, SignalType, LineRoutineType, PullableType> Pullable
     for Line<InType, OutType, SignalType, LineRoutineType, PullableType>
 where
-    OutType: Send,
     SignalType: Origin,
     LineRoutineType: LineRoutine<InType, OutType>,
     PullableType: Pullable<Message = Message<InType, SignalType>>,

@@ -17,7 +17,7 @@ mod default;
     note = "only a source or a pull line with a parent can be pulled: work and poll nodes are scheduled differently, so they can't come before a pull line",
     note = "a `pull::Line::of(routine)` gets its parent from `source.via(line)`"
 )]
-pub trait Pullable: Threaded + Edge<Out, Message: Send> + Send {
+pub trait Pullable: Threaded + Edge<Out> + Send {
     /// Get the next message, pulling on the nodes before us until there is one. `Closed` once there
     /// are no more.
     fn pull(&mut self) -> Result<Self::Message, Error>;

@@ -41,8 +41,8 @@ impl<PullableType: Pullable> Edge<Out> for Pulled<'_, PullableType> {
 
 impl<PullableType> Workable for Pulled<'_, PullableType>
 where
-    PullableType: Pullable,
-    PullableType::Message: Clone,
+    // `Send` since a refused message waits in the node, and a node can move to another thread.
+    PullableType: Pullable<Message: Clone + Send>,
 {
     /// One message per round. We never pull while an output still waits for a message, since a pull
     /// runs the whole chain and its result would have nowhere to go.

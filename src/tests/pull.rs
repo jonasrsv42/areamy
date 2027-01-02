@@ -3,12 +3,13 @@
 
 use super::work::{Call, Repeat};
 use crate::error::Error;
-use crate::graph::{Edge, Out};
+use crate::graph::{At, Edge, Multiplicity, Out};
 use crate::message::Message;
+use crate::node::biunion;
 use crate::node::line::routine::tests::MockLine;
 use crate::pull::{Line, Pullable, WriterBuffer};
 use crate::thread::{DefaultThread, Threaded};
-use crate::{Closeable, Pushable, Via, Writes, closed, fatal};
+use crate::{Closeable, Expects, Pushable, Reads, Via, Writes, closed, fatal, work};
 
 #[test]
 fn a_routines_error_ends_the_pull() {
@@ -72,3 +73,44 @@ fn lines_are_added_to_a_boxed_chain_in_a_loop() {
     // 1 → 2 → 4 → 8.
     assert_eq!(chain.pull().unwrap(), Message::Data(8));
 }
+
+/// In a function that takes a [Pullable], its message has no say in what the other nodes take.
+#[test]
+fn a_generic_pullable_does_not_decide_the_data_of_other_nodes() {
+    fn build<PullableType, SignalType>(_: PullableType) -> Result<(), Error>
+    where
+        PullableType: Pullable<Message = Message<Vec<i16>, SignalType>>,
+        SignalType: crate::Origin + Clone + 'static,
+    {
+        let other = work::Biunion::of(Any);
+        other.at_ref(biunion::Left).expects::<usize>();
+        other.at_ref(biunion::Right).expects::<usize>();
+        let _reader: work::Reader<Message<usize, SignalType>> = other.reader()?;
+        Ok(())
+    }
+
+    build(WriterBuffer::<Message<_, usize>, DefaultThread>::new()).unwrap();
+}
+
+/// Takes any data, so that the graph has to say which.
+struct Any;
+
+impl<DataType, SideType: Multiplicity> crate::Send<DataType, SideType> for Any {
+    fn send(&mut self, _: DataType) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl crate::Next<usize> for Any {
+    fn next(&mut self) -> Result<Option<usize>, Error> {
+        Ok(None)
+    }
+}
+
+impl crate::Flush for Any {
+    fn flush(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl<LeftType, RightType> crate::BiunionRoutine<LeftType, RightType, usize> for Any {}

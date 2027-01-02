@@ -29,7 +29,7 @@ impl<MessageType: graph::Message> Edge<Out> for Reader<'_, MessageType> {
     type Message = MessageType;
 }
 
-impl<MessageType: graph::Message + Send> Pullable for Reader<'_, MessageType> {
+impl<MessageType: graph::Message> Pullable for Reader<'_, MessageType> {
     fn pull(&mut self) -> Result<Self::Message, Error> {
         self.pullable.pull()
     }
